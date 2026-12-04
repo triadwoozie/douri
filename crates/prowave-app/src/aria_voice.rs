@@ -1,7 +1,8 @@
 //! OpenUtau-compatible voicebank metadata and offline rendering for Aria.
 //!
-//! The voicebank formats and render snapshots follow OpenUtau (MIT License;
-//! Copyright (c) 2014 StAkira / OpenUtau contributors).
+//! The voicebank formats and render snapshots follow `stakira/OpenUtau` (MIT License;
+//! Copyright (c) 2014 StAkira / OpenUtau contributors) and `cadencii/cadencii`
+//! (`UtauVoiceDB`, kbinani, GPL-3.0).
 //!
 //! Workers resolve aliases, resample each phoneme, and stitch the phrase for playback.
 use prowave_project::aria::{NoteData, Parameter, Phonemizer, Settings, Tempo};
@@ -108,7 +109,7 @@ impl AriaNote {
             .map_or(1.0, |d| d.vibrato.gain(progress, self.duration as f32))
     }
 
-    fn consonant_velocity(&self) -> f32 {
+    pub(crate) fn consonant_velocity(&self) -> f32 {
         self.data
             .as_ref()
             .and_then(|d| d.consonant_velocity)
@@ -1064,5 +1065,44 @@ speakers:
         assert!((new_ovl - 0.018).abs() < 1e-6);
         let new_key = fingerprint(&bank, &Resampler::default(), std::slice::from_ref(&note));
         assert_ne!(base_key, new_key);
+    }
+
+    #[test]
+    fn shift_jis_oto_decodes_cleanly_and_pitch_or_lyric_changes_invalidate_hash() {
+        let dir = tempfile::tempdir().unwrap();
+        let wav_path = dir.path().join("ka.wav");
+        prowave_engine::write_wav(&wav_path, &vec![0.1; 44_100], 44_100).unwrap();
+        let oto_line = "ka.wav=か,10,20,-50,15,5\n";
+        let (encoded, _, had_errors) = encoding_rs::SHIFT_JIS.encode(oto_line);
+        assert!(!had_errors);
+        fs::write(dir.path().join("oto.ini"), encoded).unwrap();
+
+        let bank = Voicebank::load(dir.path()).unwrap();
+        let note = AriaNote {
+            start: 0.0,
+            duration: 0.5,
+            pitch: 60,
+            velocity: 100,
+            lyric: "か".into(),
+            ..AriaNote::default()
+        };
+        assert!(bank.timing(std::slice::from_ref(&note), 0).is_some());
+        let h0 = fingerprint(&bank, &Resampler::default(), std::slice::from_ref(&note));
+        let mut pitched = note.clone();
+        pitched.pitch = 62;
+        assert_ne!(
+            h0,
+            fingerprint(&bank, &Resampler::default(), std::slice::from_ref(&pitched))
+        );
+        let mut lyric_changed = note;
+        lyric_changed.lyric = "a".into();
+        assert_ne!(
+            h0,
+            fingerprint(
+                &bank,
+                &Resampler::default(),
+                std::slice::from_ref(&lyric_changed)
+            )
+        );
     }
 }

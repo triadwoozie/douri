@@ -1,4 +1,7 @@
 //! The floating Aria voicebank and sequence manager.
+//!
+//! Voicebank discovery, resampler management, and sequence import follow `stakira/OpenUtau`
+//! (MIT) and `cadencii/cadencii` (kbinani, GPL-3.0).
 
 use super::{import_sequence, library, set_bank, setup_target, AriaState};
 use crate::aria_import::{self, Sequence};

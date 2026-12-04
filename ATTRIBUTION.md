@@ -11,4 +11,5 @@ We gratefully acknowledge the following open-source projects and design inspirat
 - **DAW UI Design** (`https://www.figma.com/community/file/1240550915764011777/daw-ui-design`) by **Dicky Jiang** — Rotary knob and modern DAW control styling reference (`CC BY 4.0`).
 - **webaudio-controls** (`https://github.com/g200kg/webaudio-controls`) by g200kg, Eiji Kitamura, Ryoya Kawai, and Keisuke Ai — Hardware rotary/slider/keyboard control ergonomics and inline parameter editing (`Apache-2.0`).
 - **Phosphor Icons** (`https://phosphoricons.com`) by Helena Zhang & Tobias Fried (`MIT`).
-- **OpenUtau** (`https://github.com/openutau/OpenUtau`) — Aria voicebank and phrase rendering reference (`MIT`, Copyright (c) 2014 StAkira / OpenUtau contributors).
+- **OpenUtau** (`https://github.com/stakira/OpenUtau`) — Aria voicebank, `.ustx`, and phrase rendering reference (`MIT`, Copyright (c) 2014 StAkira / OpenUtau contributors).
+- **Cadencii** (`https://github.com/cadencii/cadencii`) by **kbinani** — UTAU `UtauVoiceDB`, 13-arg resampler CLI, RLE pitch encoding, vibrato handles, and wavtool stitching reference (`GPL-3.0`).

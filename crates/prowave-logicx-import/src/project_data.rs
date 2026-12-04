@@ -84,11 +84,20 @@ const CHANNEL_RECORD_TAG: &[u8; 4] = b"OCuA";
 /// Where a strip's name field starts, counted from its channel record's tag.
 const CHANNEL_RECORD_NAME_AT: usize = 96;
 
+/// The solo flag byte of a channel record (`@0x7C`, bit 0).
+const CHANNEL_SOLO_AT: usize = 0x7C;
+
 /// The fader byte of a channel record (see `channel_record_values`).
 const CHANNEL_FADER_AT: usize = 121;
 
 /// The pan byte of a channel record (see `channel_record_values`).
 const CHANNEL_PAN_AT: usize = 125;
+
+/// The mute flag byte of a channel record (`@0x7E`, bit 0).
+const CHANNEL_MUTE_AT: usize = 0x7E;
+
+/// High-resolution 8.24 fixed-point fader offset in `OCuA` (`@0x98`).
+const CHANNEL_FADER_HI_AT: usize = 0x98;
 
 /// The tag of an audio region record, stored reversed: `gRuA` is `AuRg`.
 const AUDIO_REGION_TAG: &[u8; 4] = b"gRuA";
@@ -279,9 +288,12 @@ pub(crate) fn assemble(data: &[u8], path: &str, audio_files: &[String]) -> Resul
     }
 
     for (strip, track) in strips.iter().zip(tracks.iter_mut()) {
-        let (fader, pan) = channel_record_values(data, strip.offset);
-        track.fader_raw = fader;
-        track.pan = pan;
+        let ch = channel_record_values(data, strip.offset);
+        track.fader_raw = ch.fader_raw;
+        track.volume_db = ch.fader_db;
+        track.pan = ch.pan;
+        track.mute = ch.mute;
+        track.solo = ch.solo;
     }
     let regions = attach_regions(data, &strips, &mut tracks, audio_files);
 
@@ -293,21 +305,59 @@ pub(crate) fn assemble(data: &[u8], path: &str, audio_files: &[String]) -> Resul
     })
 }
 
-/// The fader byte and the pan of a strip, from its `OCuA` channel record. The record starts 96
-/// bytes before the strip's name field, and holds the fader at 121 and the pan at 125.
-fn channel_record_values(data: &[u8], strip_offset: usize) -> (Option<u8>, Option<f32>) {
+#[derive(Default)]
+struct ChannelRecordValues {
+    fader_raw: Option<u8>,
+    fader_db: Option<f32>,
+    pan: Option<f32>,
+    mute: Option<bool>,
+    solo: Option<bool>,
+}
+
+/// Converts Logic's 0..127 fader scale (`90 = 0 dB`, `127 = +6 dB`) to decibels.
+/// Adapted from `bramble-apps/echoes-pro-studio` (`crates/lg-core/src/mixer.rs`, GPL-3.0, Bramble Office).
+pub(crate) fn fader_to_db(v: f32) -> f32 {
+    if v <= 0.0 {
+        -144.0
+    } else if v >= 90.0 {
+        (v - 90.0) * 6.0 / 37.0
+    } else {
+        (40.0 * (f64::from(v) / 90.0).log10()).max(-144.0) as f32
+    }
+}
+
+/// The fader, pan, mute, and solo values of a strip from its `OCuA` channel record.
+/// Adapted from `bramble-apps/echoes-pro-studio` (`crates/lg-core/src/mixer.rs`, GPL-3.0, Bramble Office).
+fn channel_record_values(data: &[u8], strip_offset: usize) -> ChannelRecordValues {
     let Some(record) = strip_offset.checked_sub(CHANNEL_RECORD_NAME_AT) else {
-        return (None, None);
+        return ChannelRecordValues::default();
     };
     if data.get(record..record + 4) != Some(&CHANNEL_RECORD_TAG[..]) {
-        return (None, None);
+        return ChannelRecordValues::default();
     }
-    let fader = data.get(record + CHANNEL_FADER_AT).copied();
+    let fader_raw = data.get(record + CHANNEL_FADER_AT).copied();
+    let fader_db = fader_raw.map(|step| {
+        let pos = match data.get(record + CHANNEL_FADER_HI_AT..record + CHANNEL_FADER_HI_AT + 4) {
+            Some(v) if v[3] == step => {
+                u32::from_le_bytes([v[0], v[1], v[2], v[3]]) as f32 / 16_777_216.0
+            }
+            _ => f32::from(step),
+        };
+        fader_to_db(pos)
+    });
     let pan = data
         .get(record + CHANNEL_PAN_AT)
         .filter(|raw| **raw <= 127)
         .map(|raw| f32::from(*raw) - 64.0);
-    (fader, pan)
+    let solo = data.get(record + CHANNEL_SOLO_AT).map(|b| (b & 1) != 0);
+    let mute = data.get(record + CHANNEL_MUTE_AT).map(|b| (b & 1) != 0);
+    ChannelRecordValues {
+        fader_raw,
+        fader_db,
+        pan,
+        mute,
+        solo,
+    }
 }
 
 /// The regions of a project and the audio files they play.
@@ -1629,5 +1679,28 @@ mod tests {
             }
             let _ = assemble(&data, "random", &[]);
         }
+    }
+
+    #[test]
+    fn channel_record_decodes_fader_db_mute_and_solo() {
+        assert!((fader_to_db(90.0) - 0.0).abs() < 1e-6);
+        assert!((fader_to_db(127.0) - 6.0).abs() < 1e-4);
+        assert_eq!(fader_to_db(0.0), -144.0);
+
+        let mut buf = vec![0u8; 256];
+        buf[0..4].copy_from_slice(CHANNEL_RECORD_TAG);
+        buf[CHANNEL_FADER_AT] = 63;
+        buf[CHANNEL_PAN_AT] = 64;
+        buf[CHANNEL_SOLO_AT] = 1;
+        buf[CHANNEL_MUTE_AT] = 1;
+        let hi: u32 = (63 << 24) | 0x00C7_8F3C;
+        buf[CHANNEL_FADER_HI_AT..CHANNEL_FADER_HI_AT + 4].copy_from_slice(&hi.to_le_bytes());
+
+        let ch = channel_record_values(&buf, CHANNEL_RECORD_NAME_AT);
+        assert_eq!(ch.fader_raw, Some(63));
+        assert!(ch.fader_db.is_some_and(|db| (db + 6.0).abs() < 0.05));
+        assert_eq!(ch.pan, Some(0.0));
+        assert_eq!(ch.solo, Some(true));
+        assert_eq!(ch.mute, Some(true));
     }
 }

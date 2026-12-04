@@ -1,4 +1,8 @@
 //! Worker-only UTAU sample rendering and phrase assembly.
+//!
+//! Resampler CLI invocation, signed 12-bit RLE pitch encoding, `oto.ini` cutoff math, and
+//! click-free overlap stitching follow `cadencii/cadencii` (`UtauVoiceDB`, `WaveGenerator`,
+//! kbinani, GPL-3.0) and `stakira/OpenUtau` (MIT).
 
 use super::{phoneme, AriaNote, OtoEntry, Resampler, Voicebank, RATE};
 use prowave_engine::note_render::{self, Targets};
@@ -271,6 +275,16 @@ fn target_hz(phone: Phone<'_>, at: f64) -> f32 {
 
 fn character_ratio(character: f32) -> f32 {
     2.0_f32.powf(-character / 400.0)
+}
+
+/// Computes the end position (ms) inside a voicebank `.wav` from `oto.ini` `offset` and `cutoff`.
+/// Negative `cutoff` measures forward from `offset`; non-negative `cutoff` measures inward from EOF.
+pub(super) fn oto_end_ms(offset_ms: f64, cutoff_ms: f64, wav_duration_ms: f64) -> f64 {
+    if cutoff_ms < 0.0 {
+        (offset_ms - cutoff_ms).min(wav_duration_ms)
+    } else {
+        (wav_duration_ms - cutoff_ms).max(offset_ms)
+    }
 }
 
 fn native_voice(phone: Phone<'_>, time: Timing) -> Result<Vec<f32>, String> {
@@ -555,6 +569,9 @@ fn pitch_arg(cents: impl IntoIterator<Item = f32>) -> String {
     if repeats != 0 {
         encoded.push_str(&format!("#{repeats}#"));
     }
+    if encoded.is_empty() {
+        encoded.push_str("AA");
+    }
     encoded
 }
 
@@ -568,6 +585,50 @@ mod tests {
             pitch_arg([0.0, 0.0, 64.0, -1.0, -1.0, -1.0]),
             "AA#1#BA//#2#"
         );
+        assert_eq!(pitch_arg(std::iter::empty()), "AA");
+        assert_eq!(pitch_arg([0.0, 0.0, 0.0]), "AA#2#");
+    }
+
+    #[test]
+    fn oto_cutoff_and_velocity_scaling_follow_utau_spec() {
+        assert!((oto_end_ms(100.0, -250.0, 1000.0) - 350.0).abs() < 1e-6);
+        assert!((oto_end_ms(100.0, 200.0, 1000.0) - 800.0).abs() < 1e-6);
+        let note_100 = AriaNote {
+            data: Some(std::sync::Arc::new(prowave_project::aria::NoteData {
+                consonant_velocity: Some(100.0),
+                ..Default::default()
+            })),
+            ..AriaNote::default()
+        };
+        let note_200 = AriaNote {
+            data: Some(std::sync::Arc::new(prowave_project::aria::NoteData {
+                consonant_velocity: Some(200.0),
+                ..Default::default()
+            })),
+            ..AriaNote::default()
+        };
+        let oto = OtoEntry {
+            wav: "a.wav".into(),
+            offset: 0.0,
+            consonant: 40.0,
+            cutoff: -100.0,
+            preutterance: 20.0,
+            overlap: 10.0,
+        };
+        let p100 = Phone {
+            note: &note_100,
+            oto: &oto,
+            start: 0.0,
+            duration: 0.5,
+        };
+        let p200 = Phone {
+            note: &note_200,
+            oto: &oto,
+            start: 0.0,
+            duration: 0.5,
+        };
+        assert!((p100.stretch() - 1.0).abs() < 1e-6);
+        assert!((p200.stretch() - 0.5).abs() < 1e-6);
     }
 
     #[test]

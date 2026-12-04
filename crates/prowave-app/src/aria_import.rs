@@ -1,4 +1,7 @@
 //! Converts sequence files to an editable Aria region, without importing executable settings.
+//!
+//! `.ust` / `.ustx` parsing and export follow `stakira/OpenUtau` (MIT) and
+//! `cadencii/cadencii` (kbinani, GPL-3.0).
 
 use crate::aria_voice::{decode_text, read_metadata};
 use prowave_engine::{TempoCurve, TempoEvent, TempoMap};
