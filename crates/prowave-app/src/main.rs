@@ -7,6 +7,7 @@
 static ALLOC_GUARD: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
 
 mod aaf;
+mod alloy_sync;
 mod apple_loops;
 mod aria_editor;
 mod aria_import;
@@ -492,6 +493,8 @@ pub struct UiState {
     pub auto: automation::AutoView,
     /// Window > Open Piano Roll: the Piano Roll in a window of its own.
     pub piano_window: bool,
+    /// Optional Blender transport connection.
+    pub alloy_sync: alloy_sync::SyncService,
 }
 
 impl UiState {
@@ -667,6 +670,7 @@ impl UiState {
             spectrogram: spectrogram_view::SpectrogramView::default(),
             auto: automation::AutoView::default(),
             piano_window: false,
+            alloy_sync: alloy_sync::SyncService::default(),
         }
     }
 

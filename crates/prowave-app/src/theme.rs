@@ -33,6 +33,9 @@ pub const ACCENT_CRIMSON: Color32 = Color32::from_rgb(0xff, 0x45, 0x3a); // #FF4
 pub const ACCENT_AMBER: Color32 = Color32::from_rgb(0xff, 0xd6, 0x0a); // #FFD60A cycle loop
 pub const ACCENT_VIOLET: Color32 = Color32::from_rgb(0x8b, 0x5c, 0xf6); // #8B5CF6 synth tags / signature
 pub const ACCENT_CYAN: Color32 = Color32::from_rgb(0x06, 0xb6, 0xd4); // #06B6D4 bass tags
+/// Alloy Sync's protocol status accent colors.
+pub const ALLOY_BLUE: Color32 = Color32::from_rgb(0x12, 0x69, 0xcc);
+pub const ALLOY_CYAN: Color32 = Color32::from_rgb(0x51, 0xee, 0xfc);
 pub const MIDI_OUT_ARROW: Color32 = Color32::from_rgb(0xe8, 0xb4, 0x5a); // #E8B45A MIDI out direction indicator
 pub const MIDI_IN_ARROW: Color32 = Color32::from_rgb(0x6f, 0xb2, 0xff); // #6FB2FF MIDI in direction indicator
 
