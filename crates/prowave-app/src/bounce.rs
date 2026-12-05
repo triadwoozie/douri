@@ -743,6 +743,17 @@ impl RealTime {
 /// Runs significantly faster than realtime on a headless engine instance, collecting master
 /// output audio, measuring True Peak and EBU R128 integrated loudness, and writing to WAV
 /// (16-bit PCM, 24-bit PCM, or 32-bit Float) with optional TPDF dithering.
+fn prepare_track_only_bounce(project: &mut Project, track: usize) {
+    solo_only(&mut project.tracks, track);
+    let vca = project.tracks.get(track).and_then(|track| track.vca);
+    if let Some(track) = project.tracks.get_mut(track) {
+        track.mute = false;
+    }
+    if let Some(vca) = vca.and_then(|index| project.tracks.get_mut(index)) {
+        vca.mute = false;
+    }
+}
+
 pub fn run_offline_bounce(
     _engine: Option<&Engine>,
     project: &Project,
@@ -762,7 +773,7 @@ pub fn run_offline_bounce(
     copy.playing = false;
     copy.position_beats = start_beat;
     if let Some(track) = solo_track {
-        solo_only(&mut copy.tracks, track);
+        prepare_track_only_bounce(&mut copy, track);
     }
 
     let total = frames_between(&copy, start_beat, end_beat, sample_rate);
@@ -1135,6 +1146,31 @@ mod tests {
     /// A project with one region of an A4 note at its start.
     fn one_note_project() -> Project {
         project_with(vec![region("Lead", 1.0, vec![note(69)])])
+    }
+
+    #[test]
+    fn track_only_bounce_overrides_track_and_vca_mutes_without_changing_project() {
+        let mut muted_track = one_note_project();
+        muted_track.tracks[0].mute = true;
+        let mut track_bounce = muted_track.clone();
+        prepare_track_only_bounce(&mut track_bounce, 0);
+        assert!(!track_bounce.track_mix_of(0).1);
+        assert!(render_of(&track_bounce, 4.0)
+            .iter()
+            .any(|sample| sample.abs() > 1e-8));
+        assert!(muted_track.tracks[0].mute);
+
+        let mut muted_vca = one_note_project();
+        let vca = muted_vca.add_track(crate::model::TrackKind::Vca);
+        assert!(muted_vca.assign_vca(0, Some(vca)));
+        muted_vca.tracks[vca].mute = true;
+        let mut vca_bounce = muted_vca.clone();
+        prepare_track_only_bounce(&mut vca_bounce, 0);
+        assert!(!vca_bounce.track_mix_of(0).1);
+        assert!(render_of(&vca_bounce, 4.0)
+            .iter()
+            .any(|sample| sample.abs() > 1e-8));
+        assert!(muted_vca.track_mix_of(0).1);
     }
 
     #[test]

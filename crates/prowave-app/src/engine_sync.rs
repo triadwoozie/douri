@@ -640,6 +640,16 @@ fn audio_plays(p: &Project) -> Vec<AudioPlay<'_>> {
         });
         let (start, len) = audio.part();
         for (origin, beats) in p.loop_repeats(r) {
+            if beats >= p.region_len_beats(r) - 1e-6 {
+                plays.push(AudioPlay {
+                    track,
+                    audio,
+                    origin,
+                    edit,
+                    span: audio.span(),
+                });
+                continue;
+            }
             let map = tempo.get_or_insert_with(|| p.tempo_map());
             let seconds = map.seconds_at(origin + beats) - map.seconds_at(origin);
             let frames = ((seconds * f64::from(audio.file.sample_rate)).round() as u64).min(len);
@@ -2443,12 +2453,37 @@ mod tests {
         r.len_bars = 0.5;
         r.params.reverse = true;
         r.params.loop_beats = 1.0;
+        p.tempo = 240.0;
 
         let clips = audio_plays(&p);
         assert_eq!(clips.len(), 2);
         assert_eq!(clips[1].origin, 2.0);
-        assert_eq!(clips[1].span.start, 24_000);
-        assert_eq!(clips[1].span.len, Some(24_000));
+        assert_eq!(clips[1].span.start, 36_000);
+        assert_eq!(clips[1].span.len, Some(12_000));
+        assert!(clips[1].edit.reverse);
+    }
+
+    #[test]
+    fn a_full_audio_repeat_keeps_its_source_span_when_tempo_shortens_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("loop.wav");
+        prowave_engine::write_wav(&path, &vec![0.0; 96_000], 48_000).unwrap();
+        let mut p = Project::empty();
+        p.tempo = 120.0;
+        p.sig = (4, 4);
+        crate::import::import_audio(&mut p, &path, &egui::Context::default()).unwrap();
+        let t = p.tracks.len() - 1;
+        let r = &mut p.tracks[t].regions[0];
+        r.start_bar = 1.0;
+        r.len_bars = 0.5;
+        r.params.reverse = true;
+        r.params.loop_beats = 2.0;
+        p.tempo = 240.0;
+
+        let clips = audio_plays(&p);
+        assert_eq!(clips.len(), 2);
+        assert_eq!(clips[1].origin, 2.0);
+        assert_eq!(clips[1].span, clips[0].span);
         assert!(clips[1].edit.reverse);
     }
 
