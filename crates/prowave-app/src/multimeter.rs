@@ -11,17 +11,17 @@ use egui::{pos2, vec2, Color32, CornerRadius, Rect, RichText, Sense, Stroke, Ui}
 use crate::engine_sync::EngineSync;
 use crate::i18n::tr;
 use crate::mixer::Meters;
+use crate::theme::{
+    ACCENT_AMBER, ACCENT_BLUE, ACCENT_CRIMSON, ACCENT_EMERALD, BORDER, CANVAS_BG, CARD_BG,
+    CHROME_BG, TEXT, TEXT_MUTED,
+};
 use crate::widgets::{daw_goniometer, linear_to_db, PpmBallistics, VuBallistics, METER_FLOOR_DB};
 
-const WIN_BG: Color32 = Color32::from_rgb(0x1e, 0x20, 0x24);
-const CARD_BG: Color32 = Color32::from_rgb(0x27, 0x2a, 0x30);
-const BORDER_COLOR: Color32 = Color32::from_rgb(0x3a, 0x3e, 0x48);
-const TEXT_MAIN: Color32 = Color32::from_rgb(0xee, 0xf0, 0xf4);
-const TEXT_DIM: Color32 = Color32::from_rgb(0x90, 0x98, 0xa6);
-const CLIP_RED: Color32 = Color32::from_rgb(0xff, 0x45, 0x3a);
-const TARGET_BLUE: Color32 = Color32::from_rgb(0x0a, 0x84, 0xff);
-const LUFS_GREEN: Color32 = Color32::from_rgb(0x30, 0xd1, 0x58);
-const LUFS_YELLOW: Color32 = Color32::from_rgb(0xff, 0xd6, 0x0a);
+const K_SCALES: [u8; 3] = [12, 14, 20];
+
+fn k_scale_id() -> egui::Id {
+    egui::Id::unique("multimeter_k_scale")
+}
 
 /// Renders the MultiMeter analyzer window.
 pub fn show(ctx: &egui::Context, open: &mut bool, meters: &Meters, sync: &mut Option<EngineSync>) {
@@ -30,15 +30,17 @@ pub fn show(ctx: &egui::Context, open: &mut bool, meters: &Meters, sync: &mut Op
     }
 
     let frame = egui::Frame::NONE
-        .fill(WIN_BG)
-        .stroke(Stroke::new(1.0, BORDER_COLOR))
+        .fill(CHROME_BG)
+        .stroke(Stroke::new(1.0, BORDER))
         .corner_radius(CornerRadius::same(10))
         .inner_margin(egui::Margin::symmetric(16, 14));
 
     crate::liquid_glass::glass_window(tr("MultiMeter · Loudness & True Peak"))
         .id(egui::Id::unique("multimeter_window"))
         .open(open)
-        .resizable(false)
+        .default_width(440.0)
+        .min_width(400.0)
+        .resizable(true)
         .frame(frame)
         .show(ctx, |ui| {
             render_content(ui, meters, sync);
@@ -46,39 +48,40 @@ pub fn show(ctx: &egui::Context, open: &mut bool, meters: &Meters, sync: &mut Op
 }
 
 fn render_content(ui: &mut Ui, meters: &Meters, sync: &mut Option<EngineSync>) {
-    ui.set_width(420.0);
-
-    // Top readout cards: True Peak & Integrated LUFS
-    ui.horizontal(|ui| {
-        // True Peak Card
+    ui.columns(2, |columns| {
         let tp = meters.master_true_peak_db;
         let is_clipped = tp > 0.0;
-        card(ui, 202.0, 72.0, |ui| {
-            ui.label(RichText::new("TRUE PEAK").size(10.0).color(TEXT_DIM));
+        card(&mut columns[0], |ui| {
+            ui.label(RichText::new(tr("True Peak")).size(11.0).color(TEXT_MUTED));
             let tp_text = if tp <= -100.0 {
                 "-∞ dBTP".to_string()
             } else {
                 format!("{tp:+.1} dBTP")
             };
-            let tp_col = if is_clipped { CLIP_RED } else { TEXT_MAIN };
+            let tp_col = if is_clipped { ACCENT_CRIMSON } else { TEXT };
             ui.label(RichText::new(tp_text).size(20.0).strong().color(tp_col));
             if is_clipped {
-                ui.label(RichText::new("CLIP DETECTED").size(9.0).color(CLIP_RED));
+                ui.label(
+                    RichText::new(tr("Clip detected"))
+                        .size(10.0)
+                        .color(ACCENT_CRIMSON),
+                );
             } else {
                 ui.label(
-                    RichText::new("Inter-sample 4× Peak")
-                        .size(9.0)
-                        .color(TEXT_DIM),
+                    RichText::new(tr("Inter-sample peak (4×)"))
+                        .size(10.0)
+                        .color(TEXT_MUTED),
                 );
             }
         });
 
-        ui.add_space(8.0);
-
-        // Integrated Loudness Card
         let lufs_i = meters.master_lufs_integrated;
-        card(ui, 202.0, 72.0, |ui| {
-            ui.label(RichText::new("INTEGRATED LUFS").size(10.0).color(TEXT_DIM));
+        card(&mut columns[1], |ui| {
+            ui.label(
+                RichText::new(tr("Integrated Loudness"))
+                    .size(11.0)
+                    .color(TEXT_MUTED),
+            );
             let lufs_text = if lufs_i <= -100.0 {
                 "-∞ LUFS".to_string()
             } else {
@@ -88,81 +91,83 @@ fn render_content(ui: &mut Ui, meters: &Meters, sync: &mut Option<EngineSync>) {
                 RichText::new(lufs_text)
                     .size(20.0)
                     .strong()
-                    .color(TARGET_BLUE),
+                    .color(ACCENT_BLUE),
             );
             ui.label(
-                RichText::new("Target: -14 (Stream) · -23 (EBU)")
-                    .size(9.0)
-                    .color(TEXT_DIM),
+                RichText::new(tr("Target: -14 (stream) · -23 (EBU)"))
+                    .size(10.0)
+                    .color(TEXT_MUTED),
             );
         });
     });
 
     ui.add_space(12.0);
 
-    // Momentary and Short-term visual meter bars
-    ui.label(
-        RichText::new("LOUDNESS METERS (ITU-R BS.1770-4)")
-            .size(11.0)
-            .strong()
-            .color(TEXT_DIM),
-    );
-    ui.add_space(4.0);
-
     meter_bar(
         ui,
-        "Momentary (400 ms)",
+        tr("Momentary (400 ms)"),
         meters.master_lufs_momentary,
         -14.0,
     );
     ui.add_space(6.0);
-    meter_bar(ui, "Short-Term (3 s)", meters.master_lufs_short, -14.0);
+    meter_bar(ui, tr("Short-term (3 s)"), meters.master_lufs_short, -14.0);
 
     ui.add_space(12.0);
-    render_stereo_and_ballistics(ui, meters);
+    let mut scale = ui.data(|data| data.get_temp::<Option<u8>>(k_scale_id()).flatten());
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(tr("K-Scale")).color(TEXT_MUTED));
+        let mut changed = ui.selectable_value(&mut scale, None, tr("Off")).changed();
+        for k in K_SCALES {
+            changed |= ui
+                .selectable_value(&mut scale, Some(k), format!("K-{k}"))
+                .changed();
+        }
+        if changed {
+            ui.data_mut(|data| data.insert_temp(k_scale_id(), scale));
+        }
+    });
+    ui.add_space(6.0);
+    render_stereo_and_ballistics(ui, meters, scale);
 
     ui.add_space(14.0);
 
-    // Bottom controls
-    ui.horizontal(|ui| {
-        if ui.button(RichText::new("Reset Meter").size(11.0)).clicked() {
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(tr("Reset")).clicked() {
             if let Some(s) = sync.as_mut() {
                 s.reset_loudness_meter();
             }
         }
-        ui.add_space(10.0);
         ui.label(
-            RichText::new("Gated relative: -10 LU · Absolute: -70 LUFS")
+            RichText::new(tr("EBU R128: -70 LUFS absolute, -10 LU relative"))
                 .size(10.0)
-                .color(TEXT_DIM),
+                .color(TEXT_MUTED),
         );
     });
 }
 
-fn card(ui: &mut Ui, w: f32, h: f32, add_contents: impl FnOnce(&mut Ui)) {
+fn card(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
     let frame = egui::Frame::NONE
         .fill(CARD_BG)
-        .stroke(Stroke::new(1.0, BORDER_COLOR))
+        .stroke(Stroke::new(1.0, BORDER))
         .corner_radius(CornerRadius::same(6))
         .inner_margin(egui::Margin::symmetric(10, 8));
 
     frame.show(ui, |ui| {
-        ui.set_min_size(vec2(w, h));
-        ui.set_max_size(vec2(w, h));
+        ui.set_min_size(vec2(ui.available_width(), 72.0));
         add_contents(ui);
     });
 }
 
 fn meter_bar(ui: &mut Ui, label: &str, lufs: f32, target: f32) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new(label).size(10.5).color(TEXT_MAIN));
+        ui.label(RichText::new(label).size(10.5).color(TEXT));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let val = if lufs <= -100.0 {
                 "-∞".to_string()
             } else {
                 format!("{lufs:.1} LUFS")
             };
-            ui.label(RichText::new(val).size(10.5).monospace().color(TEXT_DIM));
+            ui.label(RichText::new(val).size(10.5).monospace().color(TEXT_MUTED));
         });
     });
 
@@ -170,15 +175,11 @@ fn meter_bar(ui: &mut Ui, label: &str, lufs: f32, target: f32) {
     let g = ui.painter();
 
     // Background track
-    g.rect_filled(
-        rect,
-        CornerRadius::same(3),
-        Color32::from_rgb(0x16, 0x18, 0x1b),
-    );
+    g.rect_filled(rect, CornerRadius::same(3), CANVAS_BG);
     g.rect_stroke(
         rect,
         CornerRadius::same(3),
-        Stroke::new(1.0, BORDER_COLOR),
+        Stroke::new(1.0, BORDER),
         egui::StrokeKind::Inside,
     );
 
@@ -187,12 +188,12 @@ fn meter_bar(ui: &mut Ui, label: &str, lufs: f32, target: f32) {
     if norm > 0.005 {
         let bar_w = rect.width() * norm;
         let fill_rect = Rect::from_min_size(rect.min, vec2(bar_w, rect.height()));
-        let fill_col = if lufs > -9.0 {
-            LUFS_YELLOW
-        } else if lufs > 0.0 {
-            CLIP_RED
+        let fill_col = if lufs > 0.0 {
+            ACCENT_CRIMSON
+        } else if lufs > -9.0 {
+            ACCENT_AMBER
         } else {
-            LUFS_GREEN
+            ACCENT_EMERALD
         };
         g.rect_filled(fill_rect, CornerRadius::same(3), fill_col);
     }
@@ -202,7 +203,7 @@ fn meter_bar(ui: &mut Ui, label: &str, lufs: f32, target: f32) {
     let target_x = rect.left() + rect.width() * target_norm;
     g.line_segment(
         [pos2(target_x, rect.top()), pos2(target_x, rect.bottom())],
-        Stroke::new(1.5, TARGET_BLUE),
+        Stroke::new(1.5, ACCENT_BLUE),
     );
 }
 
@@ -215,15 +216,7 @@ struct BallisticsState {
     trail: Vec<(f32, f32)>,
 }
 
-fn render_stereo_and_ballistics(ui: &mut Ui, meters: &Meters) {
-    ui.label(
-        RichText::new("STEREO FIELD & IEC BALLISTICS")
-            .size(11.0)
-            .strong()
-            .color(TEXT_DIM),
-    );
-    ui.add_space(6.0);
-
+fn render_stereo_and_ballistics(ui: &mut Ui, meters: &Meters, scale: Option<u8>) {
     let dt = ui.input(|i| i.unstable_dt).clamp(0.001, 0.05);
     let (l, r) = meters.master;
     let l_db = linear_to_db(l);
@@ -240,19 +233,33 @@ fn render_stereo_and_ballistics(ui: &mut Ui, meters: &Meters) {
     state.ppm_l.step(l_db, dt);
     state.ppm_r.step(r_db, dt);
 
-    ui.horizontal(|ui| {
+    let width = ui.available_width() - 134.0 - ui.spacing().item_spacing.x * 2.0;
+    ui.horizontal_top(|ui| {
         let (gonio_rect, _) = ui.allocate_exact_size(vec2(124.0, 124.0), Sense::hover());
         daw_goniometer(ui, gonio_rect, l, r, &mut state.trail);
 
         ui.add_space(10.0);
 
         ui.vertical(|ui| {
+            ui.set_width(width.max(120.0));
+            // Keep Reset in place when the meter stack switches between two and four bars.
+            ui.set_min_height(160.0);
+            if let Some(k) = scale {
+                for (label, (average, peak)) in ["L", "R"]
+                    .into_iter()
+                    .zip(meters.master_k_average_db.into_iter().zip([l_db, r_db]))
+                {
+                    k_bar(ui, label, average, peak, k);
+                    ui.add_space(6.0);
+                }
+                return;
+            }
             ballistic_bar(
                 ui,
                 "VU L (300 ms)",
                 state.vu_l.db(),
                 state.vu_l.norm(),
-                LUFS_GREEN,
+                ACCENT_EMERALD,
             );
             ui.add_space(4.0);
             ballistic_bar(
@@ -260,7 +267,7 @@ fn render_stereo_and_ballistics(ui: &mut Ui, meters: &Meters) {
                 "VU R (300 ms)",
                 state.vu_r.db(),
                 state.vu_r.norm(),
-                LUFS_GREEN,
+                ACCENT_EMERALD,
             );
             ui.add_space(6.0);
             ballistic_bar(
@@ -268,7 +275,7 @@ fn render_stereo_and_ballistics(ui: &mut Ui, meters: &Meters) {
                 "PPM L (5 ms)",
                 state.ppm_l.db(),
                 state.ppm_l.norm(),
-                TARGET_BLUE,
+                ACCENT_BLUE,
             );
             ui.add_space(4.0);
             ballistic_bar(
@@ -276,7 +283,7 @@ fn render_stereo_and_ballistics(ui: &mut Ui, meters: &Meters) {
                 "PPM R (5 ms)",
                 state.ppm_r.db(),
                 state.ppm_r.norm(),
-                TARGET_BLUE,
+                ACCENT_BLUE,
             );
         });
     });
@@ -292,31 +299,30 @@ fn render_stereo_and_ballistics(ui: &mut Ui, meters: &Meters) {
     ui.ctx().data_mut(|d| d.insert_temp(state_id, state));
 }
 
-fn ballistic_bar(ui: &mut Ui, label: &str, db: f32, norm: f32, color: Color32) {
-    let w = 278.0;
+fn level_label(ui: &mut Ui, label: &str, formatted: &str) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new(label).size(9.5).color(TEXT_DIM));
+        ui.label(RichText::new(label).size(10.0).color(TEXT_MUTED));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let txt = if db <= METER_FLOOR_DB + 0.1 {
-                "-∞ dB".to_string()
-            } else {
-                format!("{db:+.1} dB")
-            };
-            ui.label(RichText::new(txt).size(9.5).monospace().color(TEXT_MAIN));
+            ui.label(RichText::new(formatted).size(10.0).monospace().color(TEXT));
         });
     });
-    let (rect, _) = ui.allocate_exact_size(vec2(w, 8.0), Sense::hover());
+}
+
+fn ballistic_bar(ui: &mut Ui, label: &str, db: f32, norm: f32, color: Color32) {
+    let value = if db <= METER_FLOOR_DB + 0.1 {
+        "-∞ dB".to_string()
+    } else {
+        format!("{db:+.1} dB")
+    };
+    level_label(ui, label, &value);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.0), Sense::hover());
     let g = ui.painter();
-    g.rect_filled(
-        rect,
-        CornerRadius::same(2),
-        Color32::from_rgb(0x16, 0x18, 0x1b),
-    );
+    g.rect_filled(rect, CornerRadius::same(2), CANVAS_BG);
     if norm > 0.005 {
         let fill_col = if db > -3.0 {
-            CLIP_RED
+            ACCENT_CRIMSON
         } else if db > -12.0 {
-            LUFS_YELLOW
+            ACCENT_AMBER
         } else {
             color
         };
@@ -325,5 +331,43 @@ fn ballistic_bar(ui: &mut Ui, label: &str, db: f32, norm: f32, color: Color32) {
             CornerRadius::same(2),
             fill_col,
         );
+    }
+}
+
+fn k_fraction(level_db: f32, scale: u8) -> f32 {
+    ((level_db + f32::from(scale) + 40.0) / 52.0).clamp(0.0, 1.0)
+}
+
+fn k_bar(ui: &mut Ui, side: &str, average: f32, peak: f32, scale: u8) {
+    let zero = -f32::from(scale);
+    let value = if average < -100.0 {
+        "-∞ dB".to_string()
+    } else {
+        format!("{:+.1} dB", average - zero)
+    };
+    level_label(ui, side, &value);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 12.0), Sense::hover());
+    let g = ui.painter();
+    g.rect_filled(rect, 2.0, CANVAS_BG);
+    let x = |db| rect.left() + rect.width() * k_fraction(db, scale);
+    for (lo, hi, fill) in [
+        (zero - 40.0, zero, ACCENT_EMERALD),
+        (zero, zero + 4.0, ACCENT_AMBER),
+        (zero + 4.0, zero + 12.0, ACCENT_CRIMSON),
+    ] {
+        if average > lo {
+            g.rect_filled(
+                Rect::from_min_max(
+                    pos2(x(lo), rect.top()),
+                    pos2(x(average.min(hi)), rect.bottom()),
+                ),
+                0.0,
+                fill,
+            );
+        }
+    }
+    g.vline(x(zero), rect.y_range(), Stroke::new(1.0, TEXT_MUTED));
+    if peak > METER_FLOOR_DB {
+        g.vline(x(peak), rect.y_range(), Stroke::new(2.0, TEXT));
     }
 }

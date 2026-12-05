@@ -416,6 +416,38 @@ pub(crate) fn region_notes(
     len_beats: f64,
     track: u16,
 ) -> Vec<NoteEvent> {
+    notes_within(t, r, origin, len_beats, track, r.params.clip_length)
+}
+
+pub(crate) fn region_notes_with_repeats<'a>(
+    p: &'a Project,
+    t: &'a Track,
+    r: &'a Region,
+    track: u16,
+) -> impl Iterator<Item = NoteEvent> + 'a {
+    let length = p.region_len_beats(r);
+    region_notes(t, r, p.region_start_beats(r), length, track)
+        .into_iter()
+        .chain(p.loop_repeats(r).flat_map(move |(origin, play)| {
+            notes_within(
+                t,
+                r,
+                origin,
+                play,
+                track,
+                r.params.clip_length || play < length,
+            )
+        }))
+}
+
+fn notes_within(
+    t: &Track,
+    r: &Region,
+    origin: f64,
+    len_beats: f64,
+    track: u16,
+    clip_end: bool,
+) -> Vec<NoteEvent> {
     if t.kind == TrackKind::Aria {
         return Vec::new();
     }
@@ -547,7 +579,7 @@ pub(crate) fn region_notes(
                 0.0
             };
             let start_beat = (origin + delay_beats + start as f64 + flam_offset).max(0.0);
-            let end_beat = if rp.clip_length {
+            let end_beat = if clip_end {
                 (origin + delay_beats + (start + len) as f64 + flam_offset)
                     .min(origin + len_beats + delay_beats)
             } else {
@@ -582,6 +614,56 @@ fn playing_regions(p: &Project) -> impl Iterator<Item = (u16, &Track, &Region, f
         })
 }
 
+struct AudioPlay<'a> {
+    track: u16,
+    audio: &'a crate::model::AudioRegion,
+    origin: f64,
+    edit: prowave_engine::ClipEdit,
+    span: prowave_engine::FileSpan,
+}
+
+/// The original and looped spans are prepared on the project thread, not in the callback.
+fn audio_plays(p: &Project) -> Vec<AudioPlay<'_>> {
+    let mut plays = Vec::new();
+    let mut tempo = None;
+    for (track, t, r, origin) in playing_regions(p) {
+        let Some(audio) = r.audio.as_ref() else {
+            continue;
+        };
+        let edit = clip_edit(p, t, r);
+        plays.push(AudioPlay {
+            track,
+            audio,
+            origin,
+            edit,
+            span: audio.span(),
+        });
+        let (start, len) = audio.part();
+        for (origin, beats) in p.loop_repeats(r) {
+            let map = tempo.get_or_insert_with(|| p.tempo_map());
+            let seconds = map.seconds_at(origin + beats) - map.seconds_at(origin);
+            let frames = ((seconds * f64::from(audio.file.sample_rate)).round() as u64).min(len);
+            if frames != 0 {
+                plays.push(AudioPlay {
+                    track,
+                    audio,
+                    origin,
+                    edit,
+                    span: prowave_engine::FileSpan {
+                        start: if edit.reverse {
+                            start + len - frames
+                        } else {
+                            start
+                        },
+                        len: Some(frames),
+                    },
+                });
+            }
+        }
+    }
+    plays
+}
+
 /// The controller changes external instruments get: those recorded in the regions of External
 /// MIDI tracks (the sustain pedal among them), at their place on the timeline.
 fn song_controls(p: &Project) -> Vec<ControlEvent> {
@@ -595,20 +677,23 @@ fn song_controls(p: &Project) -> Vec<ControlEvent> {
             let (mut from, mut to) = (f64::MAX, 0.0f64);
             for r in t.regions.iter().filter(|r| !r.params.mute) {
                 let origin = p.region_start_beats(r);
-                let len = p.region_len_beats(r);
                 from = from.min(origin);
-                to = to.max(p.region_end_beats(r));
-                out.extend(
-                    r.controls
-                        .iter()
-                        .filter(|c| c.start >= 0.0 && (c.start as f64) < len)
-                        .map(|c| ControlEvent {
-                            beat: origin + f64::from(c.start),
-                            track,
-                            number: c.num.min(127),
-                            value: c.val.min(127),
-                        }),
-                );
+                to = to.max(p.region_loop_end_beats(r));
+                for (origin, len) in
+                    std::iter::once((origin, p.region_len_beats(r))).chain(p.loop_repeats(r))
+                {
+                    out.extend(
+                        r.controls
+                            .iter()
+                            .filter(|c| c.start >= 0.0 && (c.start as f64) < len)
+                            .map(|c| ControlEvent {
+                                beat: origin + f64::from(c.start),
+                                track,
+                                number: c.num.min(127),
+                                value: c.val.min(127),
+                            }),
+                    );
+                }
             }
             // A Modulator on the track sends its controller along all the regions.
             out.extend(
@@ -649,9 +734,7 @@ fn song_notes(p: &Project) -> Vec<NoteEvent> {
                 .iter()
                 .enumerate()
                 .filter(|(ri, r)| crate::region_solo::heard(p, ti, *ri, *r))
-                .flat_map(|(_, r)| {
-                    region_notes(t, r, p.region_start_beats(r), p.region_len_beats(r), track)
-                })
+                .flat_map(|(_, r)| region_notes_with_repeats(p, t, r, track))
                 .collect();
             if let Some(g) = groove
                 .as_ref()
@@ -693,19 +776,17 @@ fn clip_edit(p: &Project, t: &Track, r: &Region) -> prowave_engine::ClipEdit {
 fn audio_layout(p: &Project) -> AudioLayout {
     AudioLayout {
         tracks: p.tracks.len(),
-        clips: playing_regions(p)
-            .filter_map(|(track, t, r, origin)| {
-                let a = r.audio.as_ref()?;
-                // Gain, fades and reverse are set when a clip starts streaming.
-                let edit = format!("{:?}", clip_edit(p, t, r));
-                Some((
-                    a.file.path.clone(),
-                    track,
-                    origin.to_bits(),
-                    edit,
-                    a.start_frame,
-                    a.len_frames,
-                ))
+        clips: audio_plays(p)
+            .into_iter()
+            .map(|play| {
+                (
+                    play.audio.file.path.clone(),
+                    play.track,
+                    play.origin.to_bits(),
+                    format!("{:?}", play.edit),
+                    play.span.start,
+                    play.span.len,
+                )
             })
             .collect(),
     }
@@ -713,20 +794,19 @@ fn audio_layout(p: &Project) -> AudioLayout {
 
 pub fn build_song(engine: &Engine, p: &Project) -> Song {
     // Every clip reads ahead as much as the whole song's prefetch memory allows.
-    let streamed = playing_regions(p)
-        .filter(|(_, _, r, _)| r.audio.is_some())
-        .count();
-    let clips = playing_regions(p)
-        .filter_map(|(track, t, r, origin)| {
-            let a = r.audio.as_ref()?;
-            Some(engine.stream_span_in(
-                &a.file,
-                track,
-                origin,
-                clip_edit(p, t, r),
+    let plays = audio_plays(p);
+    let streamed = plays.len();
+    let clips = plays
+        .into_iter()
+        .map(|play| {
+            engine.stream_span_in(
+                &play.audio.file,
+                play.track,
+                play.origin,
+                play.edit,
                 streamed,
-                a.span(),
-            ))
+                play.span,
+            )
         })
         .collect();
     let notes = song_notes(p);
@@ -1990,6 +2070,10 @@ impl EngineSync {
         self.engine.state().peaks
     }
 
+    pub fn master_k_average(&mut self) -> [f32; 2] {
+        self.engine.state().master_k_average_db
+    }
+
     /// (momentary LUFS, short-term LUFS, integrated LUFS, true peak dBTP)
     pub fn master_loudness(&mut self) -> (f32, f32, f32, f32) {
         let s = self.engine.state();
@@ -2321,6 +2405,51 @@ mod tests {
         assert_eq!(out[0].pitch, 62);
         assert_eq!(out[1].pitch, 64);
         assert_eq!(out[1].end_beat, 4.0); // clamped to len_beats
+    }
+
+    #[test]
+    fn a_short_final_repeat_cuts_off_sustained_notes_and_skips_later_ones() {
+        let mut p = Project::empty();
+        let mut lead = note(0.25, 60, 100);
+        lead.len = 2.0;
+        p.tracks = vec![track(vec![lead, note(3.0, 62, 100)])];
+        p.sig = (4, 4);
+        let region = &mut p.tracks[0].regions[0];
+        region.start_bar = 1.0;
+        region.len_bars = 1.0;
+        region.params.clip_length = false;
+        region.params.loop_beats = 5.5;
+
+        let events = song_notes(&p);
+        assert_eq!(
+            events.iter().map(|n| n.start_beat).collect::<Vec<_>>(),
+            vec![0.25, 3.0, 4.25, 7.0, 8.25]
+        );
+        assert_eq!(events.last().unwrap().end_beat, 9.5);
+    }
+
+    #[test]
+    fn a_partial_reversed_repeat_plays_from_the_end_of_the_source_span() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("loop.wav");
+        prowave_engine::write_wav(&path, &vec![0.0; 96_000], 48_000).unwrap();
+        let mut p = Project::empty();
+        p.tempo = 120.0;
+        p.sig = (4, 4);
+        crate::import::import_audio(&mut p, &path, &egui::Context::default()).unwrap();
+        let t = p.tracks.len() - 1;
+        let r = &mut p.tracks[t].regions[0];
+        r.start_bar = 1.0;
+        r.len_bars = 0.5;
+        r.params.reverse = true;
+        r.params.loop_beats = 1.0;
+
+        let clips = audio_plays(&p);
+        assert_eq!(clips.len(), 2);
+        assert_eq!(clips[1].origin, 2.0);
+        assert_eq!(clips[1].span.start, 24_000);
+        assert_eq!(clips[1].span.len, Some(24_000));
+        assert!(clips[1].edit.reverse);
     }
 
     #[test]

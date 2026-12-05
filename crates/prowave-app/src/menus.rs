@@ -497,6 +497,7 @@ const WINDOW: &[&str] = &[
     "Plugin Manager",
     "Get Free Plug-ins",
     "MultiMeter",
+    "Command Finder",
     "Lantern",
     "Aria",
     "Ripplegrid",
@@ -668,6 +669,12 @@ pub(crate) fn shortcut_with_profile(
 ) -> Option<KeyboardShortcut> {
     if let Some(cmd) = FileCmd::from_menu(label) {
         return cmd.shortcut();
+    }
+    if label == "Command Finder" {
+        return Some(KeyboardShortcut::new(
+            Modifiers::COMMAND | Modifiers::SHIFT,
+            Key::P,
+        ));
     }
     match profile {
         crate::key_commands::KeymapProfile::Reaper => match label {
@@ -922,6 +929,7 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
         | "Plugin Manager"
         | "Get Free Plug-ins"
         | "MultiMeter"
+        | "Command Finder"
         | "Pitch Editor" => true,
         "Record / Record Repeat" | "Record Toggle" | "Record Project Settings" => true,
         "Record Enable" => p.tracks.get(p.selected_track).is_some(),
@@ -1398,6 +1406,7 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
         "Plug-In Manager…" | "Plugin Manager" => s.show_plugin_manager = true,
         "Get Free Plug-ins" => s.free_plugins.toggle(),
         "MultiMeter" => s.show_multimeter = !s.show_multimeter,
+        "Command Finder" => s.command_finder.toggle(),
         "Capstone…" => crate::capstone_ui::toggle(s),
         "Aria" => s.aria.open = !s.aria.open,
         "Ripplegrid" => crate::ripplegrid::toggle(s),
@@ -2190,7 +2199,19 @@ fn menu_style(light: bool) -> impl Fn(&mut egui::Style) + Send + Sync + 'static 
 
 /// Key commands of the View entries above (Y, I, X), unless a text field has focus.
 pub fn handle_keys(ctx: &egui::Context, p: &mut Project, s: &mut crate::UiState) {
-    if ctx.egui_wants_keyboard_input() {
+    let typing = ctx.egui_wants_keyboard_input();
+    if (s.command_finder.open || !typing)
+        && ctx.input_mut(|i| {
+            i.consume_shortcut(&KeyboardShortcut::new(
+                Modifiers::COMMAND | Modifiers::SHIFT,
+                Key::P,
+            ))
+        })
+    {
+        apply("Command Finder", p, s);
+        return;
+    }
+    if s.command_finder.open || typing {
         return;
     }
     // While the Piano Roll's or the Tracks area's Tool menu is open, a plain letter picks a
@@ -2422,7 +2443,7 @@ mod tests {
                         s.lantern.open,
                         s.capstone.open,
                         s.aria.open,
-                        (s.ripple.open, s.crest.open)
+                        (s.ripple.open, s.crest.open, s.command_finder.open)
                     )
                 ),
                 (

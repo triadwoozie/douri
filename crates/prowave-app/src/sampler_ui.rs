@@ -60,7 +60,11 @@ pub fn show_sampler_ui(
         for (m, title, icon) in [
             (SamplerMode::Pads, "Pads", "▦"),
             (SamplerMode::Slices, "Slices", "✂"),
-            (SamplerMode::Instrument, "Instrument", "🎹"),
+            (
+                SamplerMode::Instrument,
+                "Instrument",
+                crate::icons::PIANO_KEYS,
+            ),
         ] {
             let active = state.mode == m;
             let (bg, text_color) = if active {

@@ -8,7 +8,7 @@ Dōri builds upon and incorporates open-source software, artwork, and resources 
 - **Project**: Pro-Wave ([fabox-os/Pro-Wave](https://github.com/fabox-os/Pro-Wave))
 - **Authors**: Pro-Wave contributors
 - **License**: GNU General Public License v3.0 or later (GPL-3.0-or-later)
-- **Description**: Real-time lock-free audio engine, egui user interface, mixer, and DSP effects.
+- **Description**: Real-time lock-free audio engine, egui user interface, mixer, and DSP effects. Includes adaptations of Eddy region looping, Chartroom command search, and Tidegauge K-System metering by Fabio and the Pro-Wave contributors.
 
 - **Project**: Echoes Pro Studio ([bramble-apps/echoes-pro-studio](https://github.com/bramble-apps/echoes-pro-studio))
 - **Authors**: Bramble Office

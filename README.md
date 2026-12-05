@@ -130,7 +130,7 @@ Copyright (C) 2026 Dōri contributors. Original work Copyright (C) 2026 Pro-Wave
 
 Dōri is free software licensed under the **GNU General Public License v3.0 or later** (**GPL-3.0-or-later**). Per **Section 5 of GPLv3**, Dōri attributes and builds upon:
 
-- **[fabox-os/Pro-Wave](https://github.com/fabox-os/Pro-Wave)** (GPL-3.0-or-later): Upstream DAW architecture, lock-free engine, egui UI, and DSP effects.
+- **[fabox-os/Pro-Wave](https://github.com/fabox-os/Pro-Wave)** (GPL-3.0-or-later): Upstream DAW architecture, lock-free engine, egui UI, DSP effects, and the Eddy, Chartroom, and Tidegauge contributions adapted for region loops, Command Finder, and MultiMeter.
 - **[bramble-apps/echoes-pro-studio](https://github.com/bramble-apps/echoes-pro-studio)** (GPL-3.0, Bramble Office): Plug-in Manager hiding/filtering, Logic Pro / GarageBand parameter conversion curves (`logicmap.rs`), and dual-bus Stomp Board / Amp-Cabinet split routing (`split_routing.rs`).
 - **[transit-audio/transit](https://github.com/transit-audio/transit)** (MIT / Apache-2.0): Windows ASIO/WASAPI backends, PipeWire discovery, privacy-redacted diagnostics, latency calibrator, Modal Voice, and Compressor.
 - **[LMMS/lmms](https://github.com/LMMS/lmms)** (GPL-2.0-or-later): TripleOscillator (`TriOsc`), WaveDraw wavetable synth, Peak Follower & LFO modulators, and CC-0 waveforms (`shapes/`).

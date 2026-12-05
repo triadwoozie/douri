@@ -803,6 +803,8 @@ pub struct EngineState {
     pub master_lufs_integrated: f32,
     /// Master 4× oversampled True Peak in dBTP.
     pub master_true_peak_db: f32,
+    /// Left and right K-System average levels in dB, calibrated to a full-scale sine.
+    pub master_k_average_db: [f32; 2],
 }
 
 impl Default for EngineState {
@@ -825,6 +827,7 @@ impl Default for EngineState {
             master_lufs_short: crate::meter::MIN_DB,
             master_lufs_integrated: crate::meter::MIN_DB,
             master_true_peak_db: crate::meter::MIN_DB,
+            master_k_average_db: [crate::meter::MIN_DB; 2],
         }
     }
 }
@@ -3097,6 +3100,7 @@ impl EngineCore {
         shown.master_lufs_short = self.loudness.short_term_lufs();
         shown.master_lufs_integrated = self.loudness.integrated_lufs();
         shown.master_true_peak_db = self.loudness.true_peak_db();
+        shown.master_k_average_db = self.loudness.k_average_db();
         *self.state.input() = *shown;
         self.state.publish();
     }

@@ -18,7 +18,7 @@
 
 use prowave_engine::{
     write_flac, write_wav, write_wav_with_options, BitDepth, CaptureSink, Command, Engine,
-    EngineCore, OfflineBounceResult, SfPlayer, Shared, TrackMix,
+    OfflineBounceResult,
 };
 use rtrb::{Consumer, RingBuffer};
 use std::path::{Path, PathBuf};
@@ -744,7 +744,7 @@ impl RealTime {
 /// output audio, measuring True Peak and EBU R128 integrated loudness, and writing to WAV
 /// (16-bit PCM, 24-bit PCM, or 32-bit Float) with optional TPDF dithering.
 pub fn run_offline_bounce(
-    engine: Option<&Engine>,
+    _engine: Option<&Engine>,
     project: &Project,
     start_beat: f64,
     end_beat: f64,
@@ -754,87 +754,23 @@ pub fn run_offline_bounce(
     dither: bool,
     sample_rate: u32,
 ) -> Result<OfflineBounceResult, String> {
-    let (mut tx, rx) = RingBuffer::new(2048);
-    let (gtx, _grx) = RingBuffer::new(2048);
-    let shared = Arc::new(Shared::new());
-    let mut core = EngineCore::new(sample_rate, rx, gtx, shared);
-
-    // 1. Tempo Map
-    let _ = tx.push(Command::SetTempoMap(Box::new(project.tempo_map())));
-
-    // 2. Song (notes + mixes)
-    let song = match engine {
-        Some(eng) => crate::engine_sync::build_song(eng, project),
-        None => crate::engine_sync::offline_song(project),
-    };
-    let _ = tx.push(Command::SetSong(Box::new(song)));
-
-    // 3. Setup mix: if solo_track is set, solo it; otherwise preserve mutes/solos
-    let has_solos = solo_track.is_some() || project.tracks.iter().any(|t| t.solo);
-    for (ti, t) in project.tracks.iter().enumerate() {
-        let audible = if let Some(solo) = solo_track {
-            ti == solo
-        } else if has_solos {
-            t.solo
-        } else {
-            !t.mute
-        };
-        let mix = TrackMix {
-            gain_db: t.volume_db,
-            mute: !audible,
-            solo: solo_track.is_some_and(|s| s == ti),
-            pan: t.pan,
-        };
-        let _ = tx.push(Command::SetTrackMix {
-            track: ti as u16,
-            mix,
-        });
+    let mut copy = project.clone();
+    copy.cycle = false;
+    copy.metronome = false;
+    copy.recording = false;
+    copy.counting_in = false;
+    copy.playing = false;
+    copy.position_beats = start_beat;
+    if let Some(track) = solo_track {
+        solo_only(&mut copy.tracks, track);
     }
 
-    // 4. Track patches, SoundFonts, Electric Piano, Bass 808
-    for (ti, t) in project.tracks.iter().enumerate() {
-        let ti_u16 = ti as u16;
-        if let Some(spec) = &t.bass808 {
-            let (bass, _) = prowave_engine::Bass808::new(spec, sample_rate);
-            let _ = tx.push(Command::SetTrackSoundFont {
-                track: ti_u16,
-                player: Some(Box::new(SfPlayer::bass808(bass, sample_rate as f32))),
-            });
-        }
-        let patch = crate::patches::synth_patch(t);
-        let _ = tx.push(Command::SetTrackPatch {
-            track: ti_u16,
-            patch,
-        });
-    }
-
-    // 5. Master volume and Seek
-    let _ = tx.push(Command::SetMasterGain {
-        linear: project.master_vol,
-    });
-    let _ = tx.push(Command::SetPosition { beat: start_beat });
-    let _ = tx.push(Command::Play);
-
-    // 6. Calculate total frames
-    let tempo = project.tempo_map();
-    let start_secs = tempo.seconds_at(start_beat);
-    let end_secs = tempo.seconds_at(end_beat);
-    let total_secs = (end_secs - start_secs).max(0.0);
-    let total_frames = (total_secs * sample_rate as f64).round() as usize;
-
-    // 7. Freewheeling render loop
-    let block_size = 512;
-    let mut block = vec![0.0f32; block_size * 2];
-    let mut samples = Vec::with_capacity(total_frames * 2);
-    let mut rendered = 0;
-
-    while rendered < total_frames {
-        let chunk = (total_frames - rendered).min(block_size);
-        let slice = &mut block[..chunk * 2];
-        core.process(slice);
-        samples.extend_from_slice(slice);
-        rendered += chunk;
-    }
+    let total = frames_between(&copy, start_beat, end_beat, sample_rate);
+    let cancel = AtomicBool::new(false);
+    let rendered = AtomicU64::new(0);
+    let samples = render(copy, sample_rate, total, &rendered, &cancel)?
+        .ok_or_else(|| "the offline bounce was cancelled".to_string())?;
+    let total_frames = total as usize;
 
     // 8. Write file with bit depth and dither
     if is_flac(path) {
@@ -1225,6 +1161,47 @@ mod tests {
         assert!(
             a.iter().zip(&b).all(|(x, y)| x.to_bits() == y.to_bits()),
             "two offline renders are identical"
+        );
+    }
+
+    #[test]
+    fn an_offline_bounce_renders_reversed_looped_audio() {
+        use std::sync::{Arc, OnceLock};
+
+        let dir = tempfile::tempdir().expect("a temporary audio folder");
+        let wav = dir.path().join("source.wav");
+        let source: Vec<f32> = (0..OFFLINE_RATE)
+            .map(|i| ((i % 997) as f32 / 997.0 - 0.5) * 0.8)
+            .collect();
+        prowave_engine::stems::write_wav_stereo(&wav, &source, &source, OFFLINE_RATE)
+            .expect("write the source audio");
+        let file = prowave_engine::AudioFile::open(&wav).expect("open the source audio");
+        let mut track = Track::new("Audio", TrackKind::Audio);
+        let mut clip = region("Audio", 1.0, Vec::new());
+        clip.len_bars = 0.5;
+        clip.audio = Some(crate::model::AudioRegion::whole(
+            file,
+            Arc::new(OnceLock::new()),
+        ));
+        clip.params.reverse = true;
+        clip.params.loop_beats = 4.0;
+        track.regions.push(clip);
+        let mut project = Project::empty();
+        project.tracks.clear();
+        project.tracks.push(track);
+
+        let samples = render_of(&project, 8.0);
+        let rate = OFFLINE_RATE as usize;
+        let segment = |start: usize| &samples[start * 2..(start + rate / 4) * 2];
+        let first = segment(rate / 4);
+        assert!(first.iter().any(|sample| sample.abs() > 0.01));
+        assert_eq!(first, segment(rate + rate / 4), "first loop repeat");
+        assert_eq!(first, segment(2 * rate + rate / 4), "second loop repeat");
+        assert!(
+            segment(3 * rate + rate / 4)
+                .iter()
+                .all(|sample| sample.abs() < 1e-6),
+            "audio stops after the loop end"
         );
     }
 

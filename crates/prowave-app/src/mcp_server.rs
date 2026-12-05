@@ -872,7 +872,7 @@ impl McpEngine {
                     .tracks
                     .iter()
                     .flat_map(|t| &t.regions)
-                    .map(|r| p.region_end_beats(r))
+                    .map(|r| p.region_loop_end_beats(r))
                     .fold(0.0f64, f64::max)
                     .max(16.0);
                 let res = crate::bounce::run_offline_bounce(

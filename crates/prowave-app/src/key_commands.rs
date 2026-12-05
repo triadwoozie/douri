@@ -740,6 +740,7 @@ pub(crate) fn bounce_dialog_open(s: &UiState) -> bool {
 pub fn handle(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
     if ctx.egui_wants_keyboard_input()
         || ctx.data(|d| d.get_temp::<bool>(typing_id()).unwrap_or(false))
+        || s.command_finder.open
         || s.typing.open
         || s.track_dialog.is_some()
         || s.settings_tab.is_some()

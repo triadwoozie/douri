@@ -7,6 +7,7 @@
 static ALLOC_GUARD: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
 
 mod aaf;
+mod alloy_sync;
 mod apple_loops;
 mod aria_editor;
 mod aria_import;
@@ -27,6 +28,7 @@ mod capstone_ui;
 mod clock_follow;
 mod clock_in;
 mod collaborate_panel;
+mod command_finder;
 pub mod command_palette;
 mod control;
 mod count_in;
@@ -119,6 +121,7 @@ mod redraw;
 mod region_colors;
 mod region_commands;
 mod region_edit;
+mod region_loop;
 mod region_solo;
 mod rex_import;
 mod ripplegrid;
@@ -424,6 +427,7 @@ pub struct UiState {
     pub show_marbble_inst: Option<usize>,
     /// MultiMeter analyzer window is open.
     pub show_multimeter: bool,
+    pub(crate) command_finder: command_finder::Finder,
     /// Eclipsa Audio Master Renderer window is open.
     pub show_eclipsa_renderer: bool,
     /// Eclipsa Track Spatial Panner window is open.
@@ -638,6 +642,7 @@ impl UiState {
             show_bass808: None,
             show_marbble_inst: None,
             show_multimeter: false,
+            command_finder: command_finder::Finder::default(),
             show_eclipsa_renderer: false,
             show_eclipsa_panner: false,
             plugin_manager_search: String::new(),
@@ -1065,7 +1070,7 @@ impl App {
                 .tracks
                 .iter()
                 .flat_map(|t| t.regions.iter())
-                .map(|r| self.project.region_end_beats(r))
+                .map(|r| self.project.region_loop_end_beats(r))
                 .fold(0.0, f64::max);
             (0.0, end)
         };
@@ -1161,7 +1166,7 @@ impl App {
             .tracks
             .iter()
             .flat_map(|t| t.regions.iter())
-            .map(|r| self.project.region_end_beats(r))
+            .map(|r| self.project.region_loop_end_beats(r))
             .fold(0.0, f64::max);
         if end <= 0.0 {
             return;
@@ -1195,7 +1200,7 @@ impl App {
             .tracks
             .iter()
             .flat_map(|t| t.regions.iter())
-            .map(|r| self.project.region_end_beats(r))
+            .map(|r| self.project.region_loop_end_beats(r))
             .fold(0.0, f64::max);
         if end <= 0.0 {
             self.ui.status = Some("no active regions to export".to_string());
@@ -1478,7 +1483,7 @@ fn join_span(p: &Project, track: usize, regions: &[usize]) -> Option<(f64, f64, 
         .map(|r| {
             (
                 p.region_start_beats(r),
-                p.region_end_beats(r),
+                p.region_loop_end_beats(r),
                 r.name.clone(),
             )
         })
@@ -1894,7 +1899,7 @@ impl eframe::App for App {
         flex_edit::poll(&ctx, &mut self.project, &mut self.ui);
         aria_track::poll(&ctx, &mut self.project, &mut self.ui);
         groove::poll(&ctx, &mut self.project, &mut self.ui);
-        if !ctx.egui_wants_keyboard_input() {
+        if !self.ui.command_finder.open && !ctx.egui_wants_keyboard_input() {
             if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space)) {
                 start_or_toggle_playback(&mut self.project, &self.ui);
             } else if self.ui.keymap_prefs.profile == key_commands::KeymapProfile::Reaper {
@@ -2000,6 +2005,7 @@ impl eframe::App for App {
                     master_lufs_short: lufs_s,
                     master_lufs_integrated: lufs_i,
                     master_true_peak_db: tp,
+                    master_k_average_db: sync.master_k_average(),
                 }
             }
             None => mixer::Meters::default(),
@@ -2593,6 +2599,7 @@ impl eframe::App for App {
         bass808_ui::show(&ctx, &mut self.project, &mut self.ui);
         marbble_panel_host::show_track_instrument_window(&ctx, &mut self.project, &mut self.ui);
         multimeter::show(&ctx, &mut self.ui.show_multimeter, &meters, &mut self.sync);
+        command_finder::show(&ctx, &mut self.project, &mut self.ui);
         eclipsa_ui::show(&ctx, &mut self.project, &mut self.ui);
         inkwave::show(&ctx, &mut self.project, &mut self.ui);
         lookout_ui::show(&ctx, &mut self.ui);
@@ -3761,12 +3768,6 @@ fn main() -> eframe::Result {
                         },
                     ];
                 }
-                if let Some(kind) = scene.strip_prefix("flex") {
-                    shot_flex_scene(&mut app, &cc.egui_ctx, kind);
-                }
-                if let Some(kind) = scene.strip_prefix("mix") {
-                    shot_mixer_scene(&mut app, &cc.egui_ctx, kind);
-                }
                 if scene.starts_with("session-") {
                     let pr = &mut app.project;
                     let mut sp = crate::session_player::SessionPlayerParams::default();
@@ -3837,6 +3838,17 @@ fn main() -> eframe::Result {
                 app.ui.ask_migrate_prowave = recent_files::migration_needed();
             }
             let scene = std::env::var("PROWAVE_SHOT_SCENE").unwrap_or_default();
+            if measuring {
+                if let Some(kind) = scene.strip_prefix("flex") {
+                    shot_flex_scene(&mut app, &cc.egui_ctx, kind);
+                }
+                if let Some(kind) = scene.strip_prefix("mix") {
+                    shot_mixer_scene(&mut app, &cc.egui_ctx, kind);
+                }
+                if scene == "tracks" {
+                    app.ui.show_mixer = false;
+                }
+            }
             if scene == "chooser" {
                 app.ui.chooser = Some(start_screen::Chooser::default());
             }

@@ -1058,12 +1058,18 @@ fn grid_input(ui: &Ui, grid: &Grid<'_>, region: &mut Region, dock: &mut AriaDock
             Tool::Curve => {
                 if let Some(i) = start_note {
                     dock.select(i, false);
-                    dock.drag = Some(Drag {
-                        anchor,
-                        snap_anchor: region.notes[i].start,
-                        notes: vec![(i, region.notes[i])],
-                        resize: false,
-                    });
+                    let note = region.notes[i];
+                    let cents = (grid.pitch(anchor.y) - f32::from(note.pitch)) * 100.0;
+                    curve_point(region, i, Parameter::PitchBend, grid, anchor.x, cents);
+                    changed = true;
+                    if dock.draw_mode == DrawMode::Freehand {
+                        dock.drag = Some(Drag {
+                            anchor,
+                            snap_anchor: note.start,
+                            notes: vec![(i, note)],
+                            resize: false,
+                        });
+                    }
                 }
             }
             Tool::Scissors => {}
@@ -1455,7 +1461,19 @@ fn paint_notes(
                         pending_pitch_shape = Some((i, pi));
                     } else if node_resp.dragged() {
                         if let Some(pos) = node_resp.interact_pointer_pos() {
-                            let new_phase = grid.phase(note, grid.beat(pos.x)).clamp(-1.0, 1.0);
+                            // Keep the dragged node's index stable while egui owns its ID.
+                            let min = pi
+                                .checked_sub(1)
+                                .map_or(-1.0, |previous| pitch_points[previous].at.next_up())
+                                .min(pt.at);
+                            let max = pitch_points
+                                .get(pi + 1)
+                                .map_or(1.0, |next| next.at.next_down())
+                                .max(pt.at);
+                            let new_phase = grid
+                                .phase(note, grid.beat(pos.x))
+                                .clamp(-1.0, 1.0)
+                                .clamp(min, max);
                             let new_cents = ((grid.pitch(pos.y) - f32::from(note.pitch)) * 100.0)
                                 .clamp(-2400.0, 2400.0);
                             pending_pitch_move = Some((i, pi, new_phase, new_cents));
@@ -1491,7 +1509,6 @@ fn paint_notes(
             if let Some(pt) = data.curves[Parameter::PitchBend as usize].get_mut(pi) {
                 pt.at = at;
                 pt.value = val;
-                data.curves[Parameter::PitchBend as usize].sort_by(|a, b| a.at.total_cmp(&b.at));
                 changed = true;
             }
         }
@@ -1517,6 +1534,11 @@ fn expression_lane(
     );
     let mut changed = false;
     if let Some(pos) = response.interact_pointer_pos() {
+        let pos = if response.drag_started() && dock.draw_mode == DrawMode::Nodes {
+            ui.input(|i| i.pointer.press_origin()).unwrap_or(pos)
+        } else {
+            pos
+        };
         let beat = grid.beat(pos.x);
         if let Some(i) = region
             .notes
@@ -1526,7 +1548,6 @@ fn expression_lane(
             if response.clicked()
                 || (response.dragged() && dock.draw_mode == DrawMode::Freehand)
                 || (response.drag_started() && dock.draw_mode == DrawMode::Nodes)
-                || response.dragged()
             {
                 if response.clicked() || response.drag_started() {
                     dock.select(i, false);
@@ -1732,21 +1753,16 @@ fn paint_timing(
             theme::TEXT_MUTED
         };
         g.hline(pre_x..=x, y, Stroke::new(1.0, col));
-        g.vline(
-            pre_x,
-            y - 5.0..=y + 3.0,
-            Stroke::new(if is_focused { 2.0 } else { 1.0 }, col),
-        );
-        g.vline(
-            overlap_x,
-            y - 3.0..=y + 3.0,
-            Stroke::new(if is_focused { 2.0 } else { 1.0 }, theme::ACCENT_CYAN),
-        );
         if is_focused {
-            let pre_rect = Rect::from_center_size(pos2(pre_x, y), vec2(8.0, 14.0));
+            // The timing marks can be on the same pixel at the default zoom.
+            g.vline(pre_x, y..=y + 8.0, Stroke::new(2.0, col));
+            g.vline(overlap_x, y - 8.0..=y, Stroke::new(2.0, theme::ACCENT_CYAN));
+            let pre_rect =
+                Rect::from_center_size(pos2(pre_x, y + 5.0), vec2(8.0, 10.0)).intersect(grid.rect);
             let pre_resp = ui
                 .interact(pre_rect, ui.scope_id().with(("aria_pre", i)), Sense::drag())
-                .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+                .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
+                .on_hover_text(tr("Pre"));
             if pre_resp.dragged() {
                 if let Some(pos) = pre_resp.interact_pointer_pos() {
                     let sec = grid.seconds(grid.beat(pos.x));
@@ -1754,10 +1770,12 @@ fn paint_timing(
                     pending_pre = Some((i, new_pre_ms));
                 }
             }
-            let ovl_rect = Rect::from_center_size(pos2(overlap_x, y), vec2(8.0, 14.0));
+            let ovl_rect = Rect::from_center_size(pos2(overlap_x, y - 5.0), vec2(8.0, 10.0))
+                .intersect(grid.rect);
             let ovl_resp = ui
                 .interact(ovl_rect, ui.scope_id().with(("aria_ovl", i)), Sense::drag())
-                .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+                .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
+                .on_hover_text(tr("Ovl"));
             if ovl_resp.dragged() {
                 if let Some(pos) = ovl_resp.interact_pointer_pos() {
                     let sec = grid.seconds(grid.beat(pos.x));
@@ -1779,6 +1797,13 @@ fn paint_timing(
                     pending_vel = Some((i, (cur - dy * 1.5).clamp(0.0, 200.0)));
                 }
             }
+        } else {
+            g.vline(pre_x, y - 5.0..=y + 3.0, Stroke::new(1.0, col));
+            g.vline(
+                overlap_x,
+                y - 3.0..=y + 3.0,
+                Stroke::new(1.0, theme::ACCENT_CYAN),
+            );
         }
     }
     if pending_pre.is_some() || pending_ovl.is_some() || pending_vel.is_some() {

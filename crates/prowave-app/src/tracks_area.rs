@@ -318,6 +318,7 @@ pub struct TracksView {
     pub fade_drag: Option<crate::fade_tool::Drag>,
     pub edge_drag: Option<(usize, usize, f64, bool)>,
     pub start_drag: Option<(usize, usize, f64)>,
+    pub loop_drag: Option<crate::region_loop::Drag>,
     pub range: crate::marquee::State,
     pub solo_hold: Option<bool>,
     pub drag_origin: Option<Pos2>,
@@ -562,6 +563,7 @@ impl Default for TracksView {
             fade_drag: None,
             edge_drag: None,
             start_drag: None,
+            loop_drag: None,
             range: crate::marquee::State::default(),
             solo_hold: None,
             drag_origin: None,
@@ -3830,10 +3832,25 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
             let content_origin_x = x_of(content_start);
             let orig_full_w = (orig_len_b as f32 * beat_px).max(1.0);
             let rr = full.intersect(lanes);
-            if rr.width() <= 0.0 || rr.height() <= 0.0 {
+            let response = rr
+                .is_positive()
+                .then(|| ui.interact(rr, id(("region", ti, ri)), Sense::click_and_drag()));
+            moved |= crate::region_loop::show(
+                ui,
+                p,
+                (ti, ri),
+                full,
+                lanes,
+                id(("region_loop", ti, ri)),
+                &x_of,
+                &beat_of,
+                &snap_pos,
+                tool.moves_regions() && v.edge_drag.is_none() && v.start_drag.is_none(),
+                &mut v.loop_drag,
+            );
+            let Some(resp) = response else {
                 continue;
-            }
-            let resp = ui.interact(rr, id(("region", ti, ri)), Sense::click_and_drag());
+            };
             if tool == TrackTool::Marquee {
                 mq.read(ui, &resp);
             } else {
@@ -4310,6 +4327,9 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
                 v.waveform_display,
             );
         }
+    }
+    if !ui.input(|input| input.pointer.primary_down()) {
+        v.loop_drag = None;
     }
     // Ghost preview of Alt/Option copy or cross-track move
     let copying = ui.input(|i| i.modifiers.alt);

@@ -170,7 +170,6 @@ impl Default for MixerView {
 }
 
 /// Live meter values handed in by the app each frame.
-#[derive(Default)]
 pub struct Meters {
     pub tracks: Vec<(f32, f32)>,
     /// Gain reduction in dB of each track's compressors.
@@ -187,6 +186,27 @@ pub struct Meters {
     pub master_lufs_short: f32,
     pub master_lufs_integrated: f32,
     pub master_true_peak_db: f32,
+    pub master_k_average_db: [f32; 2],
+}
+
+impl Default for Meters {
+    fn default() -> Self {
+        use prowave_engine::meter::MIN_DB;
+        Self {
+            tracks: Vec::new(),
+            reduction: Vec::new(),
+            fx_input: Vec::new(),
+            pitch: Vec::new(),
+            master_reduction: 0.0,
+            master_fx_input: 0.0,
+            master: (0.0, 0.0),
+            master_lufs_momentary: MIN_DB,
+            master_lufs_short: MIN_DB,
+            master_lufs_integrated: MIN_DB,
+            master_true_peak_db: MIN_DB,
+            master_k_average_db: [MIN_DB; 2],
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -724,7 +744,7 @@ pub fn rows_with_slots(top: f32, fx_rows: usize, send_rows: usize, show_slots: b
     let fx = input + 22.0;
     let sends = fx + fx_rows as f32 * 17.0 + 4.0;
     let output = sends + send_rows as f32 * 17.0 + 3.0;
-    let group = output + 20.0;
+    let group = output + 28.0;
     let automation = group + 20.0;
     let pan = automation + 22.0;
     let db = pan + 30.0;
@@ -3283,6 +3303,12 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mixer_output_and_group_rows_have_a_clear_gap() {
+        let rows = rows_with_slots(0.0, 2, 1, true);
+        assert!(rows.group - rows.output >= 28.0);
+    }
     use egui::PointerButton;
     use prowave_engine::FxKind;
 

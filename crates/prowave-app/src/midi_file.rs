@@ -522,7 +522,7 @@ fn ticks(beats: f64, ppq: u16) -> u64 {
 }
 
 /// What the project's MIDI plays, as a file (see the module description). When `only` names a
-/// track and region, just that region.
+/// track and region, just that region and its repeats.
 pub fn export(p: &Project, only: Option<(usize, usize)>) -> MidiFile {
     let ppq = EXPORT_PPQ;
     let mut file = MidiFile {
@@ -583,19 +583,20 @@ pub fn export(p: &Project, only: Option<(usize, usize)>) -> MidiFile {
             }
             let origin = p.region_start_beats(r);
             let len = p.region_len_beats(r);
-            played.extend(crate::engine_sync::region_notes(
-                t, r, origin, len, ti as u16,
+            played.extend(crate::engine_sync::region_notes_with_repeats(
+                p, t, r, ti as u16,
             ));
-            for c in r
-                .controls
-                .iter()
-                .filter(|c| c.start >= 0.0 && (c.start as f64) < len)
-            {
-                track.controls.push(FileControl {
-                    tick: ticks(origin + f64::from(c.start), ppq),
-                    num: c.num,
-                    val: c.val,
-                });
+            for (origin, len) in std::iter::once((origin, len)).chain(p.loop_repeats(r)) {
+                track.controls.extend(
+                    r.controls
+                        .iter()
+                        .filter(|c| c.start >= 0.0 && f64::from(c.start) < len)
+                        .map(|c| FileControl {
+                            tick: ticks(origin + f64::from(c.start), ppq),
+                            num: c.num,
+                            val: c.val,
+                        }),
+                );
             }
         }
         // What the track's MIDI FX make of them.
@@ -1059,6 +1060,65 @@ mod tests {
         b.sort_by_key(|n| (n.start, n.pitch));
         assert_eq!(a, b);
         assert_eq!(out.tracks[1].channel, DRUM_CHANNEL);
+    }
+
+    #[test]
+    fn midi_export_keeps_full_and_partial_repeats() {
+        let mut p = Project::empty();
+        let ti = p.add_track(TrackKind::Instrument);
+        let ri = p.add_midi_region(ti, 2.0, 1.0).unwrap();
+        let region = &mut p.tracks[ti].regions[ri];
+        region.params.loop_beats = 5.0;
+        region.notes = vec![
+            Note {
+                start: 0.5,
+                len: 2.0,
+                pitch: 60,
+                vel: 100,
+                ..Default::default()
+            },
+            Note {
+                start: 3.0,
+                len: 0.5,
+                pitch: 62,
+                vel: 90,
+                ..Default::default()
+            },
+        ];
+        region.controls = vec![
+            Control {
+                start: 0.25,
+                num: 1,
+                val: 64,
+            },
+            Control {
+                start: 2.0,
+                num: 1,
+                val: 0,
+            },
+        ];
+        let export = export(&p, Some((ti, ri)));
+        let round_trip = parse(&write(&export)).unwrap();
+        let track = &round_trip.tracks[0];
+        let to_beats = |ticks: u64| ticks as f64 / f64::from(round_trip.ppq);
+        let notes: Vec<_> = track
+            .notes
+            .iter()
+            .map(|n| (to_beats(n.start), to_beats(n.len)))
+            .collect();
+        let controls: Vec<_> = track
+            .controls
+            .iter()
+            .map(|c| (to_beats(c.tick), c.val))
+            .collect();
+        assert_eq!(
+            notes,
+            [(4.5, 2.0), (7.0, 0.5), (8.5, 2.0), (11.0, 0.5), (12.5, 0.5)]
+        );
+        assert_eq!(
+            controls,
+            [(4.25, 64), (6.0, 0), (8.25, 64), (10.0, 0), (12.25, 64)]
+        );
     }
 
     fn chunk_bytes(id: &[u8; 4], body: &[u8]) -> Vec<u8> {

@@ -266,6 +266,8 @@ pub struct LoudnessMeter {
     tp_pos: Vec<usize>,
     true_peak: f32,
     max_momentary: f32,
+    k_square: [f64; 2],
+    k_follow: f64,
 }
 
 /// Loudness from mean-square energy (BS.1770 eq. 2).
@@ -372,6 +374,8 @@ impl LoudnessMeter {
             tp_pos: vec![0; channels],
             true_peak: 0.0,
             max_momentary: MIN_DB,
+            k_square: [0.0; 2],
+            k_follow: 1.0 - (-1.0 / (0.6 * f64::from(sr))).exp(),
         }
     }
 
@@ -397,6 +401,21 @@ impl LoudnessMeter {
         self.tp_pos.iter_mut().for_each(|p| *p = 0);
         self.true_peak = 0.0;
         self.max_momentary = MIN_DB;
+        self.k_square = [0.0; 2];
+    }
+
+    #[inline]
+    fn update_k_average(&mut self, channel: usize, sample: f32) {
+        if let Some(square) = self.k_square.get_mut(channel) {
+            let sample = f64::from(sample);
+            *square += self.k_follow * (sample * sample - *square);
+        }
+    }
+
+    /// K-System stereo average with 600 ms ballistics and 0 dB at a full-scale sine.
+    pub fn k_average_db(&self) -> [f32; 2] {
+        self.k_square
+            .map(|square| gain_to_db((2.0 * square).sqrt() as f32))
     }
 
     /// Feeds one stereo frame (left, right). Never allocates.
@@ -408,6 +427,7 @@ impl LoudnessMeter {
             if r.is_finite() { r } else { 0.0 },
         ];
         for (c, &x) in samples.iter().take(ch).enumerate() {
+            self.update_k_average(c, x);
             if let Some([f1, f2]) = self.filters.get_mut(c) {
                 let y = f2.process_sample(f1.process_sample(x));
                 if let Some(acc) = self.block_acc.get_mut(c) {
@@ -451,6 +471,7 @@ impl LoudnessMeter {
                     .copied()
                     .filter(|v| v.is_finite())
                     .unwrap_or(0.0);
+                self.update_k_average(c, x);
                 if let Some([f1, f2]) = self.filters.get_mut(c) {
                     let y = f2.process_sample(f1.process_sample(x));
                     if let Some(acc) = self.block_acc.get_mut(c) {
@@ -603,6 +624,21 @@ impl LoudnessMeter {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn k_average_is_calibrated_per_channel_and_resets() {
+        let rate = 48_000.0;
+        let mut meter = LoudnessMeter::new(rate, 2);
+        for frame in 0..(rate as usize * 4) {
+            let left = (frame as f32 * (std::f32::consts::TAU * 997.0 / rate)).sin();
+            meter.process_sample(left, left * 0.1);
+        }
+        let [left, right] = meter.k_average_db();
+        assert!(left.abs() < 0.1, "{left}");
+        assert!((right + 20.0).abs() < 0.1, "{right}");
+        meter.reset();
+        assert_eq!(meter.k_average_db(), [MIN_DB; 2]);
+    }
+
     use super::*;
 
     #[test]

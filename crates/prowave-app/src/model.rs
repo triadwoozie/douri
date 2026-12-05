@@ -2303,25 +2303,26 @@ impl Project {
     pub const MAX_LOOP_REPEATS: usize = 4096;
 
     pub fn region_loop_end_beats(&self, r: &Region) -> f64 {
-        self.region_end_beats(r) + f64::from(r.params.loop_beats.max(0.0))
+        let len = self.region_len_beats(r);
+        let limit = if len >= 1.0 / 960.0 {
+            len * Self::MAX_LOOP_REPEATS as f64
+        } else {
+            0.0
+        };
+        self.region_end_beats(r) + f64::from(r.params.loop_beats.max(0.0)).min(limit)
     }
 
     /// The repeats of a looped region after its end (Logic: Loop), each as (start, how long it
     /// plays) in quarter notes. Every repeat is the region again; the last one is cut where the
     /// loop ends. Empty when the region does not loop.
-    pub fn loop_repeats(&self, r: &Region) -> Vec<(f64, f64)> {
+    pub fn loop_repeats(&self, r: &Region) -> impl Iterator<Item = (f64, f64)> {
         let len = self.region_len_beats(r);
         let stop = self.region_loop_end_beats(r);
-        let mut at = self.region_end_beats(r);
-        let mut out = Vec::new();
-        if len < 1.0 / 960.0 {
-            return out;
-        }
-        while at < stop - 1e-6 && out.len() < Self::MAX_LOOP_REPEATS {
-            out.push((at, (stop - at).min(len)));
-            at += len;
-        }
-        out
+        let end = self.region_end_beats(r);
+        (0..Self::MAX_LOOP_REPEATS)
+            .map(move |i| end + i as f64 * len)
+            .take_while(move |&at| at < stop - 1e-6)
+            .map(move |at| (at, (stop - at).min(len)))
     }
 
     /// Length of one signature beat (in quarter notes) at the position `beats`: 1 in x/4, 0.5
