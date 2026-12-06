@@ -1450,21 +1450,6 @@ pub fn control_bar(
     s: &mut UiState,
     master_peaks: Option<(f32, f32)>,
 ) {
-    let sample_rate = s
-        .audio_info
-        .as_ref()
-        .map_or(48_000, |info| info.sample_rate);
-    let buffer_size = s
-        .audio_info
-        .as_ref()
-        .and_then(|info| info.buffer_frames)
-        .unwrap_or(512);
-    s.alloy_sync.update_project(p);
-    if s.alloy_sync.is_enabled() {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(100));
-    }
-
     let bar = ui.max_rect();
     let g = ui.painter_at(bar);
     g.rect_filled(bar, 0.0, BAR_BG);
@@ -1473,76 +1458,6 @@ pub fn control_bar(
         Stroke::new(1.0, Color32::from_rgb(0x11, 0x11, 0x13)),
     );
     let cy = bar.center().y;
-
-    let sync_rect = Rect::from_min_size(pos2(bar.left() + 8.0, bar.top() + 1.0), vec2(154.0, 15.0));
-    let sync_status = s.alloy_sync.status();
-    let sync_accent = match sync_status {
-        crate::alloy_sync::SyncStatus::Disconnected => ICON_DIM,
-        crate::alloy_sync::SyncStatus::Listening => crate::theme::ALLOY_BLUE,
-        crate::alloy_sync::SyncStatus::Synced => crate::theme::ALLOY_CYAN,
-    };
-    g.rect_filled(sync_rect, 5.0, LCD_BG);
-    g.rect_stroke(
-        sync_rect,
-        5.0,
-        Stroke::new(0.8, sync_accent),
-        StrokeKind::Inside,
-    );
-    let toggle_rect = Rect::from_min_max(
-        sync_rect.min,
-        pos2(sync_rect.right() - 22.0, sync_rect.bottom()),
-    );
-    let toggle = ui.interact(
-        toggle_rect,
-        egui::Id::unique("alloy_sync_toggle"),
-        Sense::click(),
-    );
-    let status_text = match sync_status {
-        crate::alloy_sync::SyncStatus::Disconnected => tr("Disconnected"),
-        crate::alloy_sync::SyncStatus::Listening => tr("Listening"),
-        crate::alloy_sync::SyncStatus::Synced => tr("Synced"),
-    };
-    g.text(
-        pos2(sync_rect.left() + 6.0, sync_rect.center().y),
-        Align2::LEFT_CENTER,
-        format!("{} | {status_text}", tr("Alloy Sync")),
-        FontId::proportional(9.0),
-        ICON_ON,
-    );
-    if let Some(error) = s.alloy_sync.error() {
-        let _ = toggle.clone().on_hover_text(error);
-    } else {
-        let _ = toggle
-            .clone()
-            .on_hover_text(tr("Toggle Blender transport sync"));
-    }
-    if toggle.clicked() {
-        s.alloy_sync.toggle(p, sample_rate, buffer_size);
-    }
-    let resync_rect = Rect::from_min_max(
-        pos2(sync_rect.right() - 22.0, sync_rect.top()),
-        sync_rect.max,
-    );
-    let resync = ui.interact(
-        resync_rect,
-        egui::Id::unique("alloy_sync_resync"),
-        Sense::click(),
-    );
-    crate::icons::paint_regular(
-        &g,
-        resync_rect.shrink(2.0),
-        crate::icons::ARROWS_CLOCKWISE,
-        10.0,
-        if resync.hovered() {
-            crate::theme::ALLOY_CYAN
-        } else {
-            sync_accent
-        },
-    );
-    if resync.clicked() && s.alloy_sync.is_enabled() {
-        s.alloy_sync.resync();
-    }
-    resync.on_hover_text(tr("Resync Blender transport"));
 
     // Left: Library / Inspector / Quick Help / Toolbar (Pill 1)
     let left = [

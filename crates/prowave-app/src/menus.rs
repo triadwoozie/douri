@@ -551,6 +551,9 @@ const DORI: &[&str] = &[
     "Control Surfaces",
     "Key Commands",
     "-",
+    "Alloy Sync",
+    "Resync with Alloy",
+    "-",
     "Sound Library",
     "Provide Dōri Feedback",
     "-",
@@ -588,6 +591,7 @@ pub(crate) const CHECKABLE: &[&str] = &[
     "Show Quick Help",
     "Show Project Notes",
     "Enable Collaborate",
+    "Alloy Sync",
     "Open Collaborate Window",
     "Show Media Browser",
     "Check for Updates Automatically",
@@ -850,6 +854,7 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
         | "Provide Dōri Feedback"
         | "About Dōri"
         | "Quit Dōri"
+        | "Alloy Sync"
         | "Setup…"
         | "MIDI Controllers…"
         | "Rebuild Defaults"
@@ -857,6 +862,9 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
         _ => {}
     }
     match label {
+        "Resync with Alloy" => {
+            return s.alloy_sync.status() == crate::alloy_sync::SyncStatus::Synced
+        }
         "Undo" => s.can_undo,
         "Redo" => s.can_redo,
         "Delete Undo History" => s.can_undo || s.can_redo,
@@ -1141,6 +1149,7 @@ const ALWAYS: &[&str] = &[
     "Show Toolbar",
     "Show Project Notes",
     "Enable Collaborate",
+    "Alloy Sync",
     "Open Collaborate Window",
     "Save Version…",
     "Quick Snapshot",
@@ -1339,6 +1348,7 @@ pub(crate) fn checked(label: &str, p: &Project, s: &crate::UiState) -> bool {
         "Show Toolbar" => s.show_toolbar,
         "Show Project Notes" => s.show_notes,
         "Enable Collaborate" => s.collaborate_enabled,
+        "Alloy Sync" => s.alloy_sync.is_enabled(),
         "Open Collaborate Window" => s.show_collaborate,
         "Show Media Browser" => s.browser.open == Some(crate::file_browser::Tab::Files),
         "Check for Updates Automatically" => s.update_auto,
@@ -1505,6 +1515,27 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
             crate::updater::set_auto_enabled(s.update_auto);
         }
         "About Dōri" => s.show_about = true,
+        "Alloy Sync" => {
+            let sample_rate = s
+                .audio_info
+                .as_ref()
+                .map_or(48_000, |info| info.sample_rate);
+            let buffer_size = s
+                .audio_info
+                .as_ref()
+                .and_then(|info| info.buffer_frames)
+                .unwrap_or(512);
+            s.alloy_sync.toggle(p, sample_rate, buffer_size);
+            if let Some(error) = s.alloy_sync.error() {
+                s.status = Some(error.to_string());
+                s.status_at = Some(std::time::Instant::now());
+            }
+        }
+        "Resync with Alloy" => {
+            if s.alloy_sync.is_enabled() {
+                s.alloy_sync.resync();
+            }
+        }
         "Show Tempo Track" => s.tracks.show_tempo = !s.tracks.show_tempo,
         "Show Marker Track" => s.tracks.show_markers = !s.tracks.show_markers,
         "Show Signature Track" => s.tracks.show_signatures = !s.tracks.show_signatures,
@@ -2095,10 +2126,28 @@ fn recent_items(ui: &mut egui::Ui, s: &mut crate::UiState, look: &Look) {
     }
 }
 
+fn alloy_sync_menu_label(s: &crate::UiState) -> String {
+    let status_text = match s.alloy_sync.status() {
+        crate::alloy_sync::SyncStatus::Disconnected => tr("Disconnected"),
+        crate::alloy_sync::SyncStatus::Listening => tr("Listening"),
+        crate::alloy_sync::SyncStatus::Synced => tr("Synced"),
+    };
+    format!("{} ({status_text})", tr("Alloy Sync"))
+}
+
 /// The entries of one menu or submenu.
 fn entries(ui: &mut egui::Ui, items: &[&str], p: &mut Project, s: &mut crate::UiState) {
     let look = look(s.light_menus);
-    let labels: Vec<String> = items.iter().map(|it| it.to_string()).collect();
+    let labels: Vec<String> = items
+        .iter()
+        .map(|it| {
+            if *it == "Alloy Sync" {
+                alloy_sync_menu_label(s)
+            } else {
+                (*it).to_string()
+            }
+        })
+        .collect();
     ui.set_width(menu_width(ui, &labels));
     ui.spacing_mut().item_spacing.y = 0.0;
     for &it in items {
@@ -2124,7 +2173,12 @@ fn entries(ui: &mut egui::Ui, items: &[&str], p: &mut Project, s: &mut crate::Ui
             crate::key_commands::format_shortcut(&k, crate::key_commands::is_mac_keyboard())
         });
         let (on, check) = (enabled(it, p, s), checked(it, p, s));
-        if row(ui, tr(it), on, check, key, false, look).clicked() {
+        let display = if it == "Alloy Sync" {
+            alloy_sync_menu_label(s)
+        } else {
+            tr(it).to_string()
+        };
+        if row(ui, &display, on, check, key, false, look).clicked() {
             apply(it, p, s);
             ui.close();
         }
@@ -2378,6 +2432,7 @@ mod tests {
                     s.show_lists,
                     s.show_collaborate,
                     s.collaborate_enabled,
+                    s.alloy_sync.is_enabled(),
                     s.collaborate_trigger_snapshot,
                     s.collaborate_creating_alt,
                     s.collaborate_showing_link_modal,

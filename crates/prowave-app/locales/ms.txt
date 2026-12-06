@@ -1289,5 +1289,4 @@ Alloy Sync = Penyegerakan Alloy
 Disconnected = Terputus
 Listening = Menunggu
 Synced = Disegerakkan
-Toggle Blender transport sync = Togol penyegerakan pengangkutan Blender
-Resync Blender transport = Segerakkan semula pengangkutan Blender
+Resync with Alloy = Segerakkan semula dengan Alloy

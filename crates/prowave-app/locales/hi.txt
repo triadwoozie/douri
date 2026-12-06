@@ -1300,5 +1300,4 @@ Alloy Sync = Alloy Sync
 Disconnected = डिस्कनेक्ट किया गया
 Listening = सुन रहा है
 Synced = सिंक किया गया
-Toggle Blender transport sync = Blender ट्रांसपोर्ट सिंक टॉगल करें
-Resync Blender transport = Blender ट्रांसपोर्ट फिर से सिंक करें
+Resync with Alloy = Alloy के साथ पुनः सिंक करें

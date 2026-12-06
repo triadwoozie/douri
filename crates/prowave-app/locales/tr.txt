@@ -1287,5 +1287,4 @@ Alloy Sync = Alloy Eşitleme
 Disconnected = Bağlantı kesildi
 Listening = Dinleniyor
 Synced = Eşitlendi
-Toggle Blender transport sync = Blender aktarım eşitlemesini aç veya kapat
-Resync Blender transport = Blender aktarımını yeniden eşitle
+Resync with Alloy = Alloy ile Yeniden Eşitle

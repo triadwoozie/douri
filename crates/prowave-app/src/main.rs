@@ -1902,6 +1902,10 @@ impl eframe::App for App {
         flex_edit::poll(&ctx, &mut self.project, &mut self.ui);
         aria_track::poll(&ctx, &mut self.project, &mut self.ui);
         groove::poll(&ctx, &mut self.project, &mut self.ui);
+        self.ui.alloy_sync.update_project(&mut self.project);
+        if self.ui.alloy_sync.is_enabled() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         if !self.ui.command_finder.open && !ctx.egui_wants_keyboard_input() {
             if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space)) {
                 start_or_toggle_playback(&mut self.project, &self.ui);

@@ -1300,5 +1300,4 @@ Alloy Sync = Синхронізація Alloy
 Disconnected = Відключено
 Listening = Очікування
 Synced = Синхронізовано
-Toggle Blender transport sync = Увімкнути або вимкнути синхронізацію транспорту Blender
-Resync Blender transport = Повторно синхронізувати транспорт Blender
+Resync with Alloy = Синхронізувати знову з Alloy

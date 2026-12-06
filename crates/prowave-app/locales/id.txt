@@ -1300,5 +1300,4 @@ Alloy Sync = Sinkronisasi Alloy
 Disconnected = Terputus
 Listening = Menunggu
 Synced = Tersinkron
-Toggle Blender transport sync = Aktifkan atau nonaktifkan sinkronisasi transport Blender
-Resync Blender transport = Sinkronkan ulang transport Blender
+Resync with Alloy = Sinkronkan ulang dengan Alloy

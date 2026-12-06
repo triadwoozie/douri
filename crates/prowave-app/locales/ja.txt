@@ -1300,5 +1300,4 @@ Alloy Sync = Alloy Sync
 Disconnected = 未接続
 Listening = 待機中
 Synced = 同期済み
-Toggle Blender transport sync = Blenderのトランスポート同期を切り替え
-Resync Blender transport = Blenderのトランスポートを再同期
+Resync with Alloy = Alloy と再同期

@@ -1300,5 +1300,4 @@ Alloy Sync = Alloy-synkronisering
 Disconnected = Frakoblet
 Listening = Lytter
 Synced = Synkronisert
-Toggle Blender transport sync = Slå Blender-transportens synkronisering av eller på
-Resync Blender transport = Synkroniser Blender-transporten på nytt
+Resync with Alloy = Synkroniser på nytt med Alloy

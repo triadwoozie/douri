@@ -1300,5 +1300,4 @@ Alloy Sync = Alloy Sync
 Disconnected = Nakadiskonekta
 Listening = Nakikinig
 Synced = Naka-sync
-Toggle Blender transport sync = I-toggle ang Blender transport sync
-Resync Blender transport = I-resync ang Blender transport
+Resync with Alloy = I-resync sa Alloy
