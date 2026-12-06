@@ -561,13 +561,20 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: usize,
     // What stands before the first note: the key signature and the time signature.
     let lead = 14.0 + fifths.unsigned_abs() as f32 * 9.0 + 30.0;
     let v = &mut s.score;
-    if ui
+    if let Some(pt) = ui
         .input(|i| i.pointer.hover_pos())
-        .is_some_and(|pt| body.contains(pt))
+        .filter(|pt| body.contains(*pt))
     {
-        let (d, m) = ui.input(|i| (i.smooth_scroll_delta, i.modifiers));
-        if m.command && d.y != 0.0 {
-            v.beat_px = (v.beat_px * (1.0 + d.y * 0.003)).clamp(20.0, 200.0);
+        let (d, zoom_delta, m) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.modifiers));
+        let z_factor = crate::widgets::wheel_zoom_factor(d.y, zoom_delta);
+        if (m.command || m.ctrl || (zoom_delta - 1.0).abs() > 1e-4) && (z_factor - 1.0).abs() > 1e-4
+        {
+            let origin_x = body.left() + CLEF_W + lead;
+            let (new_scroll_x, new_beat_px) = crate::widgets::cursor_anchored_zoom(
+                origin_x, pt.x, v.scroll_x, v.beat_px, z_factor, 20.0, 200.0,
+            );
+            v.beat_px = new_beat_px;
+            v.scroll_x = new_scroll_x;
         } else {
             v.scroll_x -= d.x + d.y;
         }

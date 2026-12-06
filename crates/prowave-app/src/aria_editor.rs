@@ -1933,10 +1933,12 @@ fn canvas(ui: &mut Ui, p: &mut Project, s: &mut UiState, target: Target, length:
         }
     });
     let max_scroll = (length * dock.beat_px - rect.width()).max(0.0);
-    let (delta, mods, middle) = ui.input(|i| {
+    let (delta, zoom_delta, mods, hover, middle) = ui.input(|i| {
         (
             i.smooth_scroll_delta,
+            i.zoom_delta(),
             i.modifiers,
+            i.pointer.hover_pos(),
             if i.pointer.middle_down() {
                 i.pointer.delta()
             } else {
@@ -1944,19 +1946,45 @@ fn canvas(ui: &mut Ui, p: &mut Project, s: &mut UiState, target: Target, length:
             },
         )
     });
-    if ui.rect_contains_pointer(rect) {
-        let x = if mods.shift && delta.x == 0.0 {
-            delta.y
-        } else {
-            delta.x
-        };
-        let y = if mods.shift { 0.0 } else { delta.y };
-        if x != 0.0 || middle.x != 0.0 {
+    if hover.is_some_and(|pt| area.contains(pt)) {
+        let is_ctrl = mods.ctrl || mods.command;
+        let is_alt = mods.alt;
+        let z_factor = crate::widgets::wheel_zoom_factor(delta.y, zoom_delta);
+        if (is_alt || (is_ctrl && mods.shift)) && (z_factor - 1.0).abs() > 1e-4 {
+            let pointer_y = hover.map_or(rect.center().y, |pt| pt.y);
+            let pitch_under_cursor = center + (rect.center().y - pointer_y) / dock.key_h;
+            let new_key_h = (dock.key_h * z_factor).clamp(7.0, 28.0);
+            center = pitch_under_cursor - (rect.center().y - pointer_y) / new_key_h;
+            dock.key_h = new_key_h;
+        } else if (is_ctrl || (zoom_delta - 1.0).abs() > 1e-4) && (z_factor - 1.0).abs() > 1e-4 {
+            let pointer_x = hover.map_or(rect.left(), |pt| pt.x);
+            let (new_scroll, new_beat_px) = crate::widgets::cursor_anchored_zoom(
+                rect.left(),
+                pointer_x,
+                dock.scroll,
+                dock.beat_px,
+                z_factor,
+                12.0,
+                400.0,
+            );
             dock.catch = false;
             dock.catch_jump = false;
+            dock.beat_px = new_beat_px;
+            dock.scroll = new_scroll;
+        } else if ui.rect_contains_pointer(rect) {
+            let x = if mods.shift && delta.x == 0.0 {
+                delta.y
+            } else {
+                delta.x
+            };
+            let y = if mods.shift { 0.0 } else { delta.y };
+            if x != 0.0 || middle.x != 0.0 {
+                dock.catch = false;
+                dock.catch_jump = false;
+            }
+            dock.scroll -= x + middle.x;
+            center += (y + middle.y) / dock.key_h;
         }
-        dock.scroll -= x + middle.x;
-        center += (y + middle.y) / dock.key_h;
     }
     let position = (p.position_beats - origin) as f32;
     if (dock.catch_jump || (dock.catch && (p.playing || p.recording)))

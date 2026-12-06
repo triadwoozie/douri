@@ -130,8 +130,10 @@ impl TimelineViewport {
             return;
         };
 
-        let (delta, mods) = ui.input(|i| (i.smooth_scroll_delta, i.modifiers));
-        if delta == Vec2::ZERO {
+        let (delta, zoom_delta, mods) =
+            ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.modifiers));
+        let z_factor = crate::widgets::wheel_zoom_factor(delta.y, zoom_delta);
+        if delta == Vec2::ZERO && (z_factor - 1.0).abs() <= 1e-4 {
             return;
         }
 
@@ -139,14 +141,12 @@ impl TimelineViewport {
         let is_alt = mods.alt;
 
         // Vertical zoom (Alt + Wheel or Ctrl + Shift + Wheel)
-        if (is_alt && delta.y != 0.0) || (is_ctrl && mods.shift && delta.y != 0.0) {
-            let factor = 1.0 + delta.y * 0.003;
-            self.zoom_vertical_anchored(pt.y, canvas.top(), factor, min_h, max_h);
+        if (is_alt || (is_ctrl && mods.shift)) && (z_factor - 1.0).abs() > 1e-4 {
+            self.zoom_vertical_anchored(pt.y, canvas.top(), z_factor, min_h, max_h);
         }
-        // Horizontal zoom (Ctrl / Cmd + Wheel)
-        else if is_ctrl && delta.y != 0.0 {
-            let factor = 1.0 + delta.y * 0.003;
-            self.zoom_horizontal_anchored(pt.x, canvas.left(), factor, min_zoom, max_zoom);
+        // Horizontal zoom (Ctrl / Cmd + Wheel or pinch)
+        else if (is_ctrl || (zoom_delta - 1.0).abs() > 1e-4) && (z_factor - 1.0).abs() > 1e-4 {
+            self.zoom_horizontal_anchored(pt.x, canvas.left(), z_factor, min_zoom, max_zoom);
         }
         // Horizontal scroll (Shift + Wheel or horizontal trackpad scroll)
         else if mods.shift || delta.x != 0.0 {
