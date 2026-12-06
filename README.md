@@ -49,7 +49,7 @@ Counted directly from source (`menus::enabled` and `ROADMAP.md`). Run `cargo xta
 
 | | Done | Started | Total | Done % |
 | --- | ---: | ---: | ---: | ---: |
-| Menu entries | 237 | 0 | 343 | 69.10% |
+| Menu entries | 241 | 0 | 346 | 69.65% |
 | Roadmap items | 21 | 4 | 34 | 61.76% |
 
 </div>

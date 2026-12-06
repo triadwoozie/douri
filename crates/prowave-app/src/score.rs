@@ -561,6 +561,17 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: usize,
     // What stands before the first note: the key signature and the time signature.
     let lead = 14.0 + fifths.unsigned_abs() as f32 * 9.0 + 30.0;
     let v = &mut s.score;
+    let (middle_down, middle_delta, hover) = ui.input(|i| {
+        (
+            i.pointer.middle_down(),
+            i.pointer.delta(),
+            i.pointer.hover_pos().or_else(|| i.pointer.interact_pos()),
+        )
+    });
+    if middle_down && hover.is_some_and(|pt| body.contains(pt)) {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        v.scroll_x -= middle_delta.x;
+    }
     if let Some(pt) = ui
         .input(|i| i.pointer.hover_pos())
         .filter(|pt| body.contains(*pt))

@@ -1,5 +1,5 @@
-92a49f91fbaae758dd905ca842dd9c2bd26f86093cc29880a55c22993d72678b  Dori-Setup-0.1.0-alpha.13-x86_64.exe
-6047e89a706a8833ebe1096602aebf8c72040557c775498b09aa1eee6ac8acf2  Dori-0.1.0-alpha.13-win64-portable.zip
-2fa0de9cc5dcce18535d0c50df33d5aa4fcc07334e5925f37cc221b9b8e820f8  Dori-Setup-0.1.0-alpha.13-x86_64.AppImage
-06138226d36ca3dde79c3c58dab1ec257b583d271a65fe55010b33990bc85a32  Dori-0.1.0-alpha.13-linux-x86_64-portable.tar.gz
-da7b01e65f017f4a1ffa4f77db00270c5e6806a98b59c0c9c3f2384c0436ed89  dori-0.1.0-alpha.13-1.x86_64.rpm
+2f49ce9e7ce2e36628f3684f6c6a7b71e67716a8cc87317b43d2d2f9ea4a35cb  Dori-Setup-0.1.0-alpha.14-x86_64.exe
+c13bc2c19d6d1c2ef9708d1702864ddca42cf431b7081aa8b92e97f3d1336d79  Dori-0.1.0-alpha.14-win64-portable.zip
+ff0c78d2c27d2189f27a3cb903cfc1ccda70ed2ddf02713a6a8413ae7af24ad2  Dori-Setup-0.1.0-alpha.14-x86_64.AppImage
+4c8011b04af9116fc150ad2644571bb29dd686e2b411f34bf1e41c7642fc1cac  Dori-0.1.0-alpha.14-linux-x86_64-portable.tar.gz
+47b3ceba38b1f5bdacafceda6834075060b2ad3bb9e2f2ff4bd1582820724b70  dori-0.1.0-alpha.14-1.x86_64.rpm

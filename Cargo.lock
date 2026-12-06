@@ -1199,7 +1199,7 @@ dependencies = [
 
 [[package]]
 name = "douri"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "assert_no_alloc",
  "bytemuck",
@@ -1251,7 +1251,7 @@ dependencies = [
 
 [[package]]
 name = "douri-installer"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "eframe",
  "egui 0.37.0",
@@ -3788,7 +3788,7 @@ dependencies = [
 
 [[package]]
 name = "prowave-dssi"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "libc",
  "libloading 0.8.9",
@@ -3796,7 +3796,7 @@ dependencies = [
 
 [[package]]
 name = "prowave-engine"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "alsa",
  "assert_no_alloc",
@@ -3819,14 +3819,14 @@ dependencies = [
 
 [[package]]
 name = "prowave-exs"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "prowave-garageband-import"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "plist",
  "tempfile",
@@ -3835,7 +3835,7 @@ dependencies = [
 
 [[package]]
 name = "prowave-guitarpro"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "quick-xml 0.42.0",
  "zip",
@@ -3843,21 +3843,21 @@ dependencies = [
 
 [[package]]
 name = "prowave-hydrogen-import"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "quick-xml 0.42.0",
 ]
 
 [[package]]
 name = "prowave-ladspa"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "libloading 0.8.9",
 ]
 
 [[package]]
 name = "prowave-logicx-import"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "plist",
  "prowave-plugin-host",
@@ -3866,14 +3866,14 @@ dependencies = [
 
 [[package]]
 name = "prowave-musicxml"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "quick-xml 0.42.0",
 ]
 
 [[package]]
 name = "prowave-mxl"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "quick-xml 0.42.0",
  "zip",
@@ -3881,7 +3881,7 @@ dependencies = [
 
 [[package]]
 name = "prowave-plugin-host"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "libc",
  "libloading 0.8.9",
@@ -3893,7 +3893,7 @@ dependencies = [
 
 [[package]]
 name = "prowave-project"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "serde",
  "serde_json",
@@ -3903,35 +3903,35 @@ dependencies = [
 
 [[package]]
 name = "prowave-rex"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "prowave-sfz"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "prowave-stretch"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "realfft",
 ]
 
 [[package]]
 name = "prowave-vamp"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "libloading 0.8.9",
 ]
 
 [[package]]
 name = "prowave-vcs"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "prowave-project",
  "serde",
@@ -6514,7 +6514,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 dependencies = [
  "zip",
 ]

@@ -1933,12 +1933,13 @@ fn canvas(ui: &mut Ui, p: &mut Project, s: &mut UiState, target: Target, length:
         }
     });
     let max_scroll = (length * dock.beat_px - rect.width()).max(0.0);
-    let (delta, zoom_delta, mods, hover, middle) = ui.input(|i| {
+    let (delta, zoom_delta, mods, hover, middle_down, middle) = ui.input(|i| {
         (
             i.smooth_scroll_delta,
             i.zoom_delta(),
             i.modifiers,
-            i.pointer.hover_pos(),
+            i.pointer.hover_pos().or_else(|| i.pointer.interact_pos()),
+            i.pointer.middle_down(),
             if i.pointer.middle_down() {
                 i.pointer.delta()
             } else {
@@ -1947,6 +1948,9 @@ fn canvas(ui: &mut Ui, p: &mut Project, s: &mut UiState, target: Target, length:
         )
     });
     if hover.is_some_and(|pt| area.contains(pt)) {
+        if middle_down {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
         let is_ctrl = mods.ctrl || mods.command;
         let is_alt = mods.alt;
         let z_factor = crate::widgets::wheel_zoom_factor(delta.y, zoom_delta);

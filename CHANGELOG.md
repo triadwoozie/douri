@@ -2,6 +2,14 @@
 
 What changed in each Dōri release.
 
+## [0.1.0-alpha.14] - 2026-12-06
+
+**Alpha release:** Expect bugs and back up your projects before opening them in this version. **Aria** (vocal editor & UTAU/OpenUTAU/DiffSinger integration) is very early in development right now and is not yet fully functional.
+
+- **Aria Docked Editor Overhaul:** Full-width Piano Roll & Note-Property strip (`Start`, `End`, `Length`, `Pitch`, `Velocity`, `Lyric`, `Phoneme`, `Pre`, `Ovl`), collapsible floating Obsidian Voice Inspector card with all 4 Studio Matte knobs (`EXP`, `AIR`, `CHA`, `ATK`) in a single unclipped row, beat subdivisions in the ruler, focused-pitch piano key highlight, aligned Expression Lane parameter selector & onset stems, and bottom-right H/V zoom controls.
+- **Timeline Navigation:** Added `Ctrl+scroll` (and pinch `zoom_delta()`) cursor-anchored horizontal zoom and `Alt` / `Ctrl+Shift+scroll` vertical zoom across Aria, `TimelineViewport`, and Score views, plus middle-mouse drag-to-scroll in Score and Aria.
+- **Alloy Sync Menu & Bridge:** Moved Alloy Sync into the `Dōri` application menu (`Alloy Sync` with live `Disconnected` / `Listening` / `Synced` status and `Resync with Alloy`) and verified `bpp-bridge` wire protocol parity.
+
 ## [0.1.0-alpha.13] - 2026-12-01
 
 **Alpha release:** Expect bugs and back up your projects before opening them in this version. **Aria** (vocal editor & UTAU/OpenUTAU/DiffSinger integration) is very early in development right now and is not yet fully functional.
