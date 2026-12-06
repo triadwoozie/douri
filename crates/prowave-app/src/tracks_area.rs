@@ -5079,7 +5079,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
             p.position_beats = beat_of(pt.x);
         }
     }
-    if low.drag_stopped() {
+    if low.drag_stopped() || (p.is_playhead_dragging && !ui.input(|i| i.pointer.primary_down())) {
         end_playhead_drag(p);
     }
 
@@ -5087,14 +5087,20 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
     let px = x_of(p.position_beats);
     // Grab the playhead's head in the ruler and drag it anywhere in the song (back to the
     // start, past the end of the view, ...). Registered after the ruler so the head wins over
-    // the cycle area; kept alive while dragging even when the head leaves the view.
+    // the cycle area; keep the interaction rect stable across frames while dragging so a moving
+    // playhead never drops the active drag or misses release.
     let head_id = id("playhead_head");
     let visible = px >= lanes.left() && px <= lanes.right();
-    if visible || ui.ctx().is_being_dragged(head_id) {
-        let grab = Rect::from_min_max(
-            pos2(px - PLAYHEAD_GRAB, ruler.top()),
-            pos2(px + PLAYHEAD_GRAB, ruler.bottom()),
-        );
+    let dragging_head = ui.ctx().is_being_dragged(head_id);
+    if visible || dragging_head {
+        let grab = if dragging_head {
+            ruler
+        } else {
+            Rect::from_min_max(
+                pos2(px - PLAYHEAD_GRAB, ruler.top()),
+                pos2(px + PLAYHEAD_GRAB, ruler.bottom()),
+            )
+        };
         let resp = ui
             .interact(grab, head_id, Sense::drag())
             .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
@@ -5106,7 +5112,9 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
                 update_playhead_drag(p, playhead_beat(pt.x, lanes.left(), scroll_x, beat_px));
             }
         }
-        if resp.drag_stopped() {
+        if resp.drag_stopped()
+            || (p.is_playhead_dragging && !ui.input(|i| i.pointer.primary_down()))
+        {
             end_playhead_drag(p);
         }
     }
@@ -5882,6 +5890,14 @@ mod waveform_scale_tests {
         assert!(!p.playhead_drag_was_playing);
         assert!(p.playing);
         assert_eq!(p.position_beats, 4.5);
+
+        // Zero-delta grab -> release -> second drag must preserve playing state cleanly.
+        super::begin_playhead_drag(&mut p);
+        assert!(p.is_playhead_dragging);
+        assert!(p.playhead_drag_was_playing);
+        super::end_playhead_drag(&mut p);
+        assert!(!p.is_playhead_dragging);
+        assert!(p.playing);
     }
 
     #[test]

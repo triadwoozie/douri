@@ -1968,6 +1968,9 @@ impl eframe::App for App {
         self.follow_clock(&ctx);
         // Pattern and Drummer regions follow their length and the bars under them.
         self.project.refresh_generated();
+        if self.project.is_playhead_dragging && !ctx.input(|i| i.pointer.primary_down()) {
+            tracks_area::end_playhead_drag(&mut self.project);
+        }
         if let Some(sync) = self.sync.as_mut() {
             sync.sync(&mut self.project);
             automation::tick(&mut self.project);

@@ -1075,7 +1075,9 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
             v.dirty = true;
         }
     }
-    if ruler_resp.drag_stopped() {
+    if ruler_resp.drag_stopped()
+        || (p.is_playhead_dragging && !ui.input(|i| i.pointer.primary_down()))
+    {
         crate::tracks_area::end_playhead_drag(p);
     }
 

@@ -886,7 +886,9 @@ fn draw_bar_ruler_and_strip(
             }
         }
     }
-    if ruler_resp.drag_stopped() {
+    if ruler_resp.drag_stopped()
+        || (p.is_playhead_dragging && !ui.input(|i| i.pointer.primary_down()))
+    {
         crate::tracks_area::end_playhead_drag(p);
     }
 

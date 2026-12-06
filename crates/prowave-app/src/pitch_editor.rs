@@ -986,7 +986,9 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
             crate::tracks_area::update_playhead_drag(p, beat);
         }
     }
-    if time_resp.drag_stopped() {
+    if time_resp.drag_stopped()
+        || (p.is_playhead_dragging && !ui.input(|i| i.pointer.primary_down()))
+    {
         crate::tracks_area::end_playhead_drag(p);
     }
     let ph = clock.secs(p.position_beats);

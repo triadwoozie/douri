@@ -2059,7 +2059,9 @@ fn canvas(ui: &mut Ui, p: &mut Project, s: &mut UiState, target: Target, length:
             p.position_beats = position;
         }
     }
-    if response.drag_stopped() {
+    if response.drag_stopped()
+        || (p.is_playhead_dragging && !ui.input(|i| i.pointer.primary_down()))
+    {
         tracks_area::end_playhead_drag(p);
     }
     let ghost_track = dock.ghost_track;

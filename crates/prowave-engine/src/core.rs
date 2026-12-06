@@ -5573,6 +5573,44 @@ mod tests {
     }
 
     #[test]
+    fn zero_delta_playhead_grab_and_regrab_never_stalls_playback() {
+        let (mut core, mut tx, mut state) = rig();
+        assert!(tx.push(Command::Play).is_ok());
+        let mut buf = vec![0.0f32; 512];
+        assert_no_alloc::assert_no_alloc(|| core.process(&mut buf));
+        let before_grab = state.read().position_beats;
+        assert!(before_grab > 0.0);
+
+        // Grab with zero initial position delta, then release.
+        assert!(tx.push(Command::SetPlayheadDragging(true)).is_ok());
+        assert_no_alloc::assert_no_alloc(|| core.process(&mut buf));
+        let during_grab = state.read().position_beats;
+        assert!((during_grab - before_grab).abs() < 1e-9);
+
+        assert!(tx.push(Command::SetPlayheadDragging(false)).is_ok());
+        assert_no_alloc::assert_no_alloc(|| core.process(&mut buf));
+        let after_release = state.read();
+        assert!(after_release.playing);
+        assert!(
+            after_release.position_beats > during_grab,
+            "playback must advance immediately after zero-delta grab release"
+        );
+
+        // Drag playhead again to a new beat and release.
+        assert!(tx.push(Command::SetPlayheadDragging(true)).is_ok());
+        assert!(tx.push(Command::SetPosition { beat: 2.0 }).is_ok());
+        assert_no_alloc::assert_no_alloc(|| core.process(&mut buf));
+        assert!(tx.push(Command::SetPlayheadDragging(false)).is_ok());
+        assert_no_alloc::assert_no_alloc(|| core.process(&mut buf));
+        let after_second = state.read();
+        assert!(after_second.playing);
+        assert!(
+            after_second.position_beats > 2.0,
+            "playback must advance continuously after second playhead drag"
+        );
+    }
+
+    #[test]
     fn varispeed_scales_transport_speed_without_allocating() {
         let (mut core, mut tx, mut state) = rig();
         assert!(tx.push(Command::Play).is_ok());
