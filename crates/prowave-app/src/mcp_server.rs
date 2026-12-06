@@ -2205,6 +2205,9 @@ impl McpEngine {
                 if let Some(open) = args["aria_open"].as_bool() {
                     s.aria.open = open;
                 }
+                if let Some(open) = args["aria_inspector"].as_bool() {
+                    s.aria_dock.show_inspector = open;
+                }
                 if let Some(open) = args["plugin_manager"].as_bool() {
                     s.show_plugin_manager = open;
                 }
