@@ -55,7 +55,7 @@ Counted directly from source (`menus::enabled` and `ROADMAP.md`). Run `cargo xta
 </div>
 <!-- status:end -->
 
-> **Note:** Dōri is alpha software (`v0.1.0-alpha.10`). Keep backups of your `.douri` projects while the format evolves.
+> **Note:** Dōri is alpha software. Keep backups of your `.douri` projects while the format evolves.
 
 ## Features
 
@@ -103,6 +103,10 @@ cargo build --release --bin douri
 
 cargo xtask check                # fmt, clippy, workspace tests, and rt-check
 ```
+
+### Import Media
+
+[Browse and import files](docs/guides/import-media.md) explains how to find and preview samples, place them on tracks, and check which files your project uses.
 
 ## Sound Libraries
 
