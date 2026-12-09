@@ -1286,6 +1286,9 @@ pub struct Project {
     pub key_root: u8,
     pub key_scale: u8,
     pub tracks: Vec<Track>,
+    /// Arrangement audio retained after its last region is removed.
+    pub(crate) media_pool: Vec<std::path::PathBuf>,
+    pub(crate) media_pool_revision: Option<u64>,
     pub playing: bool,
     pub recording: bool,
     pub cycle: bool,
@@ -1634,6 +1637,8 @@ impl Project {
             key_root: 0,
             key_scale: 0,
             tracks,
+            media_pool: Vec::new(),
+            media_pool_revision: None,
             playing: false,
             recording: false,
             cycle: false,

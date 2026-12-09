@@ -81,6 +81,9 @@ pub enum Audition {
     StartSample(Box<prowave_engine::AuditionPlayer>),
     /// Stop live sample audition.
     StopSample,
+    StartFilePreview(Box<prowave_engine::AuditionPlayer>),
+    StopFilePreview,
+    SeekFilePreview(f32),
     /// Live sample audition parameter update.
     SampleParams {
         gain: f32,

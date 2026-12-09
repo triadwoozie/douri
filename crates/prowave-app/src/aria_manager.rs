@@ -206,6 +206,10 @@ pub fn accept_drop(ctx: &Context, pos: Option<egui::Pos2>, path: &Path, s: &mut 
     true
 }
 
+pub(crate) fn queue_sequence(s: &mut UiState, path: PathBuf) {
+    queue(s, Job::Sequence(path));
+}
+
 fn pick_resampler(s: &mut UiState, path: &Path) {
     match library::resampler_path(path) {
         Ok(path) => {

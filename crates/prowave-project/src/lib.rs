@@ -709,6 +709,8 @@ pub struct ProjectDoc {
     pub master_fx: Vec<InsertDoc>,
     pub selected_track: usize,
     pub tracks: Vec<TrackDoc>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub media_pool: Vec<PoolMediaDoc>,
     /// Mix groups.
     pub groups: Vec<GroupDoc>,
     /// Tempo changes after the start (Tempo track); `tempo` is the tempo at the start.
@@ -779,6 +781,14 @@ pub struct TempoChangeDoc {
     pub ramp: bool,
 }
 
+/// An unused project audio source, optionally embedded alongside arrangement media.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct PoolMediaDoc {
+    pub source: String,
+    pub archive: Option<String>,
+}
+
 impl Default for ProjectDoc {
     fn default() -> Self {
         Self {
@@ -800,6 +810,7 @@ impl Default for ProjectDoc {
             master_fx: Vec::new(),
             selected_track: 0,
             tracks: Vec::new(),
+            media_pool: Vec::new(),
             groups: Vec::new(),
             tempo_changes: Vec::new(),
             tempo_ramp: false,

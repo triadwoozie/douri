@@ -112,6 +112,7 @@ mod plugin_ratings;
 mod plugins;
 mod plumbline_ui;
 mod project_io;
+mod project_media;
 mod project_settings;
 mod quick_help;
 mod recent_files;
@@ -465,8 +466,6 @@ pub struct UiState {
     pub tracks_drop_beat: Option<f64>,
     /// Track index under the pointer when dragging a file from the browser.
     pub browser_drop_track: Option<usize>,
-    /// Pending file drops from the Loop / Files browser with optional `(track, beat)`.
-    pub open_drops: Vec<(std::path::PathBuf, Option<(Option<usize>, f64)>)>,
     /// Last rendered Sound Library / Loops panel rect for drop detection.
     pub library_panel_rect: Option<egui::Rect>,
     /// Active cross-panel region drag payload mirrored alongside egui DragAndDrop.
@@ -565,7 +564,6 @@ impl UiState {
             tracks_timeline_rect: None,
             tracks_drop_beat: None,
             browser_drop_track: None,
-            open_drops: Vec::new(),
             library_panel_rect: None,
             dragged_region: None,
             dragged_user_loop: None,
@@ -693,6 +691,7 @@ impl UiState {
         self.piano_focus = false;
         self.piano_area = None;
         self.audition.clear();
+        self.browser.reset_project(&mut self.audition);
     }
 
     fn refresh_note_editor_focus(&mut self, ctx: &egui::Context) {
@@ -858,6 +857,7 @@ impl App {
         self.ui.audio_prefs = prefs;
         self.ui.audio_prefs.save();
         self.ui.audition.clear();
+        self.ui.browser.stop_preview(&mut self.ui.audition);
     }
 
     /// File > Show in File Manager: opens the folder that holds the project file, with the
@@ -2113,10 +2113,28 @@ impl eframe::App for App {
                 .show(ui, |ui| side_panes::toolbar(ui, p, s));
         }
         if s.browser.open.is_some() {
+            let audio_available = self.sync.is_some();
+            let project_folder =
+                self.path
+                    .as_deref()
+                    .and_then(std::path::Path::parent)
+                    .map(|path| {
+                        if path.as_os_str().is_empty() {
+                            std::path::Path::new(".")
+                        } else {
+                            path
+                        }
+                    });
             egui::Panel::right("browser")
-                .exact_size(file_browser::WIDTH)
-                .frame(opaque_panel_frame)
-                .show(ui, |ui| file_browser::show(ui, s));
+                .resizable(true)
+                .default_size(file_browser::WIDTH)
+                .size_range(318.0..=740.0)
+                .frame(egui::Frame::new().fill(theme::CHROME_BG))
+                .show(ui, |ui| {
+                    file_browser::show(ui, p, s, project_folder, audio_available)
+                });
+        } else {
+            s.browser.close_if_hidden(&mut s.audition);
         }
         if s.show_notes {
             egui::Panel::right("notes")
@@ -2449,22 +2467,7 @@ impl eframe::App for App {
         for path in std::mem::take(&mut self.ui.open_paths) {
             self.import(&path, &ctx);
         }
-        for (path, target) in std::mem::take(&mut self.ui.open_drops) {
-            if let Some((ti, beat)) = target {
-                if import::is_audio_path(&path) {
-                    if let Err(e) =
-                        import::import_audio_at(&mut self.project, &path, ti, Some(beat), &ctx)
-                    {
-                        self.ui.status =
-                            Some(i18n::trf("cannot import {}: {}", &[&path.display(), &e]));
-                    } else {
-                        self.history.record(&self.project);
-                    }
-                    continue;
-                }
-            }
-            self.import(&path, &ctx);
-        }
+        self.handle_browser_actions(&ctx, ptr);
         self.record_audio(&ctx);
         self.run_bounce(&ctx);
         self.play_and_record_midi(&ctx);
@@ -2517,6 +2520,15 @@ impl eframe::App for App {
                         Some(prowave_engine::Command::StartAudition(player.clone()))
                     }
                     piano_roll::Audition::StopSample => Some(prowave_engine::Command::StopAudition),
+                    piano_roll::Audition::StartFilePreview(player) => {
+                        Some(prowave_engine::Command::StartFilePreview(player.clone()))
+                    }
+                    piano_roll::Audition::StopFilePreview => {
+                        Some(prowave_engine::Command::StopFilePreview)
+                    }
+                    piano_roll::Audition::SeekFilePreview(position) => {
+                        Some(prowave_engine::Command::SeekFilePreview(*position))
+                    }
                     piano_roll::Audition::SampleParams {
                         gain,
                         speed,
@@ -2625,6 +2637,7 @@ impl eframe::App for App {
         show_about_dialog(&ctx, &mut self.ui);
         crate::sound_library::show_manager_window(&ctx, &mut self.ui);
         show_lcd_customize_dialog(&ctx, &mut self.ui);
+        project_media::remember(&mut self.project);
         self.track_history(&ctx);
         window_chrome::resize_edges(&ctx);
     }

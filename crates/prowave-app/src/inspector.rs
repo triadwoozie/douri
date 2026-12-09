@@ -82,16 +82,25 @@ fn use_soundfont_file(p: &mut Project, ti: usize, path: String) {
             (0, 0)
         }
     };
-    p.tracks[ti].soundfont = Some(SoundFontUse {
-        path,
-        bank: first.0,
-        program: first.1,
-    });
+    use_soundfont(
+        p,
+        ti,
+        SoundFontUse {
+            path,
+            bank: first.0,
+            program: first.1,
+        },
+    );
+}
+
+pub(crate) fn use_soundfont(p: &mut Project, ti: usize, source: SoundFontUse) {
+    p.tracks[ti].soundfont = Some(source);
     p.tracks[ti].epiano = None;
     p.tracks[ti].sampler = None;
     p.tracks[ti].drums = None;
     p.tracks[ti].deepwater = None;
     p.tracks[ti].bass808 = None;
+    p.tracks[ti].marbble_inst = None;
     p.tracks[ti].hosted_instrument = 0;
 }
 
@@ -140,13 +149,14 @@ fn key_name(key: u8) -> String {
 }
 
 /// Makes the track play the Sampler with `source`, and not a SoundFont or the Electric Piano.
-fn use_sampler(p: &mut Project, ti: usize, source: crate::sampler_load::SamplerSource) {
+pub(crate) fn use_sampler(p: &mut Project, ti: usize, source: crate::sampler_load::SamplerSource) {
     p.tracks[ti].sampler = Some(crate::model::SamplerUse::new(source));
     p.tracks[ti].soundfont = None;
     p.tracks[ti].epiano = None;
     p.tracks[ti].drums = None;
     p.tracks[ti].deepwater = None;
     p.tracks[ti].bass808 = None;
+    p.tracks[ti].marbble_inst = None;
     p.tracks[ti].hosted_instrument = 0;
 }
 

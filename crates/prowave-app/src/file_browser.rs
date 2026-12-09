@@ -1,22 +1,22 @@
-//! The Loop Browser and the All Files browser (the two buttons at the right of the control bar):
-//! a folder list; double-click a file to add it to the project.
-//!
-//! The Loop Browser shows the audio files of a folder of your choice, which it remembers. For
-//! Apple Loops (`.caf`) it also reads the tags (tempo, key, category) on a background thread,
-//! shows them under the file name and lets the search find them. It does not yet stretch a
-//! loop to the project's tempo and key.
-use crate::apple_loops::{self, LoopTags};
-use crate::i18n::tr;
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::sync::Arc;
+//! Project media, filesystem browsing, and the loop-library entry point.
 
-/// Width of the pane.
-pub const WIDTH: f32 = 280.0;
-/// A folder with more entries than this shows only these.
-const MAX_ENTRIES: usize = 5000;
+mod catalog;
+mod media;
+mod panel;
+mod preview;
+mod table;
+
+use self::catalog::{
+    Bookmarks, History, Key, Kind, Listing, Place, Request, Row, Search, Sort, Source, Worker,
+};
+use self::preview::Preview;
+use crate::i18n::{tr, trf};
+use crate::model::Project;
+use crate::piano_roll::Audition;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+pub const WIDTH: f32 = 556.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -24,465 +24,598 @@ pub enum Tab {
     Files,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Entry {
-    path: PathBuf,
-    name: String,
-    folder: bool,
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Mode {
+    Project,
+    #[default]
+    Files,
 }
 
-/// A background read of the Apple Loops tags of the files in a folder.
-struct TagScan {
-    results: Receiver<(PathBuf, Option<LoopTags>)>,
-    /// Set when the folder on show changes, so the thread stops early.
-    cancel: Arc<AtomicBool>,
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Layout {
+    #[default]
+    List,
+    Columns,
 }
 
-impl TagScan {
-    /// Starts reading the tags of `paths`.
-    fn start(paths: Vec<PathBuf>) -> Option<Self> {
-        let (tx, results) = mpsc::channel();
-        let cancel = Arc::new(AtomicBool::new(false));
-        let stop = Arc::clone(&cancel);
-        std::thread::Builder::new()
-            .name("loop-tags".into())
-            .spawn(move || {
-                for path in paths {
-                    if stop.load(Ordering::Relaxed) {
-                        break;
-                    }
-                    let tags = apple_loops::read_file(&path);
-                    if tx.send((path, tags)).is_err() {
-                        break;
-                    }
-                }
-            })
-            .ok()?;
-        Some(Self { results, cancel })
+enum Media {
+    File(PathBuf, Kind),
+    MidiRegion(usize, usize),
+}
+
+impl Media {
+    fn can_open(row: &Row) -> bool {
+        !row.missing
+            && (row.kind != Kind::Other
+                || row
+                    .key
+                    .path()
+                    .is_some_and(crate::score_import::is_supported_path))
     }
-}
 
-impl Drop for TagScan {
-    fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Relaxed);
+    fn from_row(row: &Row) -> Option<Self> {
+        if row.kind == Kind::Folder || !Self::can_open(row) {
+            return None;
+        }
+        Some(match &row.key {
+            Key::Path(path) => Self::File(path.clone(), row.kind),
+            Key::Midi(t, r) => Self::MidiRegion(*t, *r),
+        })
+    }
+
+    fn can_drag(row: &Row) -> bool {
+        !row.missing
+            && matches!(
+                row.kind,
+                Kind::Audio | Kind::Midi | Kind::Instrument | Kind::Loop
+            )
     }
 }
 
 #[derive(Default)]
 pub struct BrowserView {
-    /// The pane on show, if any.
     pub open: Option<Tab>,
-    dir: Option<PathBuf>,
-    /// What `entries` lists.
-    listed: Option<(Tab, PathBuf)>,
-    entries: Vec<Entry>,
-    search: String,
-    /// The Apple Loops tags read so far (`None`: the file has none), and the read still running.
-    tags: HashMap<PathBuf, Option<LoopTags>>,
-    scan: Option<TagScan>,
-    /// File currently being dragged from the browser onto the Tracks Area.
-    pub dragging: Option<PathBuf>,
+    navigation: Option<History>,
+    loop_navigation: Option<History>,
+    home: PathBuf,
+    loops_dir: PathBuf,
+    bookmark_file: Option<PathBuf>,
+    loop_folder_file: Option<PathBuf>,
+    bookmarks: Bookmarks,
+    active: Option<Tab>,
+    mode: Mode,
+    layout: Layout,
+    files_search: Search,
+    project_search: Search,
+    loop_search: Search,
+    hidden: bool,
+    sort: Sort,
+    table: table::TableState,
+    listing: Listing,
+    selected: Option<Key>,
+    project_rev: Option<u64>,
+    project_refresh: Option<Instant>,
+    worker: Option<Worker>,
+    submit_at: Option<Instant>,
+    loading: bool,
+    scroll_columns: bool,
+    scroll_breadcrumb: bool,
+    conditions_open: bool,
+    notice: Option<String>,
+    preview: Preview,
+    manage_bookmarks: bool,
+    new_folder: Option<String>,
+    activate: Option<Media>,
+    dragging: Option<Media>,
+    drag_name: String,
 }
 
 impl BrowserView {
-    /// A control bar button: opens its pane, or closes it when it is the one on show.
     pub fn toggle(&mut self, tab: Tab) {
         self.open = (self.open != Some(tab)).then_some(tab);
-        self.dir = None;
     }
-}
 
-fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-}
+    fn is_project(&self) -> bool {
+        self.open == Some(Tab::Files) && self.mode == Mode::Project
+    }
 
-fn loop_folder_file() -> Option<PathBuf> {
-    crate::recent_files::config_dir().map(|d| d.join("loop-folder"))
-}
+    fn project_changed(&mut self) {
+        self.project_rev = None;
+        self.project_refresh = None;
+        self.selected = None;
+        self.dragging = None;
+        self.activate = None;
+    }
 
-/// Where a pane opens: the remembered loop folder, else the Music folder or the home folder.
-fn start_dir(tab: Tab) -> PathBuf {
-    let saved = (tab == Tab::Loops)
-        .then(loop_folder_file)
-        .flatten()
-        .and_then(|f| std::fs::read_to_string(f).ok())
-        .map(|text| PathBuf::from(text.trim()))
-        .filter(|d| d.is_dir());
-    saved.unwrap_or_else(|| {
-        let home = home().unwrap_or_else(|| PathBuf::from("."));
-        let music = home.join("Music");
-        if tab == Tab::Loops && music.is_dir() {
-            music
+    pub(crate) fn reset_project(&mut self, events: &mut Vec<Audition>) {
+        self.project_changed();
+        self.preview.clear(events);
+    }
+
+    pub(crate) fn stop_preview(&mut self, events: &mut Vec<Audition>) {
+        self.preview.stop(events);
+    }
+
+    pub(crate) fn is_dragging(&self) -> bool {
+        self.dragging.is_some()
+    }
+
+    pub(crate) fn accepts_drop_on(&self, kind: crate::model::TrackKind) -> bool {
+        self.dragging
+            .as_ref()
+            .is_some_and(|media| media.accepts_track(kind))
+    }
+
+    fn search(&self) -> &Search {
+        if self.is_project() {
+            &self.project_search
+        } else if self.open == Some(Tab::Loops) {
+            &self.loop_search
         } else {
-            home
+            &self.files_search
         }
-    })
-}
+    }
 
-fn wanted(tab: Tab, path: &Path) -> bool {
-    crate::import::is_audio_path(path) || tab == Tab::Files && crate::midi_file::is_midi_path(path)
-}
-
-/// The folders and the files `tab` can add, folders first, each sorted by name. Hidden entries
-/// are left out. A folder that cannot be read lists nothing.
-fn list(dir: &Path, tab: Tab) -> Vec<Entry> {
-    let Ok(read) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut entries: Vec<Entry> = read
-        .flatten()
-        .take(MAX_ENTRIES)
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            let path = e.path();
-            let folder = path.is_dir();
-            (!name.starts_with('.') && (folder || wanted(tab, &path))).then_some(Entry {
-                path,
-                name,
-                folder,
-            })
-        })
-        .collect();
-    entries.sort_by_key(|e| (!e.folder, e.name.to_lowercase()));
-    entries
-}
-
-fn matches(name: &str, search: &str) -> bool {
-    name.to_lowercase().contains(&search.trim().to_lowercase())
-}
-
-/// Whether a file shows for `search`: its name, or any of its Apple Loops tags, matches.
-fn entry_matches(name: &str, tags: Option<&LoopTags>, search: &str) -> bool {
-    matches(name, search) || tags.is_some_and(|t| t.matches(&search.trim().to_lowercase()))
-}
-
-pub fn show(ui: &mut egui::Ui, s: &mut crate::UiState) {
-    let v = &mut s.browser;
-    let Some(tab) = v.open else { return };
-    let dir = v.dir.get_or_insert_with(|| start_dir(tab)).clone();
-    if v.listed.as_ref() != Some(&(tab, dir.clone())) {
-        v.entries = list(&dir, tab);
-        v.listed = Some((tab, dir.clone()));
-        // Read the tags of the loops of the new folder in the background.
-        v.tags.clear();
-        let loops = v
-            .entries
-            .iter()
-            .filter(|e| !e.folder && tab == Tab::Loops)
-            .map(|e| e.path.clone())
-            .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("caf")))
-            .collect::<Vec<_>>();
-        v.scan = if loops.is_empty() {
-            None
+    fn search_mut(&mut self) -> &mut Search {
+        if self.is_project() {
+            &mut self.project_search
+        } else if self.open == Some(Tab::Loops) {
+            &mut self.loop_search
         } else {
-            TagScan::start(loops)
+            &mut self.files_search
+        }
+    }
+
+    fn history(&self) -> Option<&History> {
+        if self.open == Some(Tab::Loops) {
+            self.loop_navigation.as_ref()
+        } else {
+            self.navigation.as_ref()
+        }
+    }
+
+    fn history_mut(&mut self) -> Option<&mut History> {
+        if self.open == Some(Tab::Loops) {
+            self.loop_navigation.as_mut()
+        } else {
+            self.navigation.as_mut()
+        }
+    }
+
+    fn place(&self) -> &Place {
+        self.history().map_or(&Place::Computer, History::place)
+    }
+
+    fn go(&mut self, place: Place) {
+        if self.place() != &place {
+            if let Some(history) = self.history_mut() {
+                history.visit(place);
+            }
+            self.navigation_changed();
+        }
+    }
+
+    fn drill(&mut self, path: PathBuf) {
+        let root = match self.place() {
+            Place::Folder { root, .. } if path.starts_with(root) => root.clone(),
+            _ => path.clone(),
         };
+        self.go(Place::Folder { path, root });
     }
-    if let Some(scan) = &v.scan {
-        loop {
-            match scan.results.try_recv() {
-                Ok((path, tags)) => {
-                    v.tags.insert(path, tags);
-                }
-                Err(TryRecvError::Empty) => {
-                    ui.ctx().request_repaint();
-                    break;
-                }
-                Err(TryRecvError::Disconnected) => {
-                    v.scan = None;
-                    break;
-                }
+
+    fn step(&mut self, delta: isize) {
+        if let Some(history) = self.history_mut().filter(|history| history.can_step(delta)) {
+            history.step(delta);
+            self.navigation_changed();
+        }
+    }
+
+    fn navigation_changed(&mut self) {
+        self.selected = None;
+        self.notice = None;
+        self.scroll_columns = true;
+        self.scroll_breadcrumb = true;
+        self.rescan(false, true);
+    }
+
+    fn rescan(&mut self, debounce: bool, clear: bool) {
+        if let Some(worker) = &self.worker {
+            worker.cancel();
+        }
+        self.loading = true;
+        if clear {
+            self.listing = Listing::default();
+        }
+        let delay = if debounce {
+            Duration::from_millis(150)
+        } else {
+            Duration::ZERO
+        };
+        self.submit_at = Some(Instant::now() + delay);
+    }
+
+    fn column_view(&self) -> bool {
+        self.layout == Layout::Columns
+            && !self.is_project()
+            && !self.search().active()
+            && matches!(self.place(), Place::Folder { .. })
+    }
+
+    fn load_preferences(&mut self) {
+        self.home = std::env::home_dir().unwrap_or_else(|| PathBuf::from("."));
+        self.loops_dir = crate::user_loops::user_loops_dir();
+        let config = crate::recent_files::config_dir();
+        self.bookmark_file = config
+            .as_ref()
+            .map(|dir| dir.join("browser-bookmarks.json"));
+        self.loop_folder_file = config.map(|dir| dir.join("loop-folder"));
+        if let Some(file) = &self.bookmark_file {
+            match Bookmarks::load(file) {
+                Ok(bookmarks) => self.bookmarks = bookmarks,
+                Err(e) => self.notice = Some(trf("Cannot read {}: {}", &[&file.display(), &e])),
             }
         }
+        self.navigation = Some(History::new(Place::folder(self.home.clone())));
+        let music = self.home.join("Music");
+        let initial = self
+            .loop_folder_file
+            .as_deref()
+            .and_then(|path| match std::fs::read_to_string(path) {
+                Ok(text) => Some(PathBuf::from(text.trim())),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) => {
+                    tracing::warn!(%e, "could not read the loop folder");
+                    None
+                }
+            })
+            .filter(|path| path.is_dir())
+            .unwrap_or_else(|| {
+                if music.is_dir() {
+                    music
+                } else {
+                    self.home.clone()
+                }
+            });
+        self.loop_navigation = Some(History::new(Place::folder(initial)));
     }
-    ui.add_space(6.0);
-    ui.horizontal(|ui| {
-        ui.add_space(8.0);
-        ui.strong(match tab {
-            Tab::Loops => tr("Loops"),
-            Tab::Files => tr("All Files"),
-        });
-    });
-    ui.horizontal(|ui| {
-        ui.add_space(8.0);
-        if ui
-            .add_enabled(dir.parent().is_some(), egui::Button::new(tr("Up")))
-            .clicked()
-        {
-            v.dir = dir.parent().map(Path::to_path_buf);
+
+    fn request(&self, project: &Project) -> Request {
+        let source = if self.is_project() {
+            Source::Project(project_rows(project))
+        } else {
+            match self.place() {
+                Place::Computer => Source::Computer,
+                Place::Bookmarks => Source::Bookmarks(self.bookmarks.0.clone()),
+                Place::Folder { root, path } if self.column_view() => {
+                    let mut parents: Vec<_> = path
+                        .ancestors()
+                        .take_while(|dir| dir.starts_with(root))
+                        .map(Path::to_owned)
+                        .collect();
+                    parents.reverse();
+                    Source::Directories(parents)
+                }
+                Place::Folder { path, .. } => Source::Directories(vec![path.clone()]),
+            }
+        };
+        Request {
+            source,
+            search: self.search().clone(),
+            sort: if self.column_view() {
+                Sort::default()
+            } else {
+                self.sort
+            },
+            hidden: self.hidden,
+            loops_only: self.open == Some(Tab::Loops),
+            loops_dir: self.loops_dir.clone(),
         }
-        if tab == Tab::Loops && ui.button(tr("Choose Folder…")).clicked() {
-            if let Some(picked) = rfd::FileDialog::new().pick_folder() {
-                if let Some(file) = loop_folder_file() {
-                    let saved = file
-                        .parent()
-                        .map_or(Ok(()), std::fs::create_dir_all)
-                        .and_then(|()| std::fs::write(&file, picked.to_string_lossy().as_bytes()));
-                    if let Err(e) = saved {
-                        tracing::warn!("could not save the loop folder: {e}");
+    }
+
+    fn update_catalog(&mut self, ctx: &egui::Context, project: &Project) {
+        if self.navigation.is_none() {
+            self.load_preferences();
+        }
+        if self.active != self.open {
+            self.active = self.open;
+            self.sort = Sort::default();
+            self.navigation_changed();
+        }
+        if self.is_project()
+            && (self.project_rev != Some(project.song_rev)
+                || self
+                    .project_refresh
+                    .is_none_or(|until| Instant::now() >= until && !self.loading))
+        {
+            let new_revision = self.project_rev != Some(project.song_rev);
+            self.project_rev = Some(project.song_rev);
+            self.project_refresh = Some(Instant::now() + Duration::from_secs(2));
+            if new_revision {
+                if matches!(self.selected, Some(Key::Midi(..))) {
+                    self.selected = None;
+                }
+                if matches!(self.dragging, Some(Media::MidiRegion(..))) {
+                    self.dragging = None;
+                }
+                self.rescan(false, true);
+            }
+            if self.submit_at.is_none() {
+                self.rescan(false, false);
+            }
+        }
+        if self.is_project() {
+            ctx.request_repaint_after(Duration::from_secs(2));
+        }
+        if let Some(due) = self.submit_at {
+            let now = Instant::now();
+            if due <= now {
+                self.submit_at = None;
+                let outcome = (|| {
+                    if self.worker.is_none() {
+                        self.worker = Some(Worker::new(ctx)?);
                     }
+                    self.worker
+                        .as_ref()
+                        .map_or(Ok(()), |worker| worker.submit(self.request(project)))
+                })();
+                if let Err(e) = outcome {
+                    self.notice = Some(trf("Cannot load browser: {}", &[&e]));
+                    self.loading = false;
+                    self.worker = None;
                 }
-                v.dir = Some(picked);
-            }
-        }
-    });
-    ui.horizontal(|ui| {
-        ui.add_space(8.0);
-        ui.add(
-            egui::TextEdit::singleline(&mut v.search)
-                .hint_text(tr("Search"))
-                .desired_width(WIDTH - 24.0),
-        );
-    });
-    ui.horizontal(|ui| {
-        ui.add_space(8.0);
-        ui.small(dir.display().to_string());
-    });
-    ui.separator();
-    let mut enter = None;
-    let mut add = None;
-    let mut start_drag = None;
-    let browser_rect = ui.max_rect();
-    egui::ScrollArea::vertical().show(ui, |ui| {
-        for e in v.entries.iter().filter(|e| {
-            let tags = v.tags.get(&e.path).and_then(Option::as_ref);
-            entry_matches(&e.name, tags, &v.search)
-        }) {
-            let text = if e.folder {
-                format!("▸ {}", e.name)
             } else {
-                e.name.clone()
-            };
-            let row = if e.folder {
-                ui.selectable_label(false, text)
-            } else {
-                ui.add(egui::Button::selectable(false, text).sense(egui::Sense::click_and_drag()))
-            };
-            if e.folder && row.clicked() {
-                enter = Some(e.path.clone());
-            } else if !e.folder {
-                if row.double_clicked() {
-                    add = Some(e.path.clone());
-                }
-                if row.drag_started() {
-                    start_drag = Some(e.path.clone());
-                }
-            }
-            if let Some(line) = v
-                .tags
-                .get(&e.path)
-                .and_then(Option::as_ref)
-                .map(LoopTags::summary)
-                .filter(|line| !line.is_empty())
-            {
-                ui.horizontal(|ui| {
-                    ui.add_space(8.0);
-                    ui.weak(egui::RichText::new(line).small());
-                });
+                ctx.request_repaint_after(due - now);
             }
         }
-    });
-    if enter.is_some() {
-        v.dir = enter;
-        v.search.clear();
-    }
-    if start_drag.is_some() {
-        v.dragging = start_drag;
-    }
-    if let Some(path) = v.dragging.clone() {
-        let ptr = ui
-            .ctx()
-            .input(|i| i.pointer.hover_pos().or(i.pointer.interact_pos()));
-        if let Some(pos) = ptr {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-            let painter = ui.ctx().layer_painter(egui::LayerId::new(
-                egui::Order::Tooltip,
-                egui::Id::unique("browser_drag_ghost"),
-            ));
-            let label = path.file_name().and_then(|n| n.to_str()).unwrap_or("Audio");
-            let pill = egui::Rect::from_min_size(
-                pos + egui::vec2(12.0, 12.0),
-                egui::vec2((label.len() as f32 * 7.2 + 20.0).clamp(90.0, 240.0), 24.0),
-            );
-            painter.rect_filled(
-                pill,
-                6.0,
-                egui::Color32::from_rgba_unmultiplied(0x12, 0x69, 0xcc, 220),
-            );
-            painter.text(
-                pill.center(),
-                egui::Align2::CENTER_CENTER,
-                label,
-                egui::FontId::proportional(11.5),
-                egui::Color32::WHITE,
-            );
-        }
-        if ui
-            .ctx()
-            .input(|i| i.pointer.any_released() || !i.pointer.any_down())
-        {
-            v.dragging = None;
-            let over_headers =
-                ptr.is_some_and(|p| s.tracks_headers_rect.is_some_and(|r| r.contains(p)));
-            if over_headers && crate::import::is_audio_path(&path) {
-                let name = path
-                    .file_stem()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("Audio")
-                    .to_string();
-                s.track_drop_slice
-                    .open(crate::track_drop_slice::DropAudioSource::File { path, name });
-            } else if let Some(beat) = s.tracks_drop_beat.filter(|_| {
-                ptr.is_some_and(|p| s.tracks_timeline_rect.is_some_and(|r| r.contains(p)))
+        if let Some(listing) = self.worker.as_ref().and_then(Worker::poll) {
+            self.loading = false;
+            if self.selected.as_ref().is_some_and(|key| {
+                !listing
+                    .columns
+                    .iter()
+                    .any(|(_, rows)| rows.iter().any(|row| &row.key == key))
             }) {
-                let ti = s.browser_drop_track.take();
-                s.open_drops.push((path, Some((ti, beat))));
-            } else if ptr.is_some_and(|p| !browser_rect.contains(p)) {
-                s.open_drops.push((path, None));
+                self.selected = None;
+            }
+            self.listing = listing;
+        }
+    }
+
+    fn update_bookmarks(&mut self, mut change: impl FnMut(&mut Bookmarks) -> bool) {
+        let old = self.bookmarks.clone();
+        if !change(&mut self.bookmarks) {
+            return;
+        }
+        let result = self
+            .bookmark_file
+            .as_deref()
+            .ok_or_else(|| std::io::Error::other(tr("No configuration directory").to_owned()))
+            .and_then(|path| self.bookmarks.save(path));
+        if let Err(e) = result {
+            self.bookmarks = old;
+            self.notice = Some(trf("Cannot save bookmarks: {}", &[&e]));
+        } else {
+            self.rescan(false, false);
+        }
+    }
+
+    fn choose_loop_folder(&mut self) {
+        let mut dialog = rfd::FileDialog::new();
+        if let Some(dir) = self.place().directory() {
+            dialog = dialog.set_directory(dir);
+        }
+        if let Some(folder) = dialog.pick_folder() {
+            if let Some(file) = &self.loop_folder_file {
+                let result = file
+                    .parent()
+                    .map_or(Ok(()), std::fs::create_dir_all)
+                    .and_then(|()| std::fs::write(file, folder.to_string_lossy().as_bytes()));
+                if let Err(e) = result {
+                    self.notice = Some(trf("Cannot write {}: {}", &[&file.display(), &e]));
+                }
+            }
+            self.go(Place::folder(folder));
+        }
+    }
+
+    fn create_folder(&mut self, name: &str) {
+        let mut components = Path::new(name).components();
+        if !matches!(components.next(), Some(std::path::Component::Normal(c)) if c == name)
+            || components.next().is_some()
+        {
+            self.notice = Some(tr("Enter a single folder name").to_owned());
+            return;
+        }
+        if let Some(parent) = self.place().directory() {
+            let dir = parent.join(name);
+            let result = if parent == self.loops_dir {
+                std::fs::create_dir_all(parent)
+            } else {
+                Ok(())
+            }
+            .and_then(|()| std::fs::create_dir(&dir));
+            match result {
+                Ok(()) => self.drill(dir),
+                Err(e) => self.notice = Some(trf("Cannot create folder: {}", &[&e])),
             }
         }
     }
-    s.open_paths.extend(add);
+
+    fn remove_unused(&mut self, project: &mut Project) {
+        let count = crate::project_media::remove_unused(project);
+        self.notice = Some(trf("Removed unused entries: {}", &[&count]));
+        self.rescan(false, false);
+    }
+
+    fn row(&self, key: &Key) -> Option<&Row> {
+        // Folder keys in the parent column describe the navigation path, not selected media.
+        self.listing
+            .columns
+            .iter()
+            .find_map(|(_, rows)| rows.iter().find(|row| &row.key == key))
+    }
+
+    fn selected(&self) -> Option<&Row> {
+        self.selected.as_ref().and_then(|key| self.row(key))
+    }
+
+    fn play_path(&self) -> Option<PathBuf> {
+        let row = self.selected()?;
+        let path = row.key.path()?;
+        (!row.missing && row.kind == Kind::Audio && crate::import::is_audio_path(path))
+            .then(|| path.to_owned())
+    }
+
+    fn select(&mut self, key: Key) {
+        self.selected = Some(key);
+        self.notice = None;
+    }
+
+    fn open_row(&mut self, key: Key) {
+        let Some(row) = self.row(&key) else { return };
+        if row.kind == Kind::Folder && !row.missing {
+            if let Some(path) = key.path() {
+                self.drill(path.to_path_buf());
+            }
+        } else {
+            self.activate = Media::from_row(row);
+            self.select(key);
+        }
+    }
+
+    fn drag_row(&mut self, key: Key) {
+        if let Some(row) = self.row(&key).filter(|row| Media::can_drag(row)) {
+            let media = Media::from_row(row);
+            self.drag_name = row.name.clone();
+            self.dragging = media;
+        }
+    }
+
+    pub(crate) fn close_if_hidden(&mut self, events: &mut Vec<Audition>) {
+        if self.open.is_none() && self.active.take().is_some() {
+            if let Some(worker) = &self.worker {
+                worker.cancel();
+            }
+            self.dragging = None;
+            self.submit_at = None;
+            self.loading = false;
+            self.preview.clear(events);
+        }
+    }
+}
+
+fn project_rows(project: &Project) -> Vec<Row> {
+    let refs = crate::project_media::references(project);
+    let mut rows = Vec::new();
+    for (path, reference) in &refs {
+        let kind = Kind::of(path, false).unwrap_or(Kind::Other);
+        let mut row = Row::file(path.to_path_buf(), kind);
+        row.uses = Some(reference.uses);
+        row.missing = reference.missing;
+        rows.push(row);
+    }
+    for path in &project.media_pool {
+        if !refs.contains_key(path.as_path()) {
+            let kind = Kind::of(path, false).unwrap_or(Kind::Other);
+            let mut row = Row::file(path.clone(), kind);
+            row.uses = Some(0);
+            rows.push(row);
+        }
+    }
+    for (ti, track) in project.tracks.iter().enumerate() {
+        for (ri, region) in track.regions.iter().enumerate() {
+            if !region.is_audio() {
+                let kind = if region.aria.is_some() {
+                    Kind::Vocal
+                } else {
+                    Kind::Midi
+                };
+                let mut row = Row::new(
+                    Key::Midi(ti, ri),
+                    region.name.clone(),
+                    track.name.clone(),
+                    kind,
+                );
+                row.uses = Some(1);
+                rows.push(row);
+            }
+        }
+    }
+    rows
+}
+
+pub fn show(
+    ui: &mut egui::Ui,
+    p: &mut Project,
+    s: &mut crate::UiState,
+    project_folder: Option<&Path>,
+    audio_available: bool,
+) {
+    let v = &mut s.browser;
+    v.update_catalog(ui.ctx(), p);
+    if let Some(error) = v.preview.update(ui.ctx(), &mut s.audition) {
+        v.notice = Some(error);
+    }
+    panel::show(ui, v, p, project_folder, &mut s.audition, audio_available);
+    let preview_path = v.play_path();
+    if let Some(error) = v.preview.select(
+        preview_path.as_deref(),
+        ui.ctx(),
+        &mut s.audition,
+        audio_available,
+    ) {
+        v.notice = Some(error);
+    }
+    if ui.ctx().input(|i| i.key_pressed(egui::Key::Escape)) {
+        v.dragging = None;
+    } else if v.dragging.is_some() && ui.ctx().input(|i| i.pointer.primary_down()) {
+        panel::drag_badge(ui.ctx(), &v.drag_name);
+    }
+    if let Some(due) = v.submit_at {
+        ui.ctx()
+            .request_repaint_after(due.saturating_duration_since(Instant::now()));
+    }
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
-    fn names(entries: &[Entry]) -> Vec<&str> {
-        entries.iter().map(|e| e.name.as_str()).collect()
-    }
-
     #[test]
-    fn folders_come_first_and_each_pane_lists_what_it_can_add() {
-        let dir = tempfile::tempdir().unwrap();
-        for f in ["b.wav", "A.flac", "song.mid", "notes.txt", ".hidden.wav"] {
-            std::fs::write(dir.path().join(f), b"").unwrap();
-        }
-        std::fs::create_dir(dir.path().join("Drums")).unwrap();
-        assert_eq!(
-            names(&list(dir.path(), Tab::Files)),
-            ["Drums", "A.flac", "b.wav", "song.mid"]
-        );
-        assert_eq!(
-            names(&list(dir.path(), Tab::Loops)),
-            ["Drums", "A.flac", "b.wav"],
-            "loops are audio"
-        );
-    }
-
-    #[test]
-    fn a_missing_folder_lists_nothing() {
-        let dir = tempfile::tempdir().unwrap();
-        assert!(list(&dir.path().join("gone"), Tab::Files).is_empty());
-    }
-
-    #[test]
-    fn the_buttons_open_and_close_their_pane() {
-        let mut v = BrowserView::default();
+    fn files_and_loops_buttons_keep_their_own_navigation() {
+        let mut v = BrowserView {
+            navigation: Some(History::new(Place::Computer)),
+            loop_navigation: Some(History::new(Place::folder("Loops".into()))),
+            ..Default::default()
+        };
         v.toggle(Tab::Loops);
-        assert_eq!(v.open, Some(Tab::Loops));
+        assert_eq!(v.place().directory(), Some(Path::new("Loops")));
         v.toggle(Tab::Files);
-        assert_eq!(v.open, Some(Tab::Files), "the other pane takes over");
+        assert_eq!(v.place(), &Place::Computer);
         v.toggle(Tab::Files);
         assert_eq!(v.open, None);
     }
 
     #[test]
-    fn search_ignores_case_and_spaces() {
-        assert!(matches("Funky Drums.wav", " drums "));
-        assert!(matches("x.wav", ""));
-        assert!(!matches("x.wav", "bass"));
-    }
-
-    /// A minimal Apple Loop: a CAF file whose metadata chunk names a category and key.
-    fn loop_bytes(category: &str) -> Vec<u8> {
-        let mut body = vec![
-            0x29, 0x81, 0x92, 0x73, 0xb5, 0xbf, 0x4a, 0xef, 0xb7, 0x8d, 0x62, 0xd1, 0xef, 0x90,
-            0xbb, 0x2c,
-        ];
-        body.extend_from_slice(&2u32.to_be_bytes());
-        for text in ["category", category, "key signature", "G"] {
-            body.extend_from_slice(text.as_bytes());
-            body.push(0);
-        }
-        let mut file = b"caff\0\x01\0\0uuid".to_vec();
-        file.extend_from_slice(&(body.len() as i64).to_be_bytes());
-        file.extend(body);
-        file
-    }
-
-    #[test]
-    fn a_file_shows_for_a_search_that_matches_its_name_or_its_tags() {
-        let tags = LoopTags {
-            category: "Bass".into(),
-            key: "G".into(),
-            ..LoopTags::default()
-        };
-        assert!(entry_matches("Funky.caf", Some(&tags), "funk"));
-        assert!(entry_matches("Funky.caf", Some(&tags), " BASS "));
-        assert!(!entry_matches("Funky.caf", Some(&tags), "drums"));
-        assert!(
-            !entry_matches("Funky.caf", None, "bass"),
-            "no tags, no match"
-        );
-        assert!(entry_matches("Funky.caf", None, ""));
-    }
-
-    #[test]
-    fn the_tags_of_the_loops_in_a_folder_are_read_in_the_background() {
+    fn project_inventory_counts_shared_audio_and_keeps_inline_midi_selectable() {
         let dir = tempfile::tempdir().unwrap();
-        let bass = dir.path().join("Bass One.caf");
-        let plain = dir.path().join("plain.caf");
-        std::fs::write(&bass, loop_bytes("Bass")).unwrap();
-        std::fs::write(&plain, b"not a caf").unwrap();
-        let scan = TagScan::start(vec![bass.clone(), plain.clone()]).unwrap();
-        let mut found = HashMap::new();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while found.len() < 2 && std::time::Instant::now() < deadline {
-            match scan.results.try_recv() {
-                Ok((path, tags)) => {
-                    found.insert(path, tags);
-                }
-                Err(TryRecvError::Empty) => std::thread::sleep(std::time::Duration::from_millis(5)),
-                Err(TryRecvError::Disconnected) => break,
-            }
-        }
-        assert_eq!(
-            found[&bass].as_ref().map(|t| t.category.as_str()),
-            Some("Bass")
-        );
-        assert_eq!(found[&plain], None, "a file without the tags has none");
-    }
-
-    #[test]
-    fn the_loop_browser_draws_a_folder_of_loops_and_finds_them_by_tag() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("Groove.caf"), loop_bytes("Bass")).unwrap();
-        std::fs::write(dir.path().join("Hits.caf"), loop_bytes("Drums")).unwrap();
-        let mut s = crate::UiState::new();
-        s.browser.open = Some(Tab::Loops);
-        s.browser.dir = Some(dir.path().to_path_buf());
-        let mut h = crate::ui_test::Harness::new(300.0, 600.0);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while s.browser.tags.len() < 2 && std::time::Instant::now() < deadline {
-            h.frame(vec![], |ui| show(ui, &mut s));
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        assert_eq!(s.browser.tags.len(), 2, "both loops were read");
-        let drums: Vec<&str> = s
-            .browser
-            .entries
+        let path = dir.path().join("asset.wav");
+        crate::project_io::tests::write_wav(&path);
+        let mut p = Project::empty();
+        let ctx = egui::Context::default();
+        crate::import::import_audio(&mut p, &path, &ctx).unwrap();
+        let ti = p.selected_track;
+        crate::import::import_audio_at(&mut p, &path, Some(ti), Some(4.0), &ctx).unwrap();
+        let midi = p.add_track(crate::model::TrackKind::Instrument);
+        p.tracks[midi]
+            .regions
+            .push(crate::model::Region::new_midi("Lead", 1.0, 1.0));
+        let rows = project_rows(&p);
+        assert!(rows
             .iter()
-            .filter(|e| {
-                let tags = s.browser.tags.get(&e.path).and_then(Option::as_ref);
-                entry_matches(&e.name, tags, "drums")
-            })
-            .map(|e| e.name.as_str())
-            .collect();
-        assert_eq!(drums, ["Hits.caf"], "found by its category, not its name");
+            .any(|row| row.key.path() == Some(&path) && row.uses == Some(2)));
+        assert!(rows
+            .iter()
+            .any(|row| row.key == Key::Midi(midi, 0) && row.uses == Some(1)));
     }
 }

@@ -746,6 +746,13 @@ pub fn to_doc(p: &Project) -> (ProjectDoc, Vec<MediaFile>) {
         master_fx: p.master_inserts.iter().map(insert_doc).collect(),
         selected_track: p.selected_track,
         tracks,
+        media_pool: crate::project_media::unused(p)
+            .into_iter()
+            .map(|path| prowave_project::PoolMediaDoc {
+                source: path.to_string_lossy().into_owned(),
+                archive: None,
+            })
+            .collect(),
         groups: p
             .groups
             .iter()
@@ -1169,6 +1176,21 @@ pub fn from_doc(doc: &ProjectDoc, media_dir: &Path, ctx: &egui::Context) -> (Pro
         Some(hz) if hz.is_finite() => hz.clamp(MIN_TUNING_HZ, MAX_TUNING_HZ),
         _ => 440.0,
     };
+    p.media_pool = doc
+        .media_pool
+        .iter()
+        .filter_map(|entry| {
+            let embedded = entry
+                .archive
+                .as_deref()
+                .filter(|path| prowave_project::is_media_path(path))
+                .map(|path| media_dir.join(path));
+            embedded
+                .filter(|path| path.is_file())
+                .or_else(|| (!entry.source.is_empty()).then(|| PathBuf::from(&entry.source)))
+        })
+        .collect();
+    crate::project_media::remember(&mut p);
     p.markers = doc
         .markers
         .iter()
@@ -1671,7 +1693,16 @@ pub fn save_project(p: &Project, path: &Path) -> Result<PathBuf, prowave_project
     if path.extension().and_then(|e| e.to_str()) != Some(prowave_project::EXTENSION) {
         path.set_extension(prowave_project::EXTENSION);
     }
-    let (doc, media) = to_doc(p);
+    let (mut doc, mut media) = to_doc(p);
+    for entry in &mut doc.media_pool {
+        let source = PathBuf::from(&entry.source);
+        // A missing loose asset should not prevent the rest of the project being saved.
+        if source.is_file() {
+            let zip_path = media_path(media.len(), &source);
+            entry.archive = Some(zip_path.clone());
+            media.push(MediaFile { zip_path, source });
+        }
+    }
     prowave_project::save(&path, &doc, &media)?;
     let held = media.iter().map(|m| (m.source.clone(), m.zip_path.clone()));
     note_archived(&path, held);

@@ -347,7 +347,6 @@ pub(crate) mod tests {
 
     /// Texts that are the same in every language and need no translation line.
     const UNTRANSLATED: &[&str] = &[
-        "MIDI",
         "MIDI Device",
         "EQ",
         "Dōri",
@@ -515,12 +514,19 @@ pub(crate) mod tests {
             }
         };
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let mut files: Vec<_> = std::fs::read_dir(&src)
-            .unwrap()
-            .map(|e| e.unwrap().path())
-            .filter(|p| p.extension().is_some_and(|e| e == "rs"))
-            .filter(|p| !p.ends_with("i18n.rs"))
-            .collect();
+        fn rust_sources(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).unwrap().map(Result::unwrap) {
+                let path = entry.path();
+                if entry.file_type().unwrap().is_dir() {
+                    rust_sources(&path, files);
+                } else if path.extension().is_some_and(|e| e == "rs") && !path.ends_with("i18n.rs")
+                {
+                    files.push(path);
+                }
+            }
+        }
+        let mut files = Vec::new();
+        rust_sources(&src, &mut files);
         files.sort();
         for f in files {
             let text = std::fs::read_to_string(&f).unwrap();

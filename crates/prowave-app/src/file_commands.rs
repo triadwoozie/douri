@@ -323,6 +323,24 @@ impl App {
             self.open_logicx(path, ctx);
             return;
         }
+        if path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("band"))
+        {
+            let mut project = Project::empty();
+            match crate::garageband::import(&mut project, path, ctx) {
+                Ok(n) => {
+                    if let Some(name) = path.file_stem() {
+                        project.name = name.to_string_lossy().into_owned();
+                    }
+                    self.replace(project, None);
+                    self.ui.status =
+                        Some(trf("imported {} tracks from {}", &[&n, &path.display()]));
+                }
+                Err(e) => self.ui.status = Some(trf("cannot open {}: {}", &[&path.display(), &e])),
+            }
+            return;
+        }
         match project_io::open_project(path, ctx) {
             Ok((p, warnings)) => {
                 self.replace(p, Some(path.to_path_buf()));

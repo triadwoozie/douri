@@ -7,8 +7,7 @@
 //! writes what plays: the notes after region transpose, quantize, mute and MIDI FX, a
 //! tempo track with every tempo change and signature, and the sustain pedal.
 use crate::model::{
-    Control, Note, Project, Region, RegionParams, TrackKind, CHANNEL_PRESSURE, PITCH_BEND,
-    SYSEX_BYTE,
+    Control, Note, Project, Region, TrackKind, CHANNEL_PRESSURE, PITCH_BEND, SYSEX_BYTE,
 };
 use std::collections::VecDeque;
 
@@ -629,11 +628,7 @@ pub fn import(p: &mut Project, file: &MidiFile) -> usize {
     }
     // SMPTE ticks are seconds (ticks a second); at the project's tempo a second is bpm/60
     // quarters, which is what the rest of the importer counts in.
-    let ppq = if file.smpte_ticks_per_second > 0.0 {
-        file.smpte_ticks_per_second * 60.0 / f64::from(p.tempo.max(1.0))
-    } else {
-        f64::from(file.ppq.max(1))
-    };
+    let ppq = ticks_per_beat(p, file);
     // The file's markers go on the Marker track, at the bar of their time.
     for (tick, name) in &file.markers {
         let i = p.add_marker(*tick as f64 / ppq);
@@ -646,13 +641,8 @@ pub fn import(p: &mut Project, file: &MidiFile) -> usize {
         if ft.notes.is_empty() {
             continue;
         }
-        let kind = if ft.channel == DRUM_CHANNEL {
-            TrackKind::Drummer
-        } else {
-            TrackKind::Instrument
-        };
         let first = ft.notes.iter().map(|n| n.start).min().unwrap_or(0) as f64 / ppq;
-        let last = ft.notes.iter().map(|n| n.start + n.len).max().unwrap_or(0) as f64 / ppq;
+        let last = end_beat(ft, ppq).unwrap_or(0.0);
         // Notes past the project's last bar are not placed.
         let start_bar0 = p
             .beats_to_bar(first + 1e-9)
@@ -666,55 +656,85 @@ pub fn import(p: &mut Project, file: &MidiFile) -> usize {
         if p.tracks.len() >= prowave_engine::MAX_TRACKS {
             break;
         }
-        let ti = p.add_track(kind);
-        p.tracks[ti].midi_program = ft.program;
-        if !ft.name.is_empty() {
-            p.tracks[ti].name = ft.name.clone();
-        }
-        let notes: Vec<Note> = ft
-            .notes
-            .iter()
-            .map(|n| Note {
-                start: (n.start as f64 / ppq - origin) as f32,
-                len: (n.len as f64 / ppq).max(1.0 / 960.0) as f32,
-                pitch: n.pitch.min(127),
-                vel: n.vel.clamp(1, 127),
-                ..Default::default()
-            })
-            .collect();
-        let controls: Vec<Control> = ft
-            .controls
-            .iter()
-            .map(|c| Control {
-                start: (c.tick as f64 / ppq - origin).max(0.0) as f32,
-                num: c.num,
-                val: c.val,
-            })
-            .collect();
-        let name = if ft.name.is_empty() {
-            "MIDI".to_string()
-        } else {
-            ft.name.clone()
-        };
-        p.tracks[ti].regions.push(Region {
-            name,
-            start_bar: start_bar0 as f32 + 1.0,
-            len_bars: len_bars as f32,
-            notes,
-            controls,
-            folder: None,
-            audio: None,
-            missing: None,
-            params: RegionParams::default(),
-            generated: None,
-            aria: None,
-        });
+        let ti = add_import_track(p, ft);
+        p.tracks[ti]
+            .regions
+            .push(import_region(ft, ppq, origin, start_bar0, len_bars, "MIDI"));
         made += 1;
     }
     if made > 0 {
         p.song_rev += 1;
     }
     made
+}
+
+fn ticks_per_beat(p: &Project, file: &MidiFile) -> f64 {
+    if file.smpte_ticks_per_second > 0.0 {
+        file.smpte_ticks_per_second * 60.0 / f64::from(p.tempo.max(1.0))
+    } else {
+        f64::from(file.ppq.max(1))
+    }
+}
+
+fn end_beat(ft: &FileTrack, ppq: f64) -> Option<f64> {
+    ft.notes
+        .iter()
+        .map(|n| n.start.saturating_add(n.len))
+        .max()
+        .map(|n| n as f64 / ppq)
+}
+
+fn add_import_track(p: &mut Project, ft: &FileTrack) -> usize {
+    let ti = p.add_track(if ft.channel == DRUM_CHANNEL {
+        TrackKind::Drummer
+    } else {
+        TrackKind::Instrument
+    });
+    p.tracks[ti].midi_program = ft.program;
+    if !ft.name.is_empty() {
+        p.tracks[ti].name = ft.name.clone();
+    }
+    ti
+}
+
+fn import_region(
+    ft: &FileTrack,
+    ppq: f64,
+    origin: f64,
+    start_bar0: f64,
+    len_bars: f64,
+    unnamed: &str,
+) -> Region {
+    let mut region = Region::new_midi(
+        if ft.name.is_empty() {
+            unnamed
+        } else {
+            &ft.name
+        },
+        start_bar0 as f32 + 1.0,
+        len_bars as f32,
+    );
+    region.notes = ft
+        .notes
+        .iter()
+        .map(|n| Note {
+            start: (n.start as f64 / ppq - origin) as f32,
+            len: (n.len as f64 / ppq).max(1.0 / 960.0) as f32,
+            pitch: n.pitch.min(127),
+            vel: n.vel.clamp(1, 127),
+            ..Default::default()
+        })
+        .collect();
+    region.controls = ft
+        .controls
+        .iter()
+        .map(|c| Control {
+            start: (c.tick as f64 / ppq - origin).max(0.0) as f32,
+            num: c.num,
+            val: c.val,
+        })
+        .collect();
+    region
 }
 
 /// A MIDI file command picked in the File menu; the app runs it with a file dialog.
@@ -733,16 +753,69 @@ pub fn is_midi_path(path: &std::path::Path) -> bool {
 
 /// Reads the MIDI file at `path` into the project; returns how many tracks it made.
 pub fn import_path(p: &mut Project, path: &std::path::Path) -> Result<usize, String> {
+    match import(p, &read_path(path)?) {
+        0 => Err("there are no notes in it".into()),
+        n => Ok(n),
+    }
+}
+
+fn read_path(path: &std::path::Path) -> Result<MidiFile, String> {
     let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
     if size > MAX_FILE_BYTES {
         return Err("the file is too big for a MIDI file".into());
     }
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let file = parse(&bytes)?;
-    match import(p, &file) {
-        0 => Err("there are no notes in it".into()),
-        n => Ok(n),
+    parse(&std::fs::read(path).map_err(|e| e.to_string())?)
+}
+
+pub(crate) fn accepts_placement(kind: TrackKind) -> bool {
+    matches!(
+        kind,
+        TrackKind::Instrument | TrackKind::Drummer | TrackKind::ExternalMidi
+    )
+}
+
+/// Inserts a MIDI file at a timeline position, keeping existing project timing and programs.
+pub(crate) fn import_path_at(
+    p: &mut Project,
+    path: &std::path::Path,
+    track: Option<usize>,
+    beat: f64,
+) -> Result<usize, String> {
+    let file = read_path(path)?;
+    let ppq = ticks_per_beat(p, &file);
+    let start = p.beats_to_bar(beat.max(0.0)).clamp(0.0, MAX_BAR - 1.0);
+    let beat = p.bar_to_beats(start);
+    let unnamed = path.file_stem().and_then(|s| s.to_str()).unwrap_or("MIDI");
+    let mut target = track.filter(|&i| p.tracks.get(i).is_some_and(|t| accepts_placement(t.kind)));
+    let mut placed = 0;
+    for ft in &file.tracks {
+        let Some(last) = end_beat(ft, ppq) else {
+            continue;
+        };
+        let len = (p.beats_to_bar(beat + last) - start)
+            .ceil()
+            .clamp(1.0, MAX_BAR - start);
+        let ti = if let Some(ti) = target.take() {
+            ti
+        } else if p.tracks.len() < prowave_engine::MAX_TRACKS {
+            add_import_track(p, ft)
+        } else if placed == 0 {
+            return Err(crate::i18n::tr("Track limit reached").to_owned());
+        } else {
+            tracing::warn!("some MIDI tracks did not fit in the project");
+            break;
+        };
+        p.tracks[ti]
+            .regions
+            .push(import_region(ft, ppq, 0.0, start, len, unnamed));
+        p.selected_track = ti;
+        placed += 1;
     }
+    if placed == 0 {
+        return Err(crate::i18n::tr("No MIDI notes in this file").to_owned());
+    }
+    p.song_rev += 1;
+    Ok(placed)
 }
 
 /// Writes the project's MIDI (or one region's) to `path`.
@@ -793,6 +866,7 @@ fn apply_timing(p: &mut Project, file: &MidiFile) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::RegionParams;
 
     fn song() -> MidiFile {
         MidiFile {
@@ -867,8 +941,32 @@ mod tests {
         for (a, b) in back.tempos.iter().zip(&file.tempos) {
             assert!(a.0 == b.0 && (a.1 - b.1).abs() < 0.001, "{a:?} {b:?}");
         }
+
         assert_eq!(back.signatures, file.signatures);
         assert_eq!(back.tracks, file.tracks);
+    }
+
+    #[test]
+    fn dropping_a_multitrack_midi_file_places_parts_at_the_drop_without_replacing_timing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("phrase.mid");
+        let file = song();
+        std::fs::write(&path, write(&file)).unwrap();
+        let mut p = Project::empty();
+        p.tempo = 98.0;
+        let target = p.add_track(TrackKind::Instrument);
+        p.tracks[target].midi_program = Some(72);
+        let beat = 9.5;
+        let expected_bar = p.beats_to_bar(beat) as f32 + 1.0;
+        let before = p.tracks.len();
+        assert_eq!(import_path_at(&mut p, &path, Some(target), beat), Ok(2));
+        assert_eq!(p.tracks.len(), before + 1);
+        assert_eq!(p.tracks[target].midi_program, Some(72));
+        assert_eq!(p.tempo, 98.0);
+        for ti in [target, before] {
+            assert_eq!(p.tracks[ti].regions[0].start_bar, expected_bar);
+            assert!(!p.tracks[ti].regions[0].notes.is_empty());
+        }
     }
 
     #[test]

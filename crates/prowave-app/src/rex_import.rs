@@ -23,6 +23,15 @@ const REX_PPQ: u64 = 15_360;
 /// Reads a `.rx2`/`.rex` loop and adds one audio track with a region per slice. Returns a status
 /// line describing what was imported.
 pub fn import(p: &mut Project, path: &Path, ctx: &egui::Context) -> Result<String, String> {
+    import_at(p, path, None, ctx)
+}
+
+pub(crate) fn import_at(
+    p: &mut Project,
+    path: &Path,
+    target: Option<(Option<usize>, f64)>,
+    ctx: &egui::Context,
+) -> Result<String, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     let rex = prowave_rex::RexFile::parse(&bytes)?;
     if rex.frame_count() == 0 {
@@ -47,7 +56,11 @@ pub fn import(p: &mut Project, path: &Path, ctx: &egui::Context) -> Result<Strin
     let file = prowave_engine::AudioFile::open(&wav)
         .map_err(|e| format!("cannot read the decoded REX loop: {e}"))?;
 
-    if p.tracks.iter().all(|t| t.regions.is_empty()) && bpm.is_finite() && bpm > 0.0 {
+    if target.is_none()
+        && p.tracks.iter().all(|t| t.regions.is_empty())
+        && bpm.is_finite()
+        && bpm > 0.0
+    {
         p.tempo = bpm.clamp(
             f64::from(crate::model::MIN_BPM),
             f64::from(crate::model::MAX_BPM),
@@ -56,12 +69,21 @@ pub fn import(p: &mut Project, path: &Path, ctx: &egui::Context) -> Result<Strin
     }
     let bps = f64::from(p.tempo) / 60.0;
 
-    let ti = p.add_track(crate::model::TrackKind::Audio);
-    p.tracks[ti].name = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("REX Loop")
-        .to_string();
+    let drop_beat = target.map_or(0.0, |(_, beat)| beat);
+    let kind = crate::model::TrackKind::Audio;
+    let ti = target
+        .and_then(|(i, _)| i)
+        .filter(|&i| p.tracks.get(i).is_some_and(|t| t.kind == kind))
+        .unwrap_or_else(|| {
+            let i = p.add_track(kind);
+            p.tracks[i].name = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("REX Loop")
+                .into();
+            i
+        });
+    p.selected_track = ti;
     let mut made = 0;
     for i in 0..rex.slices.len() {
         let Some((start, end)) = playable_range(&rex, i) else {
@@ -76,11 +98,10 @@ pub fn import(p: &mut Project, path: &Path, ctx: &egui::Context) -> Result<Strin
             .unwrap_or_else(|| {
                 start_beat + (end - start) as f64 / rex.sample_rate.max(1) as f64 * bps
             });
-        let start_bar0 = p
-            .beats_to_bar(start_beat + 1e-9)
-            .floor()
-            .clamp(0.0, MAX_BAR - 1.0);
-        let len_bars = (p.beats_to_bar(end_beat - 1e-9) - start_bar0)
+        let bar = p.beats_to_bar(drop_beat + start_beat + 1e-9);
+        let start_bar0 =
+            (if target.is_some() { bar } else { bar.floor() }).clamp(0.0, MAX_BAR - 1.0);
+        let len_bars = (p.beats_to_bar(drop_beat + end_beat - 1e-9) - start_bar0)
             .ceil()
             .clamp(1.0, MAX_BAR - start_bar0);
         let mut audio = crate::import::audio_region(file.clone(), ctx);
@@ -107,7 +128,11 @@ pub fn import(p: &mut Project, path: &Path, ctx: &egui::Context) -> Result<Strin
         // by the whole loop.
         let mut audio = crate::import::audio_region(file, ctx);
         audio.len_frames = Some(rex.frame_count() as u64);
-        let start_bar = p.beats_to_bar(p.position_beats).floor() as f32 + 1.0;
+        let start_bar = target.map_or_else(
+            || p.beats_to_bar(p.position_beats).floor(),
+            |(_, beat)| p.beats_to_bar(beat),
+        ) as f32
+            + 1.0;
         let len_bars = p.beats_to_bar(rex.duration_seconds() * bps).ceil().max(1.0) as f32;
         p.tracks[ti].regions.push(Region {
             name: "Loop".into(),

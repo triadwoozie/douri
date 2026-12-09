@@ -4417,35 +4417,35 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
     s.tracks_drop_beat = ptr_pos.map(|pt| snap_pos(beat_of(pt.x).max(0.0)));
     let os_hover = ui.input(|i| !i.raw.hovered_files.is_empty());
     let has_region_payload = !v.group_drag.is_empty() || s.dragged_region.is_some();
-    let browser_drag = s.browser.dragging.is_some();
+    let browser_drag = s.browser.is_dragging();
     s.browser_drop_track = None;
     if let Some(pos) = ptr_pos {
         if headers.contains(pos) && (os_hover || has_region_payload || browser_drag) {
             let hl = ui.painter_at(headers);
-            hl.rect_filled(
-                headers,
-                4.0,
-                Color32::from_rgba_unmultiplied(0x12, 0x69, 0xcc, 28),
-            );
+            hl.rect_filled(headers, 4.0, crate::theme::ALLOY_BLUE.gamma_multiply(0.18));
             hl.rect_stroke(
                 headers,
                 4.0,
-                Stroke::new(2.0, Color32::from_rgb(0x12, 0x69, 0xcc)),
+                Stroke::new(2.0, crate::theme::ACCENT_BLUE),
                 egui::StrokeKind::Inside,
             );
             hl.text(
                 pos2(headers.center().x, headers.top() + 14.0),
                 Align2::CENTER_CENTER,
-                tr("Drop Audio to Create Track / Drum Kit"),
+                if browser_drag {
+                    tr("Drop to Create Track")
+                } else {
+                    tr("Drop Audio to Create Track / Drum Kit")
+                },
                 FontId::proportional(11.0),
-                Color32::WHITE,
+                crate::theme::TEXT,
             );
         } else if lanes.contains(pos) && (s.dragged_user_loop.is_some() || browser_drag) {
             let hl = ui.painter_at(lanes);
             let mut target_row = None;
             if browser_drag {
                 for (i, &(top, row_h)) in rows.iter().enumerate() {
-                    if row_h <= 0.0 {
+                    if row_h <= 0.0 || !s.browser.accepts_drop_on(p.tracks[i].kind) {
                         continue;
                     }
                     let y = lanes.top() + top - scroll_y;
@@ -4460,25 +4460,17 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
             }
             if let Some((ti, row_rect)) = target_row {
                 s.browser_drop_track = Some(ti);
-                hl.rect_filled(
-                    row_rect,
-                    2.0,
-                    Color32::from_rgba_unmultiplied(0x12, 0x69, 0xcc, 34),
-                );
+                hl.rect_filled(row_rect, 2.0, crate::theme::ALLOY_BLUE.gamma_multiply(0.22));
                 hl.line_segment(
                     [pos2(pos.x, row_rect.top()), pos2(pos.x, row_rect.bottom())],
-                    Stroke::new(2.0, Color32::from_rgb(0x51, 0xee, 0xfc)),
+                    Stroke::new(2.0, crate::theme::ALLOY_CYAN),
                 );
             } else {
-                hl.rect_filled(
-                    lanes,
-                    4.0,
-                    Color32::from_rgba_unmultiplied(0x51, 0xee, 0xfc, 18),
-                );
+                hl.rect_filled(lanes, 4.0, crate::theme::ALLOY_CYAN.gamma_multiply(0.10));
                 hl.rect_stroke(
                     lanes,
                     4.0,
-                    Stroke::new(2.0, Color32::from_rgb(0x51, 0xee, 0xfc)),
+                    Stroke::new(2.0, crate::theme::ALLOY_CYAN),
                     egui::StrokeKind::Inside,
                 );
             }

@@ -1238,6 +1238,7 @@ dependencies = [
  "sysinfo",
  "tar",
  "tempfile",
+ "time",
  "tracing",
  "tracing-subscriber",
  "ureq",

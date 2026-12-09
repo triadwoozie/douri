@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 mod library;
 #[path = "aria_manager.rs"]
 mod manager;
+pub(crate) use manager::queue_sequence;
 pub use manager::{accept_drop, initialize, show};
 
 const SETTLE: Duration = Duration::from_millis(400);

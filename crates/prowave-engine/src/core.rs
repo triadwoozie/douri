@@ -422,6 +422,10 @@ pub enum Command {
     StartAudition(Box<AuditionPlayer>),
     /// Stops live auditioning.
     StopAudition,
+    /// File audition is monitored on the device, outside the arrangement mix and capture.
+    StartFilePreview(Box<AuditionPlayer>),
+    StopFilePreview,
+    SeekFilePreview(f32),
     /// Sets live audition parameters (gain, speed, stereo, looping, playhead position).
     SetAuditionParams {
         gain: f32,
@@ -651,6 +655,8 @@ impl Command {
                 | Self::SetMasterPlugins(_)
                 | Self::StartAudition(_)
                 | Self::StopAudition
+                | Self::StartFilePreview(_)
+                | Self::StopFilePreview
         )
     }
 
@@ -679,7 +685,7 @@ pub struct CaptureSink {
 /// The audio thread only reads from `samples` and advances playback with linear interpolation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AuditionPlayer {
-    pub samples: Vec<f32>,
+    pub samples: Arc<[f32]>,
     pub sample_rate: f32,
     pub pos: f64,
     pub speed: f64,
@@ -687,12 +693,35 @@ pub struct AuditionPlayer {
     pub is_looping: bool,
     pub is_stereo: bool,
     pub is_active: bool,
+    progress: Option<AuditionProgress>,
+}
+
+/// Normalized playback position published once per audio block to the preview UI.
+#[derive(Clone, Debug, Default)]
+pub struct AuditionProgress(Arc<AtomicU32>);
+
+impl PartialEq for AuditionProgress {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl AuditionProgress {
+    pub fn position(&self) -> Option<f32> {
+        let value = f32::from_bits(self.0.load(Ordering::Relaxed));
+        (0.0..=1.0).contains(&value).then_some(value)
+    }
+
+    fn publish(&self, value: Option<f32>) {
+        self.0
+            .store(value.unwrap_or(f32::NAN).to_bits(), Ordering::Relaxed);
+    }
 }
 
 impl AuditionPlayer {
     pub fn new(samples: Vec<f32>, sample_rate: f32) -> Self {
         Self {
-            samples,
+            samples: samples.into(),
             sample_rate,
             pos: 0.0,
             speed: 1.0,
@@ -700,6 +729,26 @@ impl AuditionPlayer {
             is_looping: false,
             is_stereo: true,
             is_active: true,
+            progress: None,
+        }
+    }
+
+    pub fn with_progress(mut self, progress: AuditionProgress) -> Self {
+        self.progress = Some(progress);
+        self
+    }
+
+    pub fn seek(&mut self, fraction: f32) {
+        if fraction.is_finite() {
+            self.pos = f64::from(fraction.clamp(0.0, 1.0)) * (self.samples.len() / 2) as f64;
+        }
+    }
+
+    fn publish_progress(&self) {
+        if let Some(progress) = &self.progress {
+            let frames = self.samples.len() / 2;
+            progress
+                .publish((self.is_active && frames > 0).then(|| (self.pos / frames as f64) as f32));
         }
     }
 
@@ -1155,6 +1204,7 @@ pub struct EngineCore {
     test_phase: f32,
     /// Live audition player for sound library sample previewing
     audition_player: Option<Box<AuditionPlayer>>,
+    file_preview: Option<Box<AuditionPlayer>>,
     /// ITU-R BS.1770 / EBU R128 loudness and 4× oversampled true-peak meter.
     pub loudness: crate::meter::LoudnessMeter,
 }
@@ -1308,6 +1358,7 @@ impl EngineCore {
             test_gain: 0.0,
             test_phase: 0.0,
             audition_player: None,
+            file_preview: None,
             loudness: crate::meter::LoudnessMeter::new(sample_rate.max(1) as f32, 2),
         }
     }
@@ -2303,6 +2354,25 @@ impl EngineCore {
                         let _ = self.trash.push(Garbage::Audition(player));
                     }
                 }
+                Command::StartFilePreview(player) => {
+                    if let Some(mut old) = self.file_preview.replace(player) {
+                        old.is_active = false;
+                        old.publish_progress();
+                        let _ = self.trash.push(Garbage::Audition(old));
+                    }
+                }
+                Command::StopFilePreview => {
+                    if let Some(mut old) = self.file_preview.take() {
+                        old.is_active = false;
+                        old.publish_progress();
+                        let _ = self.trash.push(Garbage::Audition(old));
+                    }
+                }
+                Command::SeekFilePreview(fraction) => {
+                    if let Some(player) = &mut self.file_preview {
+                        player.seek(fraction);
+                    }
+                }
                 Command::SetAuditionParams {
                     gain,
                     speed,
@@ -3002,6 +3072,11 @@ impl EngineCore {
                     capture.dropped.fetch_add(1, Ordering::Relaxed);
                 }
             }
+            if let Some(player) = &mut self.file_preview {
+                let (al, ar) = player.next_sample(self.sr);
+                frame[0] = finite_or_zero(l + al).clamp(-1.0, 1.0);
+                frame[1] = finite_or_zero(r + ar).clamp(-1.0, 1.0);
+            }
             // Render events at the current sample position, then advance to the next one.
             if self.playing && !self.is_playhead_dragging {
                 let prev = self.beat;
@@ -3058,6 +3133,9 @@ impl EngineCore {
                     }
                 }
             }
+        }
+        if let Some(player) = &self.file_preview {
+            player.publish_progress();
         }
         for &track in &self.plugin_tracks {
             let t = track as usize;
@@ -5264,6 +5342,54 @@ mod tests {
         }
         assert_eq!(after, 0);
         assert_eq!(dropped.load(Ordering::Relaxed), 0, "nothing was lost");
+    }
+
+    #[test]
+    fn file_preview_does_not_allocate_or_enter_capture_during_playback() {
+        let (mut e, mut tx, _state) = rig();
+        let (frames, mut bounce) = rtrb::RingBuffer::<[f32; 2]>::new(128);
+        assert!(tx
+            .push(Command::SetCapture(Some(CaptureSink {
+                frames,
+                dropped: Arc::new(AtomicU64::new(0)),
+            })))
+            .is_ok());
+        assert!(tx
+            .push(Command::SetTestTone {
+                hz: 440.0,
+                gain: 0.1
+            })
+            .is_ok());
+        let mut samples = vec![0.25; 4096];
+        samples[2048..].fill(-0.25);
+        let progress = AuditionProgress::default();
+        let player = AuditionPlayer::new(samples, e.sr).with_progress(progress.clone());
+        assert!(tx.push(Command::Play).is_ok());
+        assert!(tx.push(Command::StartFilePreview(Box::new(player))).is_ok());
+        let mut out = [0.0; 64];
+        assert_no_alloc::assert_no_alloc(|| e.process(&mut out));
+        assert!(e.playing);
+        assert!(e.beat > 0.0);
+        for sample in out.as_chunks::<2>().0 {
+            assert!(bounce
+                .pop()
+                .is_ok_and(|f| (sample[0] - f[0] - 0.25).abs() < 1e-6));
+        }
+        assert!(progress
+            .position()
+            .is_some_and(|pos| pos > 0.0 && pos < 0.5));
+        assert!(tx.push(Command::SeekFilePreview(0.75)).is_ok());
+        assert_no_alloc::assert_no_alloc(|| e.process(&mut out));
+        assert!(bounce
+            .pop()
+            .is_ok_and(|f| (out[0] - f[0] + 0.25).abs() < 1e-6));
+        assert!(progress.position().is_some_and(|pos| pos > 0.75));
+        while bounce.pop().is_ok() {}
+        assert!(tx.push(Command::StopFilePreview).is_ok());
+        assert_no_alloc::assert_no_alloc(|| e.process(&mut out));
+        assert_eq!(progress.position(), None);
+        assert!(bounce.pop().is_ok_and(|f| out[0] == f[0]));
+        assert!(e.playing);
     }
 
     #[test]
