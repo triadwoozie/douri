@@ -8,7 +8,8 @@
 use crate::i18n::{tr, trf};
 use crate::model::HeaderPart;
 use crate::model::{Project, Region, Track, TrackKind, STACK_COLOR};
-use crate::ruler_marks::{ruler_marks, MarkLevel, BAR_FONT, BEAT_FONT, DIVISION_FONT};
+use crate::ruler_marks::{ruler_marks, BarLayout, MarkLevel, BAR_FONT, BEAT_FONT, DIVISION_FONT};
+use crate::theme;
 use crate::track_icons::{draw_icon_tinted, track_icon};
 use crate::widgets::{
     context_click, context_menu, menu_title, popup_button, stroke, todo_item, BLUE, BTN_BG, TEXT,
@@ -3568,7 +3569,19 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
     // ---- lanes background + grid
     let g = ui.painter_at(lanes);
     g.rect_filled(lanes, 0.0, LANE_BG);
-    let bars = p.bars_in(beat_of(lanes.left()), beat_of(lanes.right()));
+    let measure = |text: &str, size: f32| {
+        g.layout_no_wrap(text.to_owned(), FontId::proportional(size), TEXT)
+            .size()
+            .x
+    };
+    let bars = BarLayout::new(
+        p.sigs(),
+        beat_of(lanes.left()),
+        beat_of(lanes.right()),
+        beat_px,
+        &measure,
+    );
+    let marks = ruler_marks(&bars, beat_px, &measure);
     for (i, &(top, row_h)) in rows.iter().enumerate() {
         if row_h <= 0.0 {
             continue;
@@ -3614,21 +3627,33 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
             Stroke::new(1.0, Color32::from_gray(0x22)),
         );
     }
-    for bar in &bars {
-        let x = x_of(bar.start);
-        g.line_segment(
-            [pos2(x, lanes.top()), pos2(x, lanes.bottom())],
-            Stroke::new(1.0, Color32::from_gray(0x38)),
+    let hairline = Stroke::new(1.0, theme::GRID_LINE);
+    for bar in &bars.grid_bars {
+        g.vline(
+            x_of(bar.start),
+            lanes.y_range(),
+            if bars.is_ruler_bar(bar.bar0) {
+                theme::BORDER_STROKE
+            } else {
+                hairline
+            },
         );
-        if beat_px * bar.unit as f32 >= 14.0 {
+        if bars.has_subdivisions() && beat_px * bar.unit as f32 >= 14.0 {
             for k in 1..bar.num {
-                let xb = x_of(bar.start + k as f64 * bar.unit);
-                g.line_segment(
-                    [pos2(xb, lanes.top()), pos2(xb, lanes.bottom())],
-                    Stroke::new(1.0, Color32::from_gray(0x30)),
+                g.vline(
+                    x_of(bar.start + k as f64 * bar.unit),
+                    lanes.y_range(),
+                    hairline,
                 );
             }
         }
+    }
+    for mark in marks.iter().filter(|m| m.level == MarkLevel::Division) {
+        g.vline(
+            x_of(mark.beat),
+            lanes.y_range(),
+            Stroke::new(1.0, theme::GRID_LINE.gamma_multiply(0.7)),
+        );
     }
 
     // Click on an empty lane: select that track, deselect regions.
@@ -5010,14 +5035,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
         );
         gr.rect_filled(band, 2.0, CYCLE);
     }
-    // Bar numbers thin out when zoomed out; beats, then divisions, get lines and numbers when
-    // zoomed in (see `ruler_marks`).
-    let measure = |text: &str, size: f32| {
-        gr.layout_no_wrap(text.to_owned(), FontId::proportional(size), TEXT)
-            .size()
-            .x
-    };
-    for mark in ruler_marks(&bars, beat_px, &measure) {
+    for mark in marks {
         let x = x_of(mark.beat);
         if x < ruler.left() - 1.0 || x > ruler.right() + 1.0 {
             continue;
@@ -5034,8 +5052,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
         };
         // (top of the line, line strength, font size, number strength)
         let (top, line, font, text) = match (mark.level, mark.label.is_some()) {
-            (MarkLevel::Bar, true) => (ruler.top() + 4.0, 0.7, BAR_FONT, 1.0),
-            (MarkLevel::Bar, false) => (ruler.bottom() - 7.0, 0.6, BAR_FONT, 1.0),
+            (MarkLevel::Bar, _) => (ruler.top() + 4.0, 0.7, BAR_FONT, 1.0),
             (MarkLevel::Beat, true) => (ruler.bottom() - 9.0, 0.5, BEAT_FONT, 0.75),
             (MarkLevel::Beat, false) => (ruler.bottom() - 4.0, 0.45, BEAT_FONT, 0.75),
             (MarkLevel::Division, true) => (ruler.bottom() - 6.0, 0.4, DIVISION_FONT, 0.55),

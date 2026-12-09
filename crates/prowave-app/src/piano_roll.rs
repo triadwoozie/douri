@@ -805,12 +805,10 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         return;
     }
     let origin = p.region_start_beats(&p.tracks[ti].regions[ri]);
-    // The bar and beat length where the region starts (the grid draws every bar on its own).
-    let bpb = p.bar_len_at(origin);
     let sigs = p.sigs().to_owned();
-    let (region_name, start_bar, len_beats) = {
+    let (region_name, len_beats) = {
         let r = &p.tracks[ti].regions[ri];
-        (r.name.clone(), r.start_bar, p.region_len_beats(r) as f32)
+        (r.name.clone(), p.region_len_beats(r) as f32)
     };
     let track_name = p.tracks[ti].name.clone();
     let region_color = region_bar_color(p.tracks[ti].color);
@@ -1051,9 +1049,18 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         beat_px,
         origin,
     };
-    let bars = snap.sigs.bars_in(
+    let ruler_painter = ui.painter_at(ruler);
+    let bars = crate::ruler_marks::BarLayout::new(
+        snap.sigs,
         origin + f64::from(scroll_x / beat_px),
         origin + f64::from((scroll_x + grid.width()) / beat_px),
+        beat_px,
+        &|text, size| {
+            ruler_painter
+                .layout_no_wrap(text.to_owned(), FontId::proportional(size), TEXT)
+                .size()
+                .x
+        },
     );
 
     // Ruler interaction: click & drag scrubs playhead with snapping (or free-scrub with Alt)
@@ -1108,22 +1115,21 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
             );
         }
     }
-    for bar in &bars {
-        let len = f64::from(bar.num.max(1)) * bar.unit;
-        let step = snap.step(len, bar.unit);
-        let step = if step * f64::from(beat_px) >= 8.0 {
-            step
-        } else {
-            bar.unit
-        };
-        for i in 1..(len / step).ceil() as usize {
-            let x = x_of((bar.start - origin + i as f64 * step) as f32);
-            gg.vline(x, grid.y_range(), Stroke::new(1.0, theme::GRID_LINE));
+    for bar in &bars.grid_bars {
+        if bars.has_subdivisions() {
+            for beat in snap.visual_subdivisions(bar) {
+                let x = x_of((beat - origin) as f32);
+                gg.vline(x, grid.y_range(), Stroke::new(1.0, theme::GRID_LINE));
+            }
         }
         gg.vline(
             x_of((bar.start - origin) as f32),
             grid.y_range(),
-            theme::BORDER_STROKE,
+            if bars.is_ruler_bar(bar.bar0) {
+                theme::BORDER_STROKE
+            } else {
+                Stroke::new(1.0, theme::GRID_LINE)
+            },
         );
     }
     // Outside the region: dim.
@@ -1931,7 +1937,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
             Stroke::new(1.0, Color32::from_gray(0x36)),
         );
     }
-    for bar in &bars {
+    for bar in &bars.grid_bars {
         let bx = x_of((bar.start - origin) as f32);
         gv.line_segment(
             [pos2(bx, vel_rect.top()), pos2(bx, vel_rect.bottom())],
@@ -1984,26 +1990,19 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     if gold.width() > 0.0 {
         gr.rect_filled(gold, 0.0, ruler_gold);
     }
-    let label_every = [1i32, 2, 4, 8, 16]
-        .into_iter()
-        .find(|n| *n as f32 * bpb as f32 * beat_px >= 36.0)
-        .unwrap_or(32);
-    for bar in &bars {
-        let bar0 = bar.bar0;
+    for bar in bars.ruler_bars() {
         let x = x_of((bar.start - origin) as f32);
-        gr.line_segment(
+        ruler_painter.line_segment(
             [pos2(x, ruler.top() + 3.0), pos2(x, ruler.bottom())],
             Stroke::new(1.0, Color32::from_gray(0x78)),
         );
-        if (bar0 as i32 - (start_bar as i32 - 1)) % label_every == 0 {
-            gr.text(
-                pos2(x + 3.0, ruler.top() + 4.0),
-                Align2::LEFT_TOP,
-                format!("{}", bar0 + 1),
-                FontId::proportional(11.0),
-                TEXT,
-            );
-        }
+        ruler_painter.text(
+            pos2(x + 3.0, ruler.top() + 4.0),
+            Align2::LEFT_TOP,
+            (bar.bar0 + 1).to_string(),
+            FontId::proportional(11.0),
+            TEXT,
+        );
     }
     let strip = Rect::from_min_max(
         pos2(rx0.max(region_bar.left()), region_bar.top() + 1.0),

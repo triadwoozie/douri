@@ -3593,21 +3593,25 @@ impl SigRef<'_> {
         self.bar_to_beats(self.beats_to_bar(beats).round())
     }
 
+    pub(crate) fn bar_info(self, bar0: u32) -> BarInfo {
+        let (num, den) = self.signature_of_bar(bar0);
+        BarInfo {
+            bar0,
+            start: self.bar_to_beats(f64::from(bar0)),
+            num,
+            unit: unit_of(den),
+        }
+    }
+
     pub fn bars_in(self, from: f64, to: f64) -> Vec<BarInfo> {
         let first = self.beats_to_bar(from.max(0.0)).floor() as u32;
         let mut out = Vec::new();
         for bar0 in first..first.saturating_add(4096) {
-            let start = self.bar_to_beats(bar0 as f64);
-            if start > to {
+            let bar = self.bar_info(bar0);
+            if bar.start > to {
                 break;
             }
-            let (num, den) = self.signature_of_bar(bar0);
-            out.push(BarInfo {
-                bar0,
-                start,
-                num,
-                unit: unit_of(den),
-            });
+            out.push(bar);
         }
         out
     }

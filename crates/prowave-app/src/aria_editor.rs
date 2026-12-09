@@ -1690,7 +1690,6 @@ fn paint_grid(
     grid: &Grid<'_>,
     keys: Rect,
     ruler: Rect,
-    p: &Project,
     middle_c: crate::project_settings::MiddleCDisplay,
     focused_pitch: Option<u8>,
 ) {
@@ -1746,39 +1745,57 @@ fn paint_grid(
     }
     let start = (grid.origin + f64::from(grid.beat(grid.rect.left()))).max(0.0);
     let end = grid.origin + f64::from(grid.beat(grid.rect.right()));
-    let first_bar = p.beats_to_bar(start).floor();
-    let last_bar = p.beats_to_bar(end).ceil();
-    let label_stride = ((last_bar - first_bar) / f64::from((ruler.width() / 32.0).max(1.0)))
-        .ceil()
-        .max(1.0);
-    for bar in p.bars_in(start, end) {
-        let len = f64::from(bar.num.max(1)) * bar.unit;
-        let step = grid.snap.step(len, bar.unit);
-        if step as f32 * grid.beat_px >= 8.0 {
-            for i in 1..(len / step).ceil() as usize {
-                let x = grid.x((bar.start - grid.origin + step * i as f64) as f32);
+    let measure = |text: &str, size: f32| {
+        r.layout_no_wrap(
+            text.to_owned(),
+            FontId::proportional(size),
+            theme::TEXT_MUTED,
+        )
+        .size()
+        .x
+    };
+    let bars =
+        crate::ruler_marks::BarLayout::new(grid.snap.sigs, start, end, grid.beat_px, &measure);
+    for bar in &bars.grid_bars {
+        if bars.has_subdivisions() {
+            for beat in grid.snap.visual_subdivisions(bar) {
+                let x = grid.x((beat - grid.origin) as f32);
                 g.vline(x, grid.rect.y_range(), hairline);
             }
         }
         let x = grid.x((bar.start - grid.origin) as f32);
-        g.vline(x, grid.rect.y_range(), theme::BORDER_STROKE);
+        let stroke = if bars.is_ruler_bar(bar.bar0) {
+            theme::BORDER_STROKE
+        } else {
+            hairline
+        };
+        g.vline(x, grid.rect.y_range(), stroke);
+    }
+    for bar in bars.ruler_bars() {
+        let x = grid.x((bar.start - grid.origin) as f32);
         r.vline(x, ruler.y_range(), theme::BORDER_STROKE);
-        if bar.bar0 % label_stride as u32 == 0 {
-            r.text(
-                pos2(x + 4.0, ruler.center().y),
-                Align2::LEFT_CENTER,
-                format!("{}", bar.bar0 + 1),
-                FontId::proportional(11.0),
-                theme::TEXT_MUTED,
-            );
-            if grid.beat_px >= 28.0 && bar.unit as f32 * grid.beat_px >= 28.0 {
-                for beat in 1..bar.num.max(1) {
-                    let bx = grid.x((bar.start - grid.origin + f64::from(beat) * bar.unit) as f32);
-                    r.vline(bx, (ruler.bottom() - 5.0)..=ruler.bottom(), hairline);
+        let label = (bar.bar0 + 1).to_string();
+        let beat_px = bar.unit as f32 * grid.beat_px;
+        let beat_labels = bars.has_ruler_subdivisions()
+            && beat_px >= 28.0
+            && measure(&label, 11.0) + 7.0 <= beat_px;
+        r.text(
+            pos2(x + 4.0, ruler.center().y),
+            Align2::LEFT_CENTER,
+            label,
+            FontId::proportional(11.0),
+            theme::TEXT_MUTED,
+        );
+        if beat_labels {
+            for beat in 1..bar.num.max(1) {
+                let bx = grid.x((bar.start - grid.origin + f64::from(beat) * bar.unit) as f32);
+                r.vline(bx, (ruler.bottom() - 5.0)..=ruler.bottom(), hairline);
+                let label = format!("{}.{}", bar.bar0 + 1, beat + 1);
+                if measure(&label, 9.5) + 7.0 <= beat_px {
                     r.text(
                         pos2(bx + 3.0, ruler.center().y),
                         Align2::LEFT_CENTER,
-                        format!("{}.{}", bar.bar0 + 1, beat + 1),
+                        label,
                         FontId::proportional(9.5),
                         theme::TEXT_MUTED,
                     );
@@ -2028,7 +2045,6 @@ fn canvas(ui: &mut Ui, p: &mut Project, s: &mut UiState, target: Target, length:
         &grid,
         keys,
         ruler,
-        p,
         s.app_settings.display_middle_c,
         focused_pitch,
     );

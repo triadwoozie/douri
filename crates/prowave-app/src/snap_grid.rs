@@ -112,6 +112,23 @@ impl NoteGrid<'_> {
         self.settings.step(self.mode, self.beat_px, bar_len, unit)
     }
 
+    pub(crate) fn visual_subdivisions(
+        self,
+        bar: &crate::model::BarInfo,
+    ) -> impl Iterator<Item = f64> {
+        let len = f64::from(bar.num.max(1)) * bar.unit;
+        let min = 8.0 / f64::from(self.beat_px);
+        let step = self.step(len, bar.unit);
+        let step = if step >= min { step } else { bar.unit };
+        let count = if step >= min {
+            ((len - min) / step).floor() as usize
+        } else {
+            0
+        };
+        let start = bar.start;
+        (1..=count).map(move |i| start + i as f64 * step)
+    }
+
     fn align(self, beat: f32, round: fn(f64) -> f64) -> f32 {
         let at = self.origin + f64::from(beat);
         let snapped = if self.settings.free(self.mode) {
@@ -184,6 +201,34 @@ mod tests {
             assert_eq!(g.step(m, 20.0, 4.0, 1.0), TICK);
             assert!(!g.snaps_to_bars(m, 1.0, 1.0) && g.free(m));
         }
+    }
+
+    #[test]
+    fn hidden_subdivisions_do_not_change_note_snap() {
+        let sigs = crate::model::SigRef {
+            first: (4, 4),
+            changes: &[],
+        };
+        let mut grid = NoteGrid {
+            sigs,
+            settings: Grid::default(),
+            mode: Snap::Smart,
+            beat_px: 2.5,
+            origin: 0.0,
+        };
+        let bar = sigs.bar_info(0);
+        assert_eq!(grid.nearest(4.8), 4.0);
+        grid.mode = Snap::Bar;
+        assert_eq!(grid.nearest(8.8), 8.0);
+        grid.mode = Snap::Division;
+        assert_eq!(grid.nearest(1.26), 1.25);
+        assert_eq!(grid.visual_subdivisions(&bar).count(), 0);
+        grid.settings.division = 8;
+        grid.beat_px = 20.0;
+        assert_eq!(grid.visual_subdivisions(&bar).next(), Some(0.5));
+        grid.settings.division = 16;
+        grid.beat_px = 40.0;
+        assert_eq!(grid.visual_subdivisions(&bar).next(), Some(0.25));
     }
 
     #[test]

@@ -1,11 +1,9 @@
-//! The marks of the bar ruler over the Tracks area (Logic Pro: the ruler of the main window).
+//! Shared bar spacing for the arrangement and note editors, and the arrangement ruler's marks.
 //!
-//! The ruler adapts to the zoom as Logic's does. Zoomed out, only every 2nd, 4th, 8th… bar is
-//! numbered. Zoomed in, the beats get lines and then numbers: first short ("2", "3", "4") and,
-//! when there is room, in full ("5.2", "5.3", "5.4"). Zoomed in further, the divisions (16th
-//! notes) get lines and then numbers too ("5.2.3"). Whether a row of numbers fits is decided by
-//! measuring its widest label, so the ruler never prints numbers over each other at any zoom
-//! or font size.
+//! Zoomed out, the grid and ruler progressively skip bars. Zoomed in, the ruler draws beats
+//! and then numbers: first short ("2", "3", "4") and, when there is room, in full ("5.2",
+//! "5.3", "5.4"). Zoomed in further, eighth and sixteenth notes get lines, then numbers
+//! ("5.2.3"). Label widths constrain when each layer is numbered.
 //!
 //! The tiering (a finer row of headings that appears when the zoom gives its measured labels
 //! room, in a short form first and in full when there is more) is adapted from the decade and
@@ -29,7 +27,7 @@
 //! DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 //! OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-use crate::model::BarInfo;
+use crate::model::{BarInfo, SigRef};
 
 /// What a mark of the ruler stands for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,44 +55,117 @@ pub(crate) const DIVISION_FONT: f32 = 9.0;
 const DIVISION_QN: f64 = 0.25;
 /// Room kept on each side of a number, in points.
 const LABEL_PAD: f32 = 7.0;
+const MIN_GRID_BAR_PX: f64 = 28.0;
+const MIN_RULER_BAR_PX: f64 = 48.0;
 /// Least room between two beat lines, and between two division lines, for them to be drawn.
 const MIN_BEAT_LINE_PX: f32 = 10.0;
-const MIN_DIVISION_LINE_PX: f32 = 6.0;
+const MIN_DIVISION_LINE_PX: f32 = 8.0;
 
-/// The marks for `bars` (the bars in view, in order) at `beat_px` points per quarter note.
+/// Display-only bar positions. Ruler bars are a subset of the lane grid, anchored at bar 1.
+pub(crate) struct BarLayout {
+    pub grid_bars: Vec<BarInfo>,
+    grid_stride: u64,
+    ruler_stride: u64,
+}
+
+impl BarLayout {
+    pub(crate) fn new(
+        sigs: SigRef<'_>,
+        from: f64,
+        to: f64,
+        beat_px: f32,
+        width: &dyn Fn(&str, f32) -> f32,
+    ) -> Self {
+        if !from.is_finite()
+            || !to.is_finite()
+            || from >= to
+            || !beat_px.is_finite()
+            || beat_px <= 0.0
+        {
+            return Self {
+                grid_bars: Vec::new(),
+                grid_stride: 1,
+                ruler_stride: 1,
+            };
+        }
+        let bar_at = |beat| (sigs.beats_to_bar(beat) as u32).min(u32::MAX - 1);
+        let (first, last) = (bar_at(from), bar_at(to));
+        let changes = &sigs.changes[sigs.changes.partition_point(|c| c.bar <= first + 1)..];
+        let shortest = changes
+            .iter()
+            .take_while(|c| c.bar <= last + 1)
+            .map(|c| sigs.bar_len(c.bar - 1))
+            .fold(sigs.bar_len(first), f64::min);
+        let bar_px = shortest * f64::from(beat_px);
+        let number_width = width(&(last + 1).to_string(), BAR_FONT) + 2.0 * LABEL_PAD;
+        let grid_stride = bar_stride(bar_px, MIN_GRID_BAR_PX);
+        let ruler_stride = bar_stride(bar_px, MIN_RULER_BAR_PX.max(f64::from(number_width)));
+
+        // Jump straight to the displayed bars, even if the viewport spans thousands of them.
+        let mut index = u64::from(first).div_ceil(grid_stride) * grid_stride;
+        let mut grid_bars = Vec::new();
+        while index <= u64::from(last) {
+            grid_bars.push(sigs.bar_info(index as u32));
+            index += grid_stride;
+        }
+        Self {
+            grid_bars,
+            grid_stride,
+            ruler_stride,
+        }
+    }
+
+    pub(crate) fn has_subdivisions(&self) -> bool {
+        self.grid_stride == 1
+    }
+
+    pub(crate) fn has_ruler_subdivisions(&self) -> bool {
+        self.ruler_stride == 1
+    }
+
+    pub(crate) fn is_ruler_bar(&self, bar0: u32) -> bool {
+        u64::from(bar0).is_multiple_of(self.ruler_stride)
+    }
+
+    pub(crate) fn ruler_bars(&self) -> impl Iterator<Item = &BarInfo> {
+        self.grid_bars
+            .iter()
+            .filter(|bar| self.is_ruler_bar(bar.bar0))
+    }
+}
+
+fn bar_stride(bar_px: f64, minimum_px: f64) -> u64 {
+    let mut stride = 1u64;
+    // Beyond the bar-number range, bar 1 is the only possible multiple.
+    while stride <= u64::from(u32::MAX) && (stride as f64) * bar_px < minimum_px {
+        stride *= 2;
+    }
+    stride
+}
+
+/// The marks for the bars in view at `beat_px` points per quarter note.
 /// `width(text, font_size)` measures a label, in points.
 pub(crate) fn ruler_marks(
-    bars: &[BarInfo],
+    layout: &BarLayout,
     beat_px: f32,
     width: &dyn Fn(&str, f32) -> f32,
 ) -> Vec<RulerMark> {
+    let bars = &layout.grid_bars;
     let Some(last) = bars.last() else {
         return Vec::new();
     };
-    let beat_px = beat_px.max(1e-3);
     let fits = |space: f32, probe: &str, font: f32| space >= width(probe, font) + 2.0 * LABEL_PAD;
     // The widest numbers in view: the last bar's number, with the most beats any bar has.
     let last_bar = last.bar0 + 1;
     let most_beats = bars.iter().map(|b| b.num).max().unwrap_or(4).max(1);
     let most_divs = bars.iter().map(divisions_per_beat).max().unwrap_or(0);
 
-    // Bars: number every `stride`th bar (1, 2, 4, 8, …), the narrowest bar deciding.
-    let narrowest = bars
-        .iter()
-        .map(|b| b.num as f32 * b.unit as f32 * beat_px)
-        .fold(f32::INFINITY, f32::min);
-    let bar_probe = last_bar.to_string();
-    let mut stride = 1u32;
-    while stride < 4096 && !fits(stride as f32 * narrowest, &bar_probe, BAR_FONT) {
-        stride *= 2;
-    }
-
     // Beats: numbered in full ("5.2") when it fits, else short ("2"), else not at all.
     let shortest_beat = bars
         .iter()
         .map(|b| b.unit as f32 * beat_px)
         .fold(f32::INFINITY, f32::min);
-    let beat_lines = stride == 1 && shortest_beat >= MIN_BEAT_LINE_PX;
+    let beat_lines = layout.has_ruler_subdivisions() && shortest_beat >= MIN_BEAT_LINE_PX;
     let beat_full = beat_lines
         && fits(
             shortest_beat,
@@ -106,31 +177,33 @@ pub(crate) fn ruler_marks(
 
     // Divisions: lines when they have room, numbers ("5.2.3") only beside full beat numbers.
     let div_px = DIVISION_QN as f32 * beat_px;
-    let div_lines = beat_lines && most_divs > 0 && div_px >= MIN_DIVISION_LINE_PX;
-    let div_full = div_lines
+    let div_stride = if beat_lines && most_divs > 0 && div_px >= MIN_DIVISION_LINE_PX {
+        1
+    } else if beat_lines && most_divs > 2 && 2.0 * div_px >= MIN_DIVISION_LINE_PX {
+        2
+    } else {
+        0
+    };
+    let div_full = div_stride > 0
         && beat_full
         && fits(
-            div_px,
+            div_px * div_stride as f32,
             &format!("{last_bar}.{most_beats}.{most_divs}"),
             DIVISION_FONT,
         );
 
     let mut out = Vec::new();
-    for bar in bars {
+    for bar in layout.ruler_bars() {
         let number = bar.bar0 + 1;
         out.push(RulerMark {
             beat: bar.start,
             level: MarkLevel::Bar,
-            label: (bar.bar0 % stride == 0).then(|| number.to_string()),
+            label: Some(number.to_string()),
         });
         if !beat_lines {
             continue;
         }
-        let divs = if div_lines {
-            divisions_per_beat(bar)
-        } else {
-            0
-        };
+        let divs = divisions_per_beat(bar);
         for beat in 0..bar.num.max(1) {
             let beat_start = bar.start + beat as f64 * bar.unit;
             if beat > 0 {
@@ -147,12 +220,14 @@ pub(crate) fn ruler_marks(
                     label,
                 });
             }
-            for div in 1..divs {
-                out.push(RulerMark {
-                    beat: beat_start + div as f64 * DIVISION_QN,
-                    level: MarkLevel::Division,
-                    label: div_full.then(|| format!("{number}.{}.{}", beat + 1, div + 1)),
-                });
+            if div_stride > 0 {
+                for div in (div_stride..divs).step_by(div_stride as usize) {
+                    out.push(RulerMark {
+                        beat: beat_start + div as f64 * DIVISION_QN,
+                        level: MarkLevel::Division,
+                        label: div_full.then(|| format!("{number}.{}.{}", beat + 1, div + 1)),
+                    });
+                }
             }
         }
     }
@@ -179,17 +254,21 @@ mod tests {
         text.chars().count() as f32 * font * 0.6
     }
 
-    /// `count` bars of `num`/`den` from bar 1.
-    fn bars(count: u32, num: u8, den: u8) -> Vec<BarInfo> {
-        let unit = 4.0 / den as f64;
-        (0..count)
-            .map(|bar0| BarInfo {
-                bar0,
-                start: bar0 as f64 * num as f64 * unit,
-                num,
-                unit,
-            })
-            .collect()
+    fn uniform(num: u8, den: u8) -> SigRef<'static> {
+        SigRef {
+            first: (num, den),
+            changes: &[],
+        }
+    }
+
+    fn marks(count: u32, num: u8, den: u8, beat_px: f32) -> Vec<RulerMark> {
+        let sigs = uniform(num, den);
+        let end = sigs.bar_to_beats(f64::from(count)) - 0.01;
+        ruler_marks(
+            &BarLayout::new(sigs, 0.0, end, beat_px, &width),
+            beat_px,
+            &width,
+        )
     }
 
     fn labels(marks: &[RulerMark], level: MarkLevel) -> Vec<String> {
@@ -205,23 +284,63 @@ mod tests {
     }
 
     #[test]
-    fn no_bars_no_marks() {
-        assert!(ruler_marks(&[], 20.0, &width).is_empty());
+    fn no_width_no_marks() {
+        assert!(marks(0, 4, 4, 20.0).is_empty());
     }
 
     #[test]
-    fn zoomed_out_numbers_every_few_bars() {
-        // A 4/4 bar is 8 points: "16" needs 2 × 6.9 + 14 = 27.8, so every 4th bar (32 points).
-        let marks = ruler_marks(&bars(16, 4, 4), 2.0, &width);
-        assert_eq!(labels(&marks, MarkLevel::Bar), ["1", "5", "9", "13"]);
-        assert_eq!(count(&marks, MarkLevel::Bar), 16);
-        assert_eq!(count(&marks, MarkLevel::Beat), 0);
+    fn a_four_minute_timeline_fitted_to_the_view_uses_multi_bar_lines() {
+        let beats = 120.0 * 4.0;
+        let beat_px = 1200.0 / beats as f32;
+        let layout = BarLayout::new(uniform(4, 4), 0.0, beats, beat_px, &width);
+        let grid: Vec<_> = layout
+            .grid_bars
+            .iter()
+            .take(4)
+            .map(|b| b.bar0 + 1)
+            .collect();
+        assert_eq!(grid, [1, 5, 9, 13]);
+        assert!(layout
+            .grid_bars
+            .windows(2)
+            .all(|pair| (pair[1].start - pair[0].start) * f64::from(beat_px) >= 28.0));
+
+        let marks = ruler_marks(&layout, beat_px, &width);
+        assert_eq!(&labels(&marks, MarkLevel::Bar)[..3], ["1", "9", "17"]);
+        assert!(marks
+            .iter()
+            .all(|mark| mark.level == MarkLevel::Bar && mark.label.is_some()));
+        assert!(marks
+            .windows(2)
+            .all(|pair| (pair[1].beat - pair[0].beat) * f64::from(beat_px) >= 48.0));
+    }
+
+    #[test]
+    fn extreme_zoom_covers_the_scrolled_view_beyond_thousands_of_bars() {
+        let sigs = uniform(4, 4);
+        let beat_px = 1.0 / 1024.0;
+        let from = sigs.bar_to_beats(10_501.0);
+        let to = from + 1200.0 / f64::from(beat_px);
+        let layout = BarLayout::new(sigs, from, to, beat_px, &width);
+        assert_eq!(layout.grid_stride, 8192);
+        assert_eq!(layout.ruler_stride, 16384);
+        let marks = ruler_marks(&layout, beat_px, &width);
+        assert_eq!(&labels(&marks, MarkLevel::Bar)[..2], ["16385", "32769"]);
+        let right_margin = (to - marks.last().unwrap().beat) * f64::from(beat_px);
+        assert!((0.0..64.0).contains(&right_margin), "{right_margin}");
+    }
+
+    #[test]
+    fn wide_label_width_can_require_a_larger_ruler_interval() {
+        let layout = BarLayout::new(uniform(4, 4), 0.0, 96.0, 2.5, &|_, _| 80.0);
+        assert_eq!(layout.grid_stride, 4);
+        assert_eq!(layout.ruler_stride, 16);
     }
 
     #[test]
     fn every_bar_numbered_with_plain_beat_lines() {
         // Beats 12 points apart: lines, but "4" needs 6 + 14 = 20 points.
-        let marks = ruler_marks(&bars(4, 4, 4), 12.0, &width);
+        let marks = marks(4, 4, 4, 12.0);
         assert_eq!(labels(&marks, MarkLevel::Bar), ["1", "2", "3", "4"]);
         assert_eq!(count(&marks, MarkLevel::Beat), 12);
         assert!(labels(&marks, MarkLevel::Beat).is_empty());
@@ -231,10 +350,10 @@ mod tests {
     #[test]
     fn short_then_full_beat_numbers() {
         // 22 points: "4" fits (20), "4.4" does not (32).
-        let marks = ruler_marks(&bars(4, 4, 4), 22.0, &width);
-        assert_eq!(&labels(&marks, MarkLevel::Beat)[..3], ["2", "3", "4"]);
+        let short = marks(4, 4, 4, 22.0);
+        assert_eq!(&labels(&short, MarkLevel::Beat)[..3], ["2", "3", "4"]);
         // 34 points: "4.4" fits.
-        let marks = ruler_marks(&bars(4, 4, 4), 34.0, &width);
+        let marks = marks(4, 4, 4, 34.0);
         assert_eq!(
             &labels(&marks, MarkLevel::Beat)[..4],
             ["1.2", "1.3", "1.4", "2.2"]
@@ -243,12 +362,20 @@ mod tests {
 
     #[test]
     fn divisions_get_lines_then_numbers() {
+        let eighths = marks(2, 4, 4, 20.0);
+        let beats: Vec<_> = eighths
+            .iter()
+            .filter(|m| m.level == MarkLevel::Division)
+            .take(4)
+            .map(|m| m.beat)
+            .collect();
+        assert_eq!(beats, [0.5, 1.5, 2.5, 3.5]);
         // Divisions 9 points apart: lines (3 per quarter-note beat), no numbers.
-        let marks = ruler_marks(&bars(2, 4, 4), 36.0, &width);
-        assert_eq!(count(&marks, MarkLevel::Division), 2 * 4 * 3);
-        assert!(labels(&marks, MarkLevel::Division).is_empty());
+        let sixteenths = marks(2, 4, 4, 36.0);
+        assert_eq!(count(&sixteenths, MarkLevel::Division), 2 * 4 * 3);
+        assert!(labels(&sixteenths, MarkLevel::Division).is_empty());
         // "2.4.4" needs 5 × 5.4 + 14 = 41 points; divisions 45 points apart fit it.
-        let marks = ruler_marks(&bars(2, 4, 4), 180.0, &width);
+        let marks = marks(2, 4, 4, 180.0);
         let divs = labels(&marks, MarkLevel::Division);
         assert_eq!(&divs[..4], ["1.1.2", "1.1.3", "1.1.4", "1.2.2"]);
         let at = marks
@@ -261,7 +388,7 @@ mod tests {
     #[test]
     fn eighth_note_beats_have_two_divisions() {
         // 6/8: six beats of an eighth note, each split in two 16ths.
-        let marks = ruler_marks(&bars(1, 6, 8), 200.0, &width);
+        let marks = marks(1, 6, 8, 200.0);
         assert_eq!(count(&marks, MarkLevel::Beat), 5);
         assert_eq!(count(&marks, MarkLevel::Division), 6);
         assert_eq!(labels(&marks, MarkLevel::Beat)[4], "1.6");
@@ -269,7 +396,7 @@ mod tests {
 
     #[test]
     fn sixteenth_note_beats_have_no_divisions() {
-        let marks = ruler_marks(&bars(1, 7, 16), 400.0, &width);
+        let marks = marks(1, 7, 16, 400.0);
         assert_eq!(count(&marks, MarkLevel::Beat), 6);
         assert_eq!(count(&marks, MarkLevel::Division), 0);
     }
@@ -277,14 +404,18 @@ mod tests {
     #[test]
     fn mixed_signatures_follow_each_bar() {
         // A 4/4 bar, then a 3/4 bar: the second has two beat lines after its bar line.
-        let mut b = bars(1, 4, 4);
-        b.push(BarInfo {
-            bar0: 1,
-            start: 4.0,
-            num: 3,
-            unit: 1.0,
-        });
-        let marks = ruler_marks(&b, 40.0, &width);
+        let sigs = SigRef {
+            first: (4, 4),
+            changes: &[crate::model::SigChange {
+                bar: 2,
+                num: 3,
+                den: 4,
+                key_root: None,
+                key_scale: None,
+            }],
+        };
+        let layout = BarLayout::new(sigs, 0.0, 6.99, 40.0, &width);
+        let marks = ruler_marks(&layout, 40.0, &width);
         let beats: Vec<f64> = marks
             .iter()
             .filter(|m| m.level == MarkLevel::Beat)
@@ -292,5 +423,26 @@ mod tests {
             .collect();
         assert_eq!(beats, [1.0, 2.0, 3.0, 5.0, 6.0]);
         assert_eq!(labels(&marks, MarkLevel::Beat)[3], "2.2");
+    }
+
+    #[test]
+    fn short_meter_in_the_view_controls_spacing_without_shifting_bar_anchors() {
+        let sigs = SigRef {
+            first: (4, 4),
+            changes: &[crate::model::SigChange {
+                bar: 5,
+                num: 1,
+                den: 8,
+                key_root: None,
+                key_scale: None,
+            }],
+        };
+        let layout = BarLayout::new(sigs, 3.0, 28.0, 12.0, &width);
+        assert_eq!(layout.grid_stride, 8);
+        let bars: Vec<_> = layout
+            .ruler_bars()
+            .map(|bar| (bar.bar0 + 1, bar.start))
+            .collect();
+        assert_eq!(&bars[..3], [(1, 0.0), (9, 18.0), (17, 22.0)]);
     }
 }
