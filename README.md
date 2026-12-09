@@ -1,38 +1,47 @@
 <p align="center"><img src="docs/logo.png" alt="Dōri logo" width="220"></p>
 
-# Dōri
+<h1 align="center">Dōri</h1>
 
-Dōri is a music production and recording studio for Linux and Windows. Record a performance, build a beat from samples or MIDI, write a sung part in Aria, and mix the song down to audio.
+<p align="center"><b>A pure-Rust digital audio workstation inspired by Logic Pro 13 built with cross-platform desktop support.</b></p>
 
-[Download Dōri](https://github.com/triadwoozie/douri/releases/latest) · [System requirements](docs/README.md#system-requirements)
+<p align="center">Sample-accurate transport, MIDI and audio editing, a Piano Roll, a 64-bit Mixer with real-time DSP effects and automation, and a lock-free audio engine — rendered with <code>egui</code> (<code>wgpu</code>/Vulkan) and played through <code>cpal</code> (PipeWire/ALSA, WASAPI/ASIO, CoreAudio), without Electron or JUCE.</p>
 
-![Dōri workspace with a multitrack arrangement, the Inspector, and the Mixer](docs/screenshots/tracks-and-mixer.webp)
+<p align="center"><i>Named after the Japanese <b>dōri</b> (道理)</i></p>
 
-## User guide
+<p align="center">
+  <a href="https://github.com/triadwoozie/douri/releases/latest">
+    <img src="https://img.shields.io/badge/Download-Latest%20Release-1269cc?style=for-the-badge&logo=github&logoColor=white" alt="Download Latest Release">
+  </a>
+</p>
 
-Start at the [Dōri user guide home](docs/README.md) or go straight to a session task:
+<p align="center">
+  <a href="docs/README.md">User Guide</a> •
+  <a href="#features">Features</a> •
+  <a href="#quick-start">Quick Start</a> •
+  <a href="#sound-libraries">Sound Libraries</a> •
+  <a href="#architecture">Architecture</a> •
+  <a href="ROADMAP.md">Roadmap</a> •
+  <a href="docs/RELEASING.md">Releasing</a> •
+  <a href="AGENTS.md">Contributing</a> •
+  <a href="#credits--license">Credits & License</a>
+</p>
 
-| Workflow | Guide |
-| --- | --- |
-| Start a song | [Getting started and your first session](docs/getting-started.md) |
-| Record and arrange | [Recording and arrangement](docs/recording-and-arrangement.md) |
-| Make beats and write MIDI | [Piano Roll, Step Sequencer, and instruments](docs/midi-and-instruments.md) |
-| Create vocals | [Creating vocals with Aria](docs/aria-vocals.md) |
-| Mix a song | [Mixing, routing, and effects](docs/mixing-and-effects.md) |
-| Add plugins | [Using VST3 and CLAP plugins](docs/plugins.md) |
-| Browse samples, manage projects, or export | [File Browser, projects, and audio export](docs/file-browser-and-export.md) |
-| Look up a key or file type | [Keyboard shortcuts and supported formats](docs/shortcuts-and-formats.md) |
+![Dōri: Tracks area with MIDI and audio regions, the Library, inspector and Mixer](docs/screenshots/tracks-and-mixer.webp)
 
-Dōri is still in alpha. Keep separate backups of important projects and their recordings.
+<table>
+  <tr>
+    <td><img src="docs/screenshots/piano-roll.webp" alt="Piano Roll editing with Time Quantize, Scale Quantize and velocity lane"></td>
+    <td><img src="docs/screenshots/playback.webp" alt="Playback with live channel meters in the Mixer"></td>
+  </tr>
+  <tr>
+    <td align="center">Piano Roll with quantize and velocity lane</td>
+    <td align="center">Playback with live channel meters</td>
+  </tr>
+</table>
 
-## Credits and license
+## Status
 
-Copyright (C) 2026 Dōri contributors. Original work copyright (C) 2026 Pro-Wave contributors.
-
-Dōri is free software under the [GNU General Public License v3.0 or later](LICENSE). See the [third-party notices](THIRD_PARTY_LICENSES.md) for upstream credits and licenses. The interface also draws on [Dicky Jiang's design](https://www.figma.com/community/file/1240550915764011777/daw-ui-design), [webaudio-controls](https://github.com/g200kg/webaudio-controls), and [Phosphor Icons](https://phosphoricons.com/).
-
-<details>
-<summary>Project status</summary>
+Counted directly from source (`menus::enabled` and `ROADMAP.md`). Run `cargo xtask status` to regenerate.
 
 <!-- status:start (made by `cargo xtask status`) -->
 <div align="center">
@@ -47,4 +56,103 @@ Dōri is free software under the [GNU General Public License v3.0 or later](LICE
 </div>
 <!-- status:end -->
 
-</details>
+> **Note:** Dōri is alpha software (`v0.1.0-alpha.10`). Keep backups of your `.douri` projects while the format evolves.
+
+## Features
+
+- **Lock-Free Audio Engine:** Zero-allocation real-time path (`#![forbid(alloc)]` + `assert_no_alloc`), 64-bit summing bus, sample-accurate PDC, PipeWire-native JACK & quantum diagnostics, native Windows ASIO / `IAudioClient3` WASAPI, and loopback latency calibration.
+- **Arranging & Editing:** Multi-track arranger (Audio, Instrument, Drummer, Pattern, Aux, VCA, Folder, External MIDI), Marquee selection, gap-free snap grid, Option/Alt-drag duplication, Take Folders, Per-Note PSOLA Pitch Editor, and autosave crash recovery.
+- **MIDI & Scoring:** Piano Roll (swing/scale quantize, velocity/CC lanes), Step Sequencer, Event List, MIDI FX chain (including sandboxed Rhai **Scripter**), and Score Editor with MusicXML export.
+- **Built-In Instruments:** Transient-Slicing Sampler (`Pads` / `Slices` / `Instrument` with interactive ADSR), Modal Voice, TripleOscillator (`TriOsc`), WaveDraw wavetable synth, 808 Bass, Subtractive Synth, Electric Piano, Tonewheel Organ, velocity-metered Drum Machine, and `.exs`/`.sfz`/`.sf2` playback.
+- **DSP Effects, Stem Splitter & Spatial Audio:** Multi-model Compressor, Pult EQ, 8-band Channel EQ, Convolution Reverb, Lemon Studio Dynamics, Bode Frequency Shifter, Auto-Pan, local AI **Stem Splitter**, **Eclipsa Audio (7.1.2 / 7.1.4 IAMF)** Spatial Renderer + 3D Object / Surround Panners, and **MultiMeter** (ITU-R BS.1770-4 LUFS, 4× True Peak, 45° goniometer, IEC VU/PPM ballistics).
+- **Mixing, Bounce & Interop:** 64-bit mixer with automation (`Read`/`Touch`/`Latch`/`Write`), offline bounce up to `500×` real-time with TPDF dithering, stem export, and `.logicx`/`.band`/`.h2song`/`.mid` import.
+- **Plugins, UI & Automation:** CLAP/VST3/LADSPA/AU hosting with native X11/XWayland windows, Vulkan (`wgpu`) Liquid Glass UI, Command Palette, Modulation Matrix drawer, and built-in MCP server (`127.0.0.1:38420` / `--mcp-stdio`) with full transport, mixer, spatial, stem-splitter, and modulation tools.
+
+## Quick Start
+
+### Prerequisites (Linux)
+
+```bash
+# Debian / Ubuntu / Pop!_OS / Linux Mint:
+sudo apt-get update && sudo-get install -y pkg-config libasound2-dev libxkbcommon-dev libwayland-dev
+
+# Fedora / Nobara / RHEL:
+sudo dnf install -y pkgconf-pkg-config alsa-lib-devel libxkbcommon-devel wayland-devel
+
+# Arch Linux / Manjaro:
+sudo pacman -S --needed pkgconf alsa-lib libxkbcommon wayland
+```
+
+### Build & Run from Source
+
+```bash
+git clone https://github.com/triadwoozie/douri.git
+cd douri
+
+# Run Dōri in release mode
+cargo run --release --bin douri
+
+# Open a project or audio file directly
+cargo run --release --bin douri -- my_project.douri
+```
+
+### Desktop Integration (Linux) & Verification
+
+```bash
+cargo build --release --bin douri
+./dist/linux/install.sh          # install to ~/.local (--uninstall to remove)
+
+cargo xtask check                # fmt, clippy, workspace tests, and rt-check
+```
+
+## Sound Libraries
+
+- **SoundFonts (`.sf2`):** Drop `.sf2` files into `~/.local/share/soundfonts/` or load via **Inspector > SoundFont > Load SoundFont…**.
+- **EXS & SFZ:** Select **Sampler** in the track Inspector and choose **Load SFZ Instrument…** or **Load EXS Instrument…**.
+- **Impulse Responses:** Open **Convolution Reverb** and choose **Load Impulse Response File…** (`.wav`, `.aiff`, `.flac`).
+
+## Architecture
+
+| Crate | Purpose |
+| --- | --- |
+| [`crates/prowave-engine`](crates/prowave-engine) | Lock-free audio engine, 64-bit mixer, offline bounce, EBU R128 metering, synths, DSP, `cpal` output |
+| [`crates/prowave-app`](crates/prowave-app) | `egui` desktop UI, Piano Roll, Mixer, MultiMeter, Stem Splitter, MCP server |
+| [`crates/prowave-project`](crates/prowave-project) | `.douri` zip project serializer with `.prowave` compatibility |
+| [`crates/prowave-plugin-host`](crates/prowave-plugin-host) | In-process and out-of-process CLAP, VST3, LADSPA, and AU hosting |
+| [`crates/prowave-logicx-import`](crates/prowave-logicx-import) | `.logicx` project bundle importer |
+| [`crates/prowave-garageband-import`](crates/prowave-garageband-import) | `.band` project bundle importer |
+| [`crates/prowave-exs`](crates/prowave-exs) | `.exs` multisample instrument parser |
+| [`crates/prowave-sfz`](crates/prowave-sfz) | `.sfz` instrument format reader |
+| [`xtask`](xtask) | `cargo xtask check`, `rt-check`, `status`, `package-installers`, `package-rpm` |
+
+## Credits & License
+
+Copyright (C) 2026 Dōri contributors. Original work Copyright (C) 2026 Pro-Wave contributors.
+
+Dōri is free software licensed under the **GNU General Public License v3.0 or later** (**GPL-3.0-or-later**). Per **Section 5 of GPLv3**, Dōri attributes and builds upon:
+
+- **[fabox-os/Pro-Wave](https://github.com/fabox-os/Pro-Wave)** (GPL-3.0-or-later): Upstream DAW architecture, lock-free engine, egui UI, DSP effects, and the Eddy, Chartroom, and Tidegauge contributions adapted for region loops, Command Finder, and MultiMeter.
+- **[bramble-apps/echoes-pro-studio](https://github.com/bramble-apps/echoes-pro-studio)** (GPL-3.0, Bramble Office): Plug-in Manager hiding/filtering, Logic Pro / GarageBand parameter conversion curves (`logicmap.rs`), and dual-bus Stomp Board / Amp-Cabinet split routing (`split_routing.rs`).
+- **[transit-audio/transit](https://github.com/transit-audio/transit)** (MIT / Apache-2.0): Windows ASIO/WASAPI backends, PipeWire discovery, privacy-redacted diagnostics, latency calibrator, Modal Voice, and Compressor.
+- **[LMMS/lmms](https://github.com/LMMS/lmms)** (GPL-2.0-or-later): TripleOscillator (`TriOsc`), WaveDraw wavetable synth, Peak Follower & LFO modulators, and CC-0 waveforms (`shapes/`).
+- **[yuribeats/prowave](https://github.com/yuribeats/prowave)** (GPL-3.0-or-later): Arranging tools (Marquee, snap grid, Option-drag), crash recovery, and 808 Bass synth.
+- **[storytold/soundcraft](https://github.com/storytold/soundcraft)** (MIT / Apache-2.0): Offline mixdown architecture, TPDF dither, and ITU-R BS.1770 / EBU R128 metering.
+- **[Ardour](https://github.com/Ardour/ardour)** (GPL-2.0-or-later): VST3/CLAP plugin hosting (`IPlugView`, X11/HWND embedding, plugin manager patterns), hardware MIDI patch definitions (`.midnam`), and Scala microtonal tuning references.
+- **[DAW UI Design](https://www.figma.com/community/file/1240550915764011777/daw-ui-design)** (CC BY 4.0, Dicky Jiang): Flat-bevel vector rotary knob styling.
+- **[webaudio-controls](https://github.com/g200kg/webaudio-controls)** (Apache-2.0, g200kg et al.): Hardware rotary, slider, and keyboard control ergonomics.
+- **[ouestlabs/audio-ui](https://github.com/ouestlabs/audio-ui)** (MIT License, Ouest Labs): IEC VU/PPM meter ballistics, 45° Mid/Side stereo goniometer, interactive ADSR envelope, and velocity-metered pad styling.
+- **[google/eclipsa-studio](https://github.com/google/eclipsa-studio)** (Apache-2.0, Google LLC): Eclipsa Audio / IAMF 7.1.2 & 7.1.4 spatial audio rendering, OAR monitoring, and binaural downmix architecture.
+- **[joshband/GenerativeMIDI](https://github.com/joshband/GenerativeMIDI)** (MIT License): Euclidean rhythm, swing, ratchet, and LFO modulation engines for Session Players.
+- **[billyblu2000/accomontage2](https://github.com/billyblu2000/accomontage2)** (MIT License, Billy Yi): Chord voicing and accompaniment taxonomy for Keyboard Session Players.
+- **[Phosphor Icons](https://phosphoricons.com/)** (MIT License, Helena Zhang & Tobias Fried): Vector studio icons via `phosphor-egui`.
+- **[JackMechem/marbble](https://github.com/JackMechem/marbble)** (MIT License, Copyright (c) 2026 Jack Mechem): 17 built-in DSP effects, plug-in delay compensation (PDC), six vintage/modern synthesizers (`Tre`, `Sei`, `Cinque`, `Uno`, `Sedici`, `Onda`), Marbble Sampler, denormal/NaN audio guards, and floating panel bridge.
+- **[facebookresearch/demucs](https://github.com/facebookresearch/demucs)** (MIT License, Meta Platforms, Inc.): HTDemucs neural stem separation integration and ONNX stem model compatibility.
+- **[OpenUtau](https://github.com/stakira/OpenUtau)** (MIT License, Copyright (c) 2014 StAkira / OpenUtau contributors): Reference for Aria's voicebank formats, `.ustx` sequences, and background phrase rendering.
+- **[cadencii/cadencii](https://github.com/cadencii/cadencii)** (GPL-3.0, kbinani): Reference for UTAU `UtauVoiceDB`, 13-arg resampler CLI, RLE pitch encoding, vibrato handles, and click-free wavtool stitching in Aria.
+- **[SessionLoops/PitchNet](https://github.com/SessionLoops/PitchNet)** (AGPLv3, Session Loops & HachiTune contributors): External VST3 / standalone vocal pitch editor integration.
+- **[aubio/aubio](https://github.com/aubio/aubio)** (GPL-3.0, Paul Brossier): Fast YIN pitch estimation and spectral-flux onset detection algorithms (`audio_cleanup.rs`).
+- **[audacity/audacity](https://github.com/audacity/audacity)** (GPL-2.0/3.0, Audacity Team): DC offset removal, click removal, and spectral noise reduction DSP (`audio_cleanup.rs`).
+
+See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for full attributions and [`LICENSE`](LICENSE) for complete license terms.
+
+Dōri is an independent open-source project and is not affiliated with, sponsored by, or endorsed by Apple Inc. `.logicx`, `.band`, and `.exs` are referenced solely to describe file format compatibility.
