@@ -16,9 +16,12 @@
 //! a request gets one answer (`r` lines), and the process reports what changes on its own (`e`
 //! lines: a parameter its window moved, its latency, its window closing). The process ends when
 //! its input closes, so it never outlives Pro Wave.
-use crate::{Error, ParamInfo, PluginCategory, PluginInfo, MAX_CHANGES, MAX_MIDI_EVENTS};
+use crate::{
+    push_gesture, Error, ParamGesture, ParamInfo, PluginCategory, PluginInfo, GESTURE_CAPACITY,
+    MAX_CHANGES, MAX_MIDI_EVENTS,
+};
 use std::cell::UnsafeCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::ffi::{CString, OsString};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -314,6 +317,7 @@ fn field(text: &str) -> String {
 /// What the thread that reads the process's output shares with [`Remote`].
 struct Mirror {
     values: Mutex<Vec<f32>>,
+    gestures: Mutex<VecDeque<ParamGesture>>,
     latency: AtomicUsize,
     dead: AtomicBool,
     editor_open: AtomicBool,
@@ -403,6 +407,7 @@ impl Remote {
         };
         let mirror = Arc::new(Mirror {
             values: Mutex::new(Vec::new()),
+            gestures: Mutex::new(VecDeque::with_capacity(GESTURE_CAPACITY)),
             latency: AtomicUsize::new(0),
             dead: AtomicBool::new(false),
             editor_open: AtomicBool::new(false),
@@ -601,6 +606,13 @@ impl Remote {
     pub(crate) fn take_power_click(&self) -> bool {
         self.mirror.power_clicks.swap(0, Ordering::Relaxed) % 2 == 1
     }
+
+    pub(crate) fn take_gestures(&self) -> Vec<ParamGesture> {
+        self.mirror
+            .gestures
+            .lock()
+            .map_or_else(|_| Vec::new(), |mut events| events.drain(..).collect())
+    }
 }
 
 impl Drop for Remote {
@@ -639,6 +651,33 @@ fn read_output(output: std::process::ChildStdout, mirror: &Mirror, answers: &Sen
         let kind = parts.next();
         let mut number = || parts.next().and_then(|n| n.parse::<f32>().ok());
         match kind {
+            Some("begin" | "move" | "end") => {
+                let Some(index) = number()
+                    .filter(|i| *i >= 0.0 && *i < crate::MAX_PARAMS as f32)
+                    .map(|i| i as usize)
+                else {
+                    continue;
+                };
+                let event = match kind {
+                    Some("begin") => ParamGesture::Begin(index),
+                    Some("end") => ParamGesture::End(index),
+                    _ => {
+                        let Some(value) = number().filter(|v| v.is_finite()) else {
+                            continue;
+                        };
+                        let value = value.clamp(0.0, 1.0);
+                        if let Ok(mut values) = mirror.values.lock() {
+                            if let Some(known) = values.get_mut(index) {
+                                *known = value;
+                            }
+                        }
+                        ParamGesture::Move(index, value)
+                    }
+                };
+                if let Ok(mut events) = mirror.gestures.lock() {
+                    push_gesture(&mut events, event);
+                }
+            }
             Some("param") => {
                 if let (Some(index), Some(value), Ok(mut values)) =
                     (number(), number(), mirror.values.lock())
@@ -1084,6 +1123,14 @@ impl Server {
         let now = Instant::now();
         self.quiet.retain(|_, until| *until > now);
         if let Some(local) = self.local() {
+            for edit in local.take_gestures() {
+                let event = match edit {
+                    ParamGesture::Begin(index) => format!("e\tbegin\t{index}"),
+                    ParamGesture::Move(index, value) => format!("e\tmove\t{index}\t{value}"),
+                    ParamGesture::End(index) => format!("e\tend\t{index}"),
+                };
+                self.out.line(&event);
+            }
             for (index, value) in local.refresh(|index| self.quiet.contains_key(&index)) {
                 self.out.line(&format!("e\tparam\t{index}\t{value}"));
             }

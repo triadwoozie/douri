@@ -15,6 +15,7 @@ pub enum FileCmd {
     /// Closes the project and leaves a new, empty one.
     Close,
     Open,
+    OpenBundle,
     Save,
     SaveAs,
     /// Writes the project to another file, which does not become the current one.
@@ -49,6 +50,7 @@ impl FileCmd {
             FileCmd::SaveAs => (Modifiers::COMMAND | Modifiers::SHIFT, Key::S),
             FileCmd::Quit => (Modifiers::COMMAND, Key::Q),
             FileCmd::Close
+            | FileCmd::OpenBundle
             | FileCmd::SaveCopy
             | FileCmd::Revert
             | FileCmd::OpenRecent
@@ -63,6 +65,7 @@ impl FileCmd {
             "New…" => Some(FileCmd::New),
             "Close Project" => Some(FileCmd::Close),
             "Open…" => Some(FileCmd::Open),
+            "Project Bundle" => Some(FileCmd::OpenBundle),
             "Save" => Some(FileCmd::Save),
             "Save As…" => Some(FileCmd::SaveAs),
             "Save A Copy As…" => Some(FileCmd::SaveCopy),
@@ -101,7 +104,7 @@ fn save_dialog() -> FileDialog {
 fn open_dialog() -> FileDialog {
     FileDialog::new()
         .add_filter(tr("Dōri & Pro-Wave Projects"), prowave_project::EXTENSIONS)
-        .add_filter(tr("Logic Pro Project"), &["logicx"])
+        .add_filter(tr("Project Bundle"), &["logicx", "band"])
 }
 
 /// Opens the system's file manager with `path` (the project file) selected.
@@ -153,6 +156,7 @@ impl App {
             FileCmd::New
                 | FileCmd::Close
                 | FileCmd::Open
+                | FileCmd::OpenBundle
                 | FileCmd::OpenRecent
                 | FileCmd::NewFrom(_)
         );
@@ -176,6 +180,14 @@ impl App {
             }
             FileCmd::Open => {
                 if let Some(path) = open_dialog().set_title(tr("Open Project")).pick_file() {
+                    self.open(&path, ctx);
+                }
+            }
+            FileCmd::OpenBundle => {
+                if let Some(path) = FileDialog::new()
+                    .set_title(tr("Project Bundle"))
+                    .pick_folder()
+                {
                     self.open(&path, ctx);
                 }
             }
@@ -316,28 +328,21 @@ impl App {
         }
     }
 
-    /// Opens `path`, replacing the current project (no prompt; callers ask first). A Logic Pro
-    /// bundle opens as a new project that has no file yet.
+    /// Opens `path`, replacing the current project (no prompt; callers ask first).
     pub fn open(&mut self, path: &Path, ctx: &egui::Context) {
-        if crate::logicx::is_bundle(path) {
-            self.open_logicx(path, ctx);
-            return;
-        }
-        if path
+        let band = path
             .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("band"))
-        {
-            let mut project = Project::empty();
-            match crate::garageband::import(&mut project, path, ctx) {
-                Ok(n) => {
-                    if let Some(name) = path.file_stem() {
-                        project.name = name.to_string_lossy().into_owned();
-                    }
-                    self.replace(project, None);
-                    self.ui.status =
-                        Some(trf("imported {} tracks from {}", &[&n, &path.display()]));
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("band"));
+        if crate::logicx::is_bundle(path) || band {
+            match crate::bundle_edit::EditableBundle::open(path, ctx) {
+                Ok((bundle, p, report)) => {
+                    let root = bundle.path().to_path_buf();
+                    self.replace(p, Some(root.clone()));
+                    self.ui.recent.add(&root);
+                    self.bundle = Some(bundle);
+                    self.show_bundle_report(path, report);
                 }
-                Err(e) => self.ui.status = Some(trf("cannot open {}: {}", &[&path.display(), &e])),
+                Err(e) => self.import_bundle_copy(path, ctx, band, &e),
             }
             return;
         }
@@ -356,21 +361,46 @@ impl App {
         }
     }
 
-    /// Makes a new project from a Logic Pro bundle. The project has no file, so Save asks where
-    /// to put it: the bundle is never written to.
-    fn open_logicx(&mut self, path: &Path, ctx: &egui::Context) {
-        match crate::logicx::new_project(path, ctx) {
+    fn import_bundle_copy(&mut self, path: &Path, ctx: &egui::Context, band: bool, reason: &str) {
+        let imported = if band {
+            let mut p = Project::empty();
+            crate::garageband::import(&mut p, path, ctx).map(|tracks| {
+                if let Some(name) = path.file_stem() {
+                    p.name = name.to_string_lossy().into_owned();
+                }
+                (
+                    p,
+                    crate::logicx::Report {
+                        tracks,
+                        ..Default::default()
+                    },
+                )
+            })
+        } else {
+            crate::logicx::new_project(path, ctx)
+        };
+        match imported {
             Ok((p, report)) => {
-                let tracks = report.tracks;
                 self.replace(p, None);
-                self.ui.logicx_report = Some(report);
+                self.show_bundle_report(path, report);
                 self.ui.status = Some(trf(
-                    "imported {} tracks from {}",
-                    &[&tracks, &path.display()],
+                    "Opened as a copy; the bundle could not be edited: {}",
+                    &[&reason],
                 ));
             }
-            Err(e) => self.ui.status = Some(trf("cannot open {}: {}", &[&path.display(), &e])),
+            Err(e) => {
+                let errors = format!("{reason}; {e}");
+                self.ui.status = Some(trf("cannot open {}: {}", &[&path.display(), &errors]));
+            }
         }
+    }
+
+    fn show_bundle_report(&mut self, path: &Path, report: crate::logicx::Report) {
+        self.ui.status = Some(trf(
+            "imported {} tracks from {}",
+            &[&report.tracks, &path.display()],
+        ));
+        self.ui.logicx_report = Some(report);
     }
 
     /// Save to the current file, or ask for one. Returns false if cancelled or failed.
@@ -435,6 +465,25 @@ impl App {
     }
 
     pub fn save_to(&mut self, path: &Path) -> bool {
+        if let Some(bundle) = self.bundle.as_mut().filter(|b| b.path() == path) {
+            return match bundle.save(&mut self.project) {
+                Ok(outside) => {
+                    self.saved = content(&self.project);
+                    self.ui.status = (!outside.is_empty()).then(|| {
+                        trf(
+                            "Some edits are stored only in the Dōri sidecar: {}",
+                            &[&outside.join(", ")],
+                        )
+                    });
+                    self.drop_recovery_copy();
+                    true
+                }
+                Err(e) => {
+                    self.ui.status = Some(trf("cannot save {}: {}", &[&path.display(), &e]));
+                    false
+                }
+            };
+        }
         match project_io::save_project(&self.project, path) {
             Ok(path) => {
                 if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
@@ -442,6 +491,7 @@ impl App {
                 }
                 self.ui.recent.add(&path);
                 self.path = Some(path);
+                self.bundle = None;
                 self.saved = content(&self.project);
                 self.ui.status = None;
                 self.drop_recovery_copy();
@@ -460,6 +510,7 @@ impl App {
         p.song_rev = self.project.song_rev.wrapping_add(1);
         self.project = p;
         self.path = path;
+        self.bundle = None;
         self.saved = content(&self.project);
         self.ui.reset_views();
         // Undo stays within one project.
@@ -525,6 +576,7 @@ pub(crate) mod tests {
             bounce: None,
             region_bounce: None,
             path: None,
+            bundle: None,
             native_menu: None,
             bench: None,
             shots: None,

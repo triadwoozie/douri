@@ -8,11 +8,11 @@
 //! with CLAP, a library is loaded once and never unloaded.
 
 use crate::{
-    Backend, Error, Format, MidiEvent, ParamInfo, PluginCategory, PluginInfo, MAX_CHANGES,
-    MAX_MIDI_EVENTS,
+    push_gesture, Backend, Error, Format, MidiEvent, ParamGesture, ParamInfo, PluginCategory,
+    PluginInfo, GESTURE_CAPACITY, MAX_CHANGES, MAX_MIDI_EVENTS,
 };
 use std::cell::UnsafeCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -1517,6 +1517,7 @@ struct HandlerTable {
 struct Handler {
     table: *const HandlerTable,
     edits: Mutex<rtrb::Producer<(u32, f64)>>,
+    gestures: Mutex<VecDeque<ParamGesture>>,
 }
 
 static HANDLER_TABLE: HandlerTable = HandlerTable {
@@ -1525,9 +1526,9 @@ static HANDLER_TABLE: HandlerTable = HandlerTable {
         add_ref: host_count,
         release: host_count,
     },
-    begin: handler_gesture,
+    begin: handler_begin,
     perform: handler_perform,
-    end: handler_gesture,
+    end: handler_end,
     restart: handler_restart,
 };
 
@@ -1540,16 +1541,37 @@ unsafe extern "system" fn handler_query(
     unsafe { host_query(this, id, out, &IID_HANDLER) }
 }
 
-unsafe extern "system" fn handler_gesture(_: Object, _: u32) -> TResult {
+unsafe extern "system" fn handler_begin(this: Object, id: u32) -> TResult {
+    // SAFETY: the controller calls its live component handler on the main thread.
+    let handler = unsafe { &*this.cast::<Handler>() };
+    if let Ok(mut edits) = handler.gestures.lock() {
+        push_gesture(&mut edits, ParamGesture::Begin(id as usize));
+    }
+    OK
+}
+
+unsafe extern "system" fn handler_end(this: Object, id: u32) -> TResult {
+    // SAFETY: the controller calls its live component handler on the main thread.
+    let handler = unsafe { &*this.cast::<Handler>() };
+    if let Ok(mut edits) = handler.gestures.lock() {
+        push_gesture(&mut edits, ParamGesture::End(id as usize));
+    }
     OK
 }
 
 unsafe extern "system" fn handler_perform(this: Object, id: u32, value: f64) -> TResult {
     // SAFETY: `this` is the backend's `Handler`, which outlives the controller's use of it.
     let handler = unsafe { &*this.cast::<Handler>() };
+    if !value.is_finite() {
+        return FALSE;
+    }
+    let value = value.clamp(0.0, 1.0);
     if let Ok(mut edits) = handler.edits.lock() {
         // A full queue drops the move; the next one of the same gesture carries the value.
         let _ = edits.push((id, value));
+    }
+    if let Ok(mut edits) = handler.gestures.lock() {
+        push_gesture(&mut edits, ParamGesture::Move(id as usize, value as f32));
     }
     OK
 }
@@ -2111,6 +2133,7 @@ pub(crate) fn load(path: &Path, id: &str, rate: f64, block: usize) -> Result<Vst
         let handler = Box::new(Handler {
             table: &HANDLER_TABLE,
             edits: Mutex::new(edits_tx),
+            gestures: Mutex::new(VecDeque::with_capacity(GESTURE_CAPACITY)),
         });
         let mut params = Vec::new();
         let mut names = Vec::new();
@@ -2245,6 +2268,23 @@ const PLATFORM_TYPE: Option<&CStr> = if cfg!(target_os = "macos") {
 impl Backend for Vst3Backend {
     fn params(&self) -> Vec<ParamInfo> {
         self.names.clone()
+    }
+
+    fn main_gestures(&self) -> Vec<ParamGesture> {
+        let Ok(mut edits) = self.handler.gestures.lock() else {
+            return Vec::new();
+        };
+        let index = |id| self.params.iter().position(|p| p.id as usize == id);
+        edits
+            .drain(..)
+            .filter_map(|e| {
+                Some(match e {
+                    ParamGesture::Begin(id) => ParamGesture::Begin(index(id)?),
+                    ParamGesture::Move(id, value) => ParamGesture::Move(index(id)?, value),
+                    ParamGesture::End(id) => ParamGesture::End(index(id)?),
+                })
+            })
+            .collect()
     }
 
     fn main_param(&self, index: usize) -> f32 {

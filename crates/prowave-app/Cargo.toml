@@ -108,3 +108,6 @@ winit = "0.30.13"
 
 [build-dependencies]
 winresource = "0.1.34"
+
+[dev-dependencies]
+lg-core.workspace = true

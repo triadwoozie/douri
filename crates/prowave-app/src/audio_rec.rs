@@ -133,6 +133,7 @@ struct Take {
     region: usize,
     id: u32,
     start: f64,
+    cycle: Option<(f64, f64)>,
     path: PathBuf,
 }
 
@@ -412,6 +413,8 @@ impl AudioRecorder {
             return Outcome::Failed(trf("Cannot record: {}", &[&e]));
         }
         let start = p.position_beats.max(0.0);
+        let cycle = (p.cycle && (p.cycle_start..p.cycle_end).contains(&start))
+            .then_some((p.cycle_start, p.cycle_end));
         let (start_bar, mut error) = (p.beats_to_bar(start) as f32 + 1.0, None);
         for t in targets(p) {
             self.count += 1;
@@ -437,6 +440,7 @@ impl AudioRecorder {
                         region: track.regions.len() - 1,
                         id,
                         start,
+                        cycle,
                         path,
                     });
                 }
@@ -502,6 +506,20 @@ impl AudioRecorder {
                         done.as_ref().map_or(0, |d| d.latency_frames),
                         ctx,
                     );
+                    if let Some((from, to)) = take.cycle {
+                        let r = &p.tracks[take.track].regions[take.region];
+                        if let Some(folder) = r.audio.as_ref().and_then(|audio| {
+                            crate::takes::from_cycle(p, audio, take.start, from, to)
+                        }) {
+                            let a = p.beats_to_bar(from);
+                            let b = p.beats_to_bar(to);
+                            let r = &mut p.tracks[take.track].regions[take.region];
+                            r.start_bar = a as f32 + 1.0;
+                            r.len_bars = (b - a) as f32;
+                            r.audio = None;
+                            r.folder = Some(folder);
+                        }
+                    }
                     kept = Some((take.track, take.region));
                     if done.is_ok_and(|d| d.lost) {
                         warning = Some(tr("Part of the recording was lost").to_string());

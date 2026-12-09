@@ -5,11 +5,13 @@
 //! This module only converts the notes they return into tracks and regions, using the same
 //! coordinate rules as [`crate::midi_file`]: positions are quarter notes, a region starts on a
 //! 1-based bar, and a note's `start` is relative to its region.
+//! Hydrogen arrangement conversion adapted from bramble-apps/echoes-pro-studio (GPL-3.0).
 
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::model::{Note, Project, Region, RegionParams, TrackKind};
+use crate::model::{Generated, Generator, Note, Project, Region, RegionParams, TrackKind};
+use crate::pattern::{Direction, PatternParams, PatternRow, StepRate, MAX_ROWS, MAX_STEPS};
 
 /// Past this bar an imported region would be outside the arrangement.
 const MAX_BAR: f64 = 9999.0;
@@ -195,76 +197,237 @@ pub fn import_guitarpro(p: &mut Project, path: &Path) -> Result<usize, String> {
     Ok(commit(p, tracks, Some(score.tempo), sig))
 }
 
-/// Reads a Hydrogen `.h2song` session's patterns into a Drummer track. Returns the track count.
+/// Reads a Hydrogen `.h2song` session into a Drummer track, keeping its arrangement columns.
 pub fn import_hydrogen(p: &mut Project, path: &Path) -> Result<usize, String> {
     let song = prowave_hydrogen_import::read_path(path).map_err(|e| e.to_string())?;
-    // Use each instrument's MIDI out note when it has one, otherwise the General MIDI drum
-    // range from C1, so a kit without note numbers still gets distinct sounds.
+    if p.tracks.len() >= prowave_engine::MAX_TRACKS {
+        return Ok(0);
+    }
     let mut pitches = HashMap::new();
     for (i, instrument) in song.instruments.iter().enumerate() {
         if !instrument.muted {
-            let fallback = (36 + i % 60) as u8;
-            pitches.insert(
-                instrument.id,
-                instrument.midi_note.unwrap_or(fallback).min(127),
-            );
+            let fallback = (36 + i).min(127) as u8;
+            pitches.insert(instrument.id, instrument.midi_note.unwrap_or(fallback));
         }
     }
-    let mut notes = Vec::new();
-    // Each sequence step plays one pattern, one after another. A pattern's length comes from
-    // its `<size>` in ticks; `denominator` only names the time signature's note value and does
-    // not change the length.
+
+    let mut regions = Vec::new();
+    let mut remaining = MAX_NOTES_PER_TRACK;
     let mut base = 0.0f64;
-    for step in 0..song.sequence.len().min(4096) {
-        let pattern = song.pattern_at(step);
-        // A missing pattern plays nothing but still takes a default pattern's length.
-        let beats = pattern.map_or_else(
-            || pattern_beats(DEFAULT_PATTERN_TICKS),
-            |p| pattern_beats(p.size),
-        );
-        for note in pattern.into_iter().flat_map(|p| p.notes.iter()) {
-            // The cap is for the whole song: a short pattern can be played many times over.
-            if notes.len() >= MAX_NOTES_PER_TRACK {
-                break;
-            }
-            if note.note_off || note.probability <= 0.0 {
-                continue;
-            }
-            let Some(&pitch) = pitches.get(&note.instrument) else {
-                continue;
-            };
-            let start = base + (f64::from(note.position) / H2_TICKS_PER_QUARTER).clamp(0.0, beats);
-            let len = if note.length < 0 {
-                0.25
-            } else {
-                (f64::from(note.length) / H2_TICKS_PER_QUARTER).clamp(MIN_LEN, beats)
-            };
-            notes.push(ImportedNote {
-                start,
-                len,
-                pitch,
-                vel: (f64::from(note.velocity.clamp(0.0, 1.0)) * 127.0)
-                    .round()
-                    .max(1.0) as u8,
+    let limit = p.bar_to_beats(MAX_BAR);
+    for column in song.columns.iter().take(4096) {
+        if remaining == 0 || base >= limit {
+            break;
+        }
+        let patterns = || column.iter().filter_map(|&i| song.patterns.get(i));
+        let beats = patterns()
+            .map(|pattern| pattern_beats(pattern.size))
+            .reduce(f64::max)
+            .unwrap_or_else(|| pattern_beats(DEFAULT_PATTERN_TICKS))
+            .min(limit - base);
+        let hits: Vec<_> = patterns()
+            .flat_map(|pattern| {
+                let span = pattern_beats(pattern.size).min(beats);
+                let pitches = &pitches;
+                pattern
+                    .notes
+                    .iter()
+                    .filter_map(move |note| hydrogen_hit(note, pitches, span))
+            })
+            .take(remaining)
+            .collect();
+        remaining -= hits.len();
+        if !hits.is_empty() {
+            let start_bar = p.beats_to_bar(base);
+            let end_bar = p.beats_to_bar(base + beats);
+            let title = patterns()
+                .next()
+                .map(|pattern| pattern.name.chars().take(120).collect::<String>())
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| crate::i18n::tr("Pattern").into());
+            let generated = hydrogen_steps(&hits, beats).map(|pattern| Generated {
+                source: Generator::Pattern(pattern),
+                made_for: 0,
+                seen: (0, 0, 0),
+            });
+            regions.push(Region {
+                name: title,
+                start_bar: start_bar as f32 + 1.0,
+                len_bars: (end_bar - start_bar) as f32,
+                notes: hits.into_iter().map(|(note, _)| note).collect(),
+                controls: Vec::new(),
+                folder: None,
+                audio: None,
+                params: RegionParams::default(),
+                missing: None,
+                generated,
+                aria: None,
             });
         }
         base += beats;
     }
-    let name = if song.name.is_empty() {
-        "Hydrogen".into()
+    if regions.is_empty() {
+        return Ok(0);
+    }
+    if song.tempo.is_finite() && p.tracks.iter().all(|t| t.regions.is_empty()) {
+        p.tempo = song.tempo.clamp(
+            f64::from(crate::model::MIN_BPM),
+            f64::from(crate::model::MAX_BPM),
+        ) as f32;
+        p.tempo_changes.clear();
+    }
+    let ti = p.add_track(TrackKind::Drummer);
+    p.tracks[ti].name = if song.name.is_empty() {
+        path.file_stem().map_or_else(
+            || crate::i18n::tr("Hydrogen Song").into(),
+            |stem| stem.to_string_lossy().into_owned(),
+        )
     } else {
-        song.name.clone()
+        song.name
     };
-    let tracks = if notes.is_empty() {
-        Vec::new()
+    if let Some(kit) = hydrogen_kit(path, &song.drumkit) {
+        crate::inspector::use_soundfont(
+            p,
+            ti,
+            crate::model::SoundFontUse {
+                path: kit.to_string_lossy().into_owned(),
+                bank: 128,
+                program: 0,
+            },
+        );
+    }
+    p.tracks[ti].regions = regions;
+    for ri in 0..p.tracks[ti].regions.len() {
+        p.regenerate(ti, ri);
+    }
+    p.song_rev += 1;
+    Ok(1)
+}
+
+fn hydrogen_kit(song: &Path, name: &str) -> Option<std::path::PathBuf> {
+    let song_dir = song.parent()?;
+    let beside = song_dir.join("drumkit.xml");
+    if beside.is_file() {
+        return Some(beside);
+    }
+    let kit = Path::new(name);
+    if kit.file_name()? != kit.as_os_str() {
+        return None;
+    }
+    let local = song_dir.join(kit).join("drumkit.xml");
+    if local.is_file() {
+        return Some(local);
+    }
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let data = std::env::var_os("XDG_DATA_HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| home.as_ref().map(|dir| dir.join(".local/share")));
+    let user = data.map(|dir| dir.join("hydrogen/data/drumkits"));
+    let legacy = home.map(|dir| dir.join(".hydrogen/data/drumkits"));
+    user.into_iter()
+        .chain(legacy)
+        .chain(crate::hydrogen_archive::kits_dir())
+        .map(|root| root.join(kit).join("drumkit.xml"))
+        .find(|xml| xml.is_file())
+}
+
+fn hydrogen_hit(
+    hit: &prowave_hydrogen_import::Note,
+    pitches: &HashMap<u32, u8>,
+    span: f64,
+) -> Option<(Note, u8)> {
+    let pitch = *pitches.get(&hit.instrument)?;
+    if hit.note_off || !(hit.probability.is_finite() && hit.probability > 0.0) {
+        return None;
+    }
+    let offset = if hit.lead_lag.is_finite() {
+        hit.lead_lag
     } else {
-        vec![ImportedTrack {
-            name,
-            kind: TrackKind::Drummer,
-            notes,
-        }]
+        0.0
     };
-    Ok(commit(p, tracks, Some(song.tempo), None))
+    let start = ((f64::from(hit.position) + f64::from(offset)) / H2_TICKS_PER_QUARTER).max(0.0);
+    if span - start < MIN_LEN {
+        return None;
+    }
+    let len = if hit.length < 0 {
+        0.25
+    } else {
+        f64::from(hit.length) / H2_TICKS_PER_QUARTER
+    };
+    Some((
+        Note {
+            start: start as f32,
+            len: len.clamp(MIN_LEN, span - start) as f32,
+            pitch,
+            vel: if hit.velocity.is_finite() {
+                (hit.velocity * 127.0).round().clamp(1.0, 127.0) as u8
+            } else {
+                127
+            },
+            lyric: crate::lyrics::Lyric::NONE,
+            phoneme: crate::lyrics::Lyric::NONE,
+            aria_id: None,
+            mute: false,
+        },
+        (hit.probability * 100.0).round().clamp(1.0, 100.0) as u8,
+    ))
+}
+
+/// Use an editable step pattern only when it can represent the source timing and gates.
+fn hydrogen_steps(hits: &[(Note, u8)], beats: f64) -> Option<PatternParams> {
+    const RATES: [StepRate; 6] = [
+        StepRate::Sixteenth,
+        StepRate::Eighth,
+        StepRate::Quarter,
+        StepRate::ThirtySecond,
+        StepRate::SixteenthTriplet,
+        StepRate::EighthTriplet,
+    ];
+    let length = hits.first()?.0.len;
+    if hits.iter().any(|(note, _)| note.len != length) {
+        return None;
+    }
+    let exact = |x: f64| (x - x.round()).abs() < 1e-5;
+    let rate = RATES.into_iter().find(|rate| {
+        let step = rate.beats();
+        let count = beats / step;
+        (1.0..=MAX_STEPS as f64).contains(&count.round())
+            && exact(count)
+            && (0.05..=1.0).contains(&(f64::from(length) / step))
+            && hits
+                .iter()
+                .all(|(note, _)| exact(f64::from(note.start) / step))
+    })?;
+    let steps = (beats / rate.beats()).round() as usize;
+    let mut rows: Vec<PatternRow> = Vec::new();
+    for (hit, chance) in hits {
+        let row = match rows.iter().position(|r| r.pitch == hit.pitch) {
+            Some(i) => &mut rows[i],
+            None if rows.len() < MAX_ROWS => {
+                rows.push(PatternRow::new(hit.pitch));
+                rows.last_mut()?
+            }
+            None => return None,
+        };
+        let step = (f64::from(hit.start) / rate.beats()).round() as usize;
+        let velocity = row.steps.get_mut(step).filter(|_| step < steps)?;
+        if *velocity != 0 {
+            return None;
+        }
+        *velocity = hit.vel;
+        row.chance[step] = *chance;
+    }
+    rows.sort_by_key(|row| std::cmp::Reverse(row.pitch));
+    Some(PatternParams {
+        steps,
+        rate,
+        swing: 0.0,
+        gate: (f64::from(length) / rate.beats()) as f32,
+        rows,
+        direction: Direction::Forward,
+        seed: 1,
+    })
 }
 
 /// Puts the converted notes in the project as tracks and regions, as `midi_file::import` does.
@@ -425,6 +588,10 @@ mod tests {
         assert_eq!(p.tempo, 115.0);
         let track = p.tracks.last().expect("the imported track is appended");
         assert_eq!(track.kind, TrackKind::Drummer);
+        assert!(matches!(
+            track.regions[0].generated.as_ref().map(|g| &g.source),
+            Some(Generator::Pattern(_))
+        ));
         let notes = &track.regions[0].notes;
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].pitch, 36);
@@ -465,7 +632,14 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         assert_eq!(made, 1);
         let track = p.tracks.last().expect("the imported track is appended");
-        let mut starts: Vec<f32> = track.regions[0].notes.iter().map(|n| n.start).collect();
+        let mut starts: Vec<f32> = track
+            .regions
+            .iter()
+            .flat_map(|region| {
+                let base = p.bar_to_beats(f64::from(region.start_bar - 1.0)) as f32;
+                region.notes.iter().map(move |n| base + n.start)
+            })
+            .collect();
         starts.sort_by(f32::total_cmp);
         starts
     }
@@ -532,7 +706,10 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         assert_eq!(made, 1);
         let track = p.tracks.last().expect("the imported track is appended");
-        assert_eq!(track.regions[0].notes.len(), MAX_NOTES_PER_TRACK);
+        assert_eq!(
+            track.regions.iter().map(|r| r.notes.len()).sum::<usize>(),
+            MAX_NOTES_PER_TRACK
+        );
     }
 
     #[test]

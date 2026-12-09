@@ -1580,6 +1580,7 @@ enum CtxAction {
     ToggleReverse(usize, usize),
     ToggleTakeFolder(usize, usize),
     FlattenTakeFolder(usize, usize),
+    UnpackTakeFolder(usize, usize),
     Normalize(usize, usize),
     /// Lookout: the region's spectrogram in a window.
     ShowSpectrogram(usize, usize),
@@ -1695,6 +1696,13 @@ fn region_items(
             tr("Flatten Take Folder"),
             "",
             CtxAction::FlattenTakeFolder(ti, ri),
+            picked,
+        );
+        pick(
+            ui,
+            tr("Unpack Take Folder"),
+            "",
+            CtxAction::UnpackTakeFolder(ti, ri),
             picked,
         );
         ui.separator();
@@ -1962,11 +1970,11 @@ fn apply_ctx(action: CtxAction, p: &mut Project, s: &mut UiState, lanes_w: f32) 
                 f.open = !f.open;
             }
         }
-        // The comp as it is becomes an ordinary region: the other takes are let go.
         CtxAction::FlattenTakeFolder(t, r) => {
-            if let Some(region) = p.tracks.get_mut(t).and_then(|t| t.regions.get_mut(r)) {
-                region.folder = None;
-            }
+            crate::take_pack::flatten(p, v, t, r);
+        }
+        CtxAction::UnpackTakeFolder(t, r) => {
+            crate::take_pack::unpack(p, s, t, r);
         }
         CtxAction::ToggleReverse(t, r) => {
             if let Some(region) = p.tracks.get_mut(t).and_then(|t| t.regions.get_mut(r)) {
@@ -2293,9 +2301,42 @@ fn draw_note_lines<'a>(
     }
 }
 
-/// A take folder as Logic draws it: a yellow header with the name and a triangle, and under
-/// it the comp, the stretches of the takes that play, side by side with thin lines between.
-/// Opened, a row for each take follows, the stretches the comp uses lit in the region colour.
+fn draw_take_wave(
+    g: &Painter,
+    row: Rect,
+    x: f32,
+    px: f32,
+    clip: &crate::takes::AudioTake,
+    display: crate::project_settings::WaveformDisplay,
+) {
+    let min_x = x + px * clip.start;
+    let width = px * (clip.end - clip.start);
+    let area = Rect::from_min_size(pos2(min_x, row.top()), vec2(width, row.height()));
+    let visible = row.intersect(area);
+    if !visible.is_positive() {
+        return;
+    }
+    let ink = crate::theme::TEXT;
+    if let Some(peaks) = clip.audio.peaks.get() {
+        draw_peaks(
+            g,
+            visible,
+            (min_x, width),
+            clip.audio.peaks_part(peaks),
+            1.0,
+            false,
+            ink,
+            display,
+        );
+    } else {
+        g.line_segment(
+            [visible.left_center(), visible.right_center()],
+            Stroke::new(1.0, ink),
+        );
+    }
+}
+
+/// Draw the comp in the header, with one source lane per take when expanded.
 #[allow(clippy::too_many_arguments)]
 fn draw_take_folder(
     g: &Painter,
@@ -2306,6 +2347,7 @@ fn draw_take_folder(
     beat_px: f32,
     selected: bool,
     silenced: bool,
+    display: crate::project_settings::WaveformDisplay,
 ) {
     let base = if region.params.mute {
         Color32::from_gray(0x6a)
@@ -2418,6 +2460,9 @@ fn draw_take_folder(
         hi,
         ink,
     );
+    for clip in folder.audio_comp() {
+        draw_take_wave(g, inner, full.left(), beat_px, &clip, display);
+    }
     let border = if selected {
         SELECTED_EDGE
     } else {
@@ -2449,6 +2494,9 @@ fn draw_take_folder(
                         fill,
                     );
                 }
+            }
+            for clip in &take.audio {
+                draw_take_wave(g, row_inner, full.left(), beat_px, clip, display);
             }
             let used = |start: f32| {
                 folder
@@ -2956,8 +3004,8 @@ fn volume_slider(
     t: &mut Track,
     i: usize,
     hdr: Rect,
-    peaks: (f32, f32),
-    silenced: bool,
+    state: HeaderState,
+    clock: (f64, bool),
 ) {
     // Volume slider with embedded green level meter (right-aligned, 10px margin)
     let sl = Rect::from_min_size(
@@ -2968,29 +3016,44 @@ fn volume_slider(
         vec2(SLIDER_W, SLIDER_H),
     );
     let travel = (sl.left() + SLIDER_H / 2.0, sl.right() - SLIDER_H / 2.0);
+    let target = crate::model::AutoTarget::Volume;
+    let mut shown = crate::automation::shown_value(t, target, clock.0);
+    let editable = crate::automation::editable(t, target);
     let resp = ui.interact(
         sl.expand2(vec2(4.0, 6.0)),
         id(("vol", i)),
-        Sense::click_and_drag(),
+        if editable {
+            Sense::click_and_drag()
+        } else {
+            Sense::hover()
+        },
     );
-    if let Some(pt) = resp.interact_pointer_pos() {
-        let f = (pt.x - travel.0) / (travel.1 - travel.0);
-        t.volume_db = slider_to_db(f.clamp(0.0, 1.0));
+    if editable {
+        let moved = if resp.double_clicked() {
+            Some(0.0)
+        } else {
+            resp.interact_pointer_pos()
+                .map(|pt| slider_to_db((pt.x - travel.0) / (travel.1 - travel.0)))
+        };
+        if let Some(value) = moved.filter(|v| *v != shown) {
+            crate::automation::moved(t, target, value);
+            shown = value;
+        }
+        if resp.drag_stopped() || resp.clicked() {
+            crate::automation::released(t, target, clock.0, clock.1);
+        }
     }
-    if resp.double_clicked() {
-        t.volume_db = 0.0;
-    }
-    g.rect_filled(sl, SLIDER_H / 2.0, Color32::from_rgb(0x18, 0x18, 0x1a));
+    g.rect_filled(sl, SLIDER_H / 2.0, crate::theme::CANVAS_BG);
     g.rect_stroke(
         sl,
         SLIDER_H / 2.0,
-        Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+        Stroke::new(1.0, crate::theme::BORDER),
         egui::StrokeKind::Inside,
     );
     // Level meter inside the pill, as in Logic: two thin bars (L over R) that follow the
     // slider's own scale, green, yellow from -6 dB and red above 0 dB.
-    let silent = t.mute || silenced;
-    for (k, peak) in [peaks.0, peaks.1].into_iter().enumerate() {
+    let silent = t.mute || state.silenced;
+    for (k, peak) in [state.peaks.0, state.peaks.1].into_iter().enumerate() {
         let db = crate::mixer::lin_to_db(peak);
         if db <= -60.0 {
             continue;
@@ -3004,7 +3067,7 @@ fn volume_slider(
             if to > from {
                 let r = Rect::from_min_max(pos2(x_at(from), y), pos2(x_at(to), y + 2.5));
                 let color = if silent {
-                    Color32::from_gray(0x70)
+                    crate::theme::TEXT_MUTED
                 } else {
                     crate::mixer::meter_colour(to - 0.01)
                 };
@@ -3014,7 +3077,7 @@ fn volume_slider(
         }
     }
     let knob = pos2(
-        travel.0 + (travel.1 - travel.0) * db_to_slider(t.volume_db),
+        travel.0 + (travel.1 - travel.0) * db_to_slider(shown),
         sl.center().y,
     );
     // White/silver tactile fader thumb
@@ -3023,34 +3086,41 @@ fn volume_slider(
         SLIDER_H / 2.0 - 0.5,
         Color32::from_black_alpha(100),
     );
-    g.circle_filled(
-        knob,
-        SLIDER_H / 2.0 - 1.0,
-        Color32::from_rgb(0xea, 0xee, 0xf4),
-    );
+    g.circle_filled(knob, SLIDER_H / 2.0 - 1.0, crate::theme::TEXT);
     g.circle_stroke(
         knob,
         SLIDER_H / 2.0 - 1.0,
-        Stroke::new(1.0, Color32::from_rgb(0x8a, 0x93, 0xa5)),
+        Stroke::new(1.0, crate::theme::TEXT_MUTED),
     );
-    g.circle_filled(knob, 1.5, Color32::from_rgb(0x25, 0x2a, 0x37));
+    g.circle_filled(knob, 1.5, crate::theme::CARD_BG);
 }
 
 /// The pan knob of a track header (drag up or down; double-click centres it).
-fn pan_knob(ui: &Ui, g: &Painter, t: &mut Track, i: usize, hdr: Rect) {
+fn pan_knob(ui: &Ui, g: &Painter, t: &mut Track, i: usize, hdr: Rect, clock: (f64, bool)) {
+    let target = crate::model::AutoTarget::Pan;
+    let mut value = crate::automation::shown_value(t, target, clock.0);
     let kc = pos2(hdr.right() - 22.0, hdr.center().y);
-    let kresp = ui.interact(
-        Rect::from_center_size(kc, vec2(22.0, 22.0)),
-        id(("pan", i)),
-        Sense::click_and_drag(),
-    );
-    if kresp.dragged() {
-        t.pan = (t.pan - kresp.drag_delta().y * 0.01).clamp(-1.0, 1.0);
+    if crate::automation::editable(t, target) {
+        let resp = ui.interact(
+            Rect::from_center_size(kc, vec2(22.0, 22.0)),
+            id(("pan", i)),
+            Sense::click_and_drag(),
+        );
+        let before = value;
+        if resp.dragged() {
+            value = (value - resp.drag_delta().y * 0.01).clamp(-1.0, 1.0);
+        }
+        if resp.double_clicked() {
+            value = 0.0;
+        }
+        if before != value {
+            crate::automation::moved(t, target, value);
+        }
+        if resp.double_clicked() || resp.drag_stopped() {
+            crate::automation::released(t, target, clock.0, clock.1);
+        }
     }
-    if kresp.double_clicked() {
-        t.pan = 0.0;
-    }
-    crate::widgets::draw_radial_pan(g, kc, 8.5, t.pan);
+    crate::widgets::draw_radial_pan(g, kc, 8.5, value);
 }
 
 /// The lane band of a track stack: the span, in quarter notes, of the regions of the tracks
@@ -3148,11 +3218,9 @@ fn header(
     state: HeaderState,
 ) -> egui::Response {
     let HeaderState {
-        peaks,
-        silenced,
-        picked,
-        hide_view,
+        picked, hide_view, ..
     } = state;
+    let clock = (p.position_beats, p.playing);
     let selected = p.selected_track == i || picked;
     // Track > Configure Track Header: the parts the user hid are not drawn (their space stays).
     let (show_number, show_icon, show_name, show_buttons, show_volume, show_pan) = (
@@ -3269,7 +3337,7 @@ fn header(
         // A stack's level scales the tracks inside it; a Summing Stack is a strip, so it has a
         // pan knob too. A folder track has no pan.
         if show_volume {
-            volume_slider(ui, g, &mut p.tracks[i], i, hdr, peaks, silenced);
+            volume_slider(ui, g, &mut p.tracks[i], i, hdr, state, clock);
         }
         return resp;
     }
@@ -3355,7 +3423,15 @@ fn header(
     }
 
     if show_volume {
-        volume_slider(ui, g, t, i, hdr, peaks, silenced);
+        let volume_rect = if show_pan {
+            Rect::from_min_max(hdr.min, pos2(hdr.right() - 28.0, hdr.bottom()))
+        } else {
+            hdr
+        };
+        volume_slider(ui, g, t, i, volume_rect, state, clock);
+    }
+    if show_pan {
+        pan_knob(ui, g, t, i, hdr, clock);
     }
     resp
 }
@@ -4330,6 +4406,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
                         beat_px,
                         selected,
                         silenced_by_solo(p, ti),
+                        v.waveform_display,
                     );
                     continue;
                 }

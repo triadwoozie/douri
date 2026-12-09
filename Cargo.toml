@@ -9,6 +9,9 @@ exclude = [
     "crates/prowave-plug",
 ]
 
+[workspace.dependencies]
+lg-core = { git = "https://github.com/bramble-apps/echoes-pro-studio", rev = "55d5f86d6c2c4f797e05e252fdf323df81599dd4", default-features = false }
+
 [profile.dev.package.circuit-dsp]
 opt-level = 3
 [profile.dev.package.mi-plaits-dsp]

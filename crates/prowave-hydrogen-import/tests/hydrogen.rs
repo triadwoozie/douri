@@ -133,6 +133,17 @@ fn reads_an_older_session_with_pattern_ids() {
 }
 
 #[test]
+fn grouped_patterns_play_together_and_empty_columns_keep_their_place() {
+    let song = prowave_hydrogen_import::parse(
+        "<song><patternList><pattern id='one'></pattern><pattern id='two'></pattern></patternList>
+         <patternSequence><group><patternID>one</patternID><patternID>two</patternID></group>
+         <group/><group><patternID>two</patternID></group></patternSequence></song>",
+    )
+    .expect("song columns parse");
+    assert_eq!(song.columns, vec![vec![0, 1], vec![], vec![1]]);
+}
+
+#[test]
 fn missing_values_default_to_hydrogens() {
     let song = prowave_hydrogen_import::parse(
         "<song><patternList><pattern><noteList></noteList></pattern></patternList></song>",

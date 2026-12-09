@@ -20,6 +20,7 @@
 //! and every scan bounds-checks each read, so a corrupt file gives an [`Error`], never a panic.
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
+pub mod bundle;
 pub mod logicmap;
 mod model;
 pub mod project_data;

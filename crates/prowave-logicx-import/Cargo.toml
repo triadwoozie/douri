@@ -7,8 +7,7 @@ license = "GPL-3.0-or-later"
 
 [dependencies]
 plist = "1"
-
-[dev-dependencies]
+lg-core.workspace = true
 tempfile = "3.27.0"
 
 # Only the macOS host test loads an Audio Unit; everything else runs without it.

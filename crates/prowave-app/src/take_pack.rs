@@ -1,18 +1,86 @@
 //! Pack Take Folder (Logic Pro: Functions > Folder > Pack Take Folder): the selected regions
 //! of one track become the takes of one take folder (see `takes.rs`).
 //!
-//! What is packed: two or more MIDI regions, all on one track, none of them a take folder, a
-//! Pattern or Drummer region, a looped region, and all with the same Region Inspector
-//! settings (the folder has one set, so nothing is lost). Audio regions are not packed: a
-//! take holds notes and controllers only.
+//! Pack regions of one media type on the same track. Each take shares the folder's region
+//! settings; rendered edits and missing media must be resolved first.
 //!
 //! The folder runs from the earliest start to the latest end. Each region is one take, the
 //! earliest first, and keeps its place in time. The comp plays, in each stretch, the latest
 //! take that covers it (as a cycle recording plays its last take), so packing does not change
 //! what is heard where the regions did not overlap.
 
-use crate::model::{Project, Take, TakeFolder};
+use crate::model::{Project, Region, Take, TakeFolder};
+use crate::takes::AudioTake;
 use crate::tracks_area::TracksView;
+
+pub(crate) fn flatten(p: &mut Project, view: &mut TracksView, track: usize, index: usize) {
+    let Some(region) = p.tracks.get(track).and_then(|t| t.regions.get(index)) else {
+        return;
+    };
+    let Some(folder) = &region.folder else {
+        return;
+    };
+    let out = if folder.has_audio() {
+        folder.materialize_audio(p, region, folder.audio_comp())
+    } else {
+        let mut plain = region.clone();
+        plain.folder = None;
+        vec![plain]
+    };
+    let count = out.len();
+    p.tracks[track].regions.splice(index..=index, out);
+    let selected: Vec<_> = (index..index + count).map(|r| (track, r)).collect();
+    view.select_many(&selected);
+    p.song_rev += 1;
+}
+
+pub(crate) fn unpack(p: &mut Project, s: &mut crate::UiState, track: usize, index: usize) {
+    let Some(region) = p.tracks.get(track).and_then(|t| t.regions.get(index)) else {
+        return;
+    };
+    let Some(folder) = &region.folder else {
+        return;
+    };
+    if p.tracks.len() + folder.takes.len() > prowave_engine::MAX_TRACKS {
+        s.status = Some(crate::i18n::tr("Track limit reached").into());
+        return;
+    }
+    let mut template = region.clone();
+    template.folder = None;
+    template.params.bundle_id = 0;
+    let takes: Vec<_> = folder
+        .takes
+        .iter()
+        .enumerate()
+        .map(|(i, take)| {
+            template.name = crate::i18n::trf("Take {}", &[&(i + 1)]);
+            let regions = if folder.has_audio() {
+                folder.materialize_audio(p, &template, take.audio.iter().cloned())
+            } else {
+                vec![Region {
+                    notes: take.notes.clone(),
+                    controls: take.controls.clone(),
+                    ..template.clone()
+                }]
+            };
+            (template.name.clone(), regions)
+        })
+        .collect();
+    crate::tracks_area::forget_track_indexes(s);
+    flatten(p, &mut s.tracks, track, index);
+    for (name, regions) in takes.into_iter().rev() {
+        let Some(index) = crate::track_commands::duplicate_settings_of(p, track) else {
+            break;
+        };
+        let take = &mut p.tracks[index];
+        take.name = name;
+        take.regions = regions;
+        take.mute = true;
+        take.solo = false;
+        take.monitor = false;
+    }
+    p.selected_track = track;
+}
 
 /// The track and the regions (earliest first) the selection packs into, if it can.
 fn plan(p: &Project, v: &TracksView) -> Option<(usize, Vec<usize>)> {
@@ -26,11 +94,17 @@ fn plan(p: &Project, v: &TracksView) -> Option<(usize, Vec<usize>)> {
     let first = regions.get(order[0])?;
     for &r in &order {
         let reg = regions.get(r)?;
-        if reg.is_audio()
+        if reg.is_audio() != first.is_audio()
+            || reg.missing.is_some()
+            || reg.audio.as_ref().is_some_and(|audio| audio.flex.is_some())
+            || reg.aria.is_some()
             || reg.folder.is_some()
             || reg.generated.is_some()
             || reg.params.loop_beats > 0.0
-            || reg.params != first.params
+            || (crate::model::RegionParams {
+                bundle_id: first.params.bundle_id,
+                ..reg.params
+            }) != first.params
         {
             return None;
         }
@@ -89,6 +163,16 @@ pub(crate) fn pack(p: &mut Project, v: &mut TracksView) {
                     ..*c
                 })
                 .collect(),
+            audio: reg
+                .audio
+                .as_ref()
+                .map(|audio| AudioTake {
+                    start: shift,
+                    end: shift + own,
+                    audio: audio.clone(),
+                })
+                .into_iter()
+                .collect(),
         });
         spans.push((shift, shift + own));
     }
@@ -101,6 +185,7 @@ pub(crate) fn pack(p: &mut Project, v: &mut TracksView) {
     let end_bar = p.beats_to_bar(end) as f32 + 1.0;
     packed.len_bars = end_bar - packed.start_bar;
     folder.apply(&mut packed.notes, &mut packed.controls);
+    packed.audio = None;
     packed.folder = Some(folder);
     let mut sorted = order;
     sorted.sort_unstable();
@@ -138,6 +223,26 @@ mod tests {
 
     fn starts(notes: &[crate::model::Note]) -> Vec<f32> {
         notes.iter().map(|n| n.start).collect()
+    }
+
+    #[test]
+    fn unpack_keeps_the_comp_audible_and_places_alternatives_on_muted_tracks() {
+        let mut p = project();
+        let mut state = crate::UiState::new();
+        state.tracks.select_many(&[(0, 0), (0, 1)]);
+        pack(&mut p, &mut state.tracks);
+        let mut history = History::new(&p);
+        let expected = p.tracks[0].regions[0].notes.clone();
+        unpack(&mut p, &mut state, 0, 0);
+        assert_eq!(p.tracks.len(), 4);
+        assert_eq!(p.tracks[0].regions[0].notes, expected);
+        assert!(p.tracks[0].regions[0].folder.is_none());
+        assert!(p.tracks[1].mute && p.tracks[2].mute);
+        assert_eq!(p.tracks[1].regions[0].notes[0].start, 0.0);
+        assert_eq!(p.tracks[2].regions[0].notes[0].start, 4.0);
+        assert!(history.undo(&mut p));
+        assert_eq!(p.tracks.len(), 2);
+        assert!(p.tracks[0].regions[0].folder.is_some());
     }
 
     #[test]
@@ -200,6 +305,7 @@ mod tests {
             vec![Take {
                 notes: vec![note(0.0)],
                 controls: Vec::new(),
+                ..Take::default()
             }],
             8.0,
         ));

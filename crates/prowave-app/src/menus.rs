@@ -15,6 +15,7 @@ const FILE: &[&str] = &[
     "New…",
     "New from Template…",
     "Open…",
+    "Project Bundle",
     "Open Recent",
     "-",
     "Close",

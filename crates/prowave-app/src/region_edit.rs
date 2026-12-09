@@ -1252,6 +1252,7 @@ mod tests {
         let take = |starts: &[f32]| Take {
             notes: starts.iter().map(|&s| note(s, 1.0)).collect(),
             controls: Vec::new(),
+            ..Take::default()
         };
         let mut folder = TakeFolder::new(vec![take(&[0.0, 3.0]), take(&[2.0])], 16.0);
         folder.swipe(0, 4.0, 12.0);
@@ -1280,6 +1281,7 @@ mod tests {
         let take = |s: f32| Take {
             notes: vec![note(s, 1.0)],
             controls: Vec::new(),
+            ..Take::default()
         };
         p.tracks[0].regions[0].folder = Some(TakeFolder::new(vec![take(0.0), take(1.0)], 16.0));
         second_region(&mut p, 5.0);

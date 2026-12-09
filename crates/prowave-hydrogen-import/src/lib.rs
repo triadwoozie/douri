@@ -1,4 +1,5 @@
 //! Hydrogen `.h2song` session reading.
+//! Pattern columns adapted from bramble-apps/echoes-pro-studio (GPL-3.0).
 //!
 //! A Hydrogen song is an XML document naming the drum kit, the song tempo, the kit's
 //! instruments, its patterns, and the order the patterns play in. Pro Wave already plays a
@@ -52,6 +53,8 @@ pub struct Song {
     /// Indices into [`Song::patterns`], in playback order. Sequence entries that name no
     /// pattern are skipped.
     pub sequence: Vec<usize>,
+    /// Simultaneous patterns, by arrangement column. An empty column is a bar of silence.
+    pub columns: Vec<Vec<usize>>,
 }
 
 impl Song {
@@ -228,7 +231,8 @@ pub fn parse(xml: &str) -> Result<Song, Error> {
     let mut pattern_ids: Vec<Option<String>> = Vec::new();
     let mut in_note = false;
     let mut note = Note::default();
-    let mut sequence_refs: Vec<String> = Vec::new();
+    let mut sequence_refs: Vec<Vec<String>> = Vec::new();
+    let mut reference_count = 0;
     let mut total_notes = 0usize;
     let mut events = 0usize;
 
@@ -274,16 +278,21 @@ pub fn parse(xml: &str) -> Result<Song, Error> {
                         in_note = true;
                         note = Note::default();
                     }
+                    "group" if parent == Some("patternSequence") => {
+                        push_column(&mut sequence_refs, Vec::new())?;
+                    }
                     _ => {}
                 }
                 stack.push(name);
             }
             Event::Empty(element) => {
-                // Empty fields carry no value; only the root check matters here.
                 let qname = element.name();
                 let name = local_name(qname.as_ref());
                 if !saw_root && name == "song" {
                     saw_root = true;
+                }
+                if name == "group" && stack.last().is_some_and(|p| p == "patternSequence") {
+                    push_column(&mut sequence_refs, Vec::new())?;
                 }
             }
             Event::Text(text) => {
@@ -300,11 +309,24 @@ pub fn parse(xml: &str) -> Result<Song, Error> {
                     .checked_sub(2)
                     .and_then(|index| stack.get(index))
                     .map(String::as_str);
-                if name == "patternID" {
-                    if sequence_refs.len() >= MAX_SEQUENCE {
+                let in_column = parent == Some("group")
+                    && stack
+                        .iter()
+                        .rev()
+                        .nth(2)
+                        .is_some_and(|n| n == "patternSequence");
+                if name == "patternID" && (in_column || parent == Some("patternSequence")) {
+                    reference_count += 1;
+                    if reference_count > MAX_SEQUENCE {
                         return Err(Error::TooLarge);
                     }
-                    sequence_refs.push(text.to_string());
+                    if in_column {
+                        if let Some(column) = sequence_refs.last_mut() {
+                            column.push(text.to_string());
+                        }
+                    } else {
+                        push_column(&mut sequence_refs, vec![text.to_string()])?;
+                    }
                 } else if in_note {
                     match name {
                         "position" => note.position = value_or(text, 0),
@@ -403,8 +425,17 @@ pub fn parse(xml: &str) -> Result<Song, Error> {
         ));
     }
 
-    song.sequence = resolve_sequence(&song.patterns, &pattern_ids, &sequence_refs);
+    song.columns = resolve_sequence(&song.patterns, &pattern_ids, &sequence_refs);
+    song.sequence = song.columns.iter().flatten().copied().collect();
     Ok(song)
+}
+
+fn push_column(columns: &mut Vec<Vec<String>>, column: Vec<String>) -> Result<(), Error> {
+    if columns.len() >= MAX_SEQUENCE {
+        return Err(Error::TooLarge);
+    }
+    columns.push(column);
+    Ok(())
 }
 
 /// Turns the sequence's pattern references into indices. A reference first matches a pattern's
@@ -412,8 +443,8 @@ pub fn parse(xml: &str) -> Result<Song, Error> {
 fn resolve_sequence(
     patterns: &[Pattern],
     pattern_ids: &[Option<String>],
-    references: &[String],
-) -> Vec<usize> {
+    columns: &[Vec<String>],
+) -> Vec<Vec<usize>> {
     let by_id: HashMap<&str, usize> = pattern_ids
         .iter()
         .enumerate()
@@ -424,9 +455,8 @@ fn resolve_sequence(
         .enumerate()
         .map(|(index, pattern)| (pattern.name.as_str(), index))
         .collect();
-    let mut sequence = Vec::with_capacity(references.len());
-    for reference in references {
-        let index = by_id
+    let index_for = |reference: &String| {
+        by_id
             .get(reference.as_str())
             .copied()
             .or_else(|| by_name.get(reference.as_str()).copied())
@@ -437,12 +467,12 @@ fn resolve_sequence(
                     .ok()
                     .filter(|number| (1..=patterns.len()).contains(number))
                     .map(|number| number - 1)
-            });
-        if let Some(index) = index {
-            sequence.push(index);
-        }
-    }
-    sequence
+            })
+    };
+    columns
+        .iter()
+        .map(|references| references.iter().filter_map(index_for).collect())
+        .collect()
 }
 
 fn value_or<T: std::str::FromStr>(text: &str, default: T) -> T {
@@ -487,10 +517,13 @@ mod tests {
         let resolved = resolve_sequence(
             &patterns,
             &ids,
-            &["7".to_string(), "second".to_string(), "1".to_string()],
+            &[
+                vec!["7".to_string(), "second".to_string()],
+                vec!["1".to_string()],
+                vec!["nope".to_string()],
+            ],
         );
-        assert_eq!(resolved, vec![0, 1, 0]);
-        assert!(resolve_sequence(&patterns, &ids, &["nope".to_string()]).is_empty());
+        assert_eq!(resolved, vec![vec![0, 1], vec![0], vec![]]);
     }
 
     #[test]

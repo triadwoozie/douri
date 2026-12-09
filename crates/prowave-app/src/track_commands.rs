@@ -285,6 +285,7 @@ pub(crate) fn new_tracks_body(
 pub(crate) fn duplicate_settings_of(p: &mut Project, i: usize) -> Option<usize> {
     let t = p.tracks.get(i).filter(|t| t.kind != TrackKind::Folder)?;
     let mut copy = t.clone();
+    copy.bundle_id = 0;
     copy.regions.clear();
     copy.auto = crate::automation::Automation::default();
     copy.rec = false;

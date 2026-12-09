@@ -59,6 +59,7 @@ pub struct Note {
 pub struct Take {
     pub notes: Vec<Note>,
     pub controls: Vec<Control>,
+    pub audio: Vec<crate::takes::AudioTake>,
 }
 
 /// A stretch of a take folder (beats from the region start) that plays this take.
@@ -145,7 +146,10 @@ impl Region {
 
     /// Recorded or imported audio. Aria's audio is a cache; its notes stay editable.
     pub fn is_audio(&self) -> bool {
-        self.aria.is_none() && (self.audio.is_some() || self.missing.is_some())
+        self.aria.is_none()
+            && (self.audio.is_some()
+                || self.missing.is_some()
+                || self.folder.as_ref().is_some_and(TakeFolder::has_audio))
     }
 }
 
@@ -252,6 +256,8 @@ impl FreezeMode {
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct RegionParams {
+    /// Edit-session identity for an imported placement; not a playback parameter.
+    pub(crate) bundle_id: u64,
     pub mute: bool,
     /// Playback quantize grid in beats (`None` = Off).
     pub quantize: Option<f32>,
@@ -305,6 +311,7 @@ pub struct RegionParams {
 impl Default for RegionParams {
     fn default() -> Self {
         Self {
+            bundle_id: 0,
             mute: false,
             quantize: None,
             transpose: 0,
@@ -529,10 +536,10 @@ pub struct Automation {
     pub pan: Vec<AutoPoint>,
     pub fx: Vec<FxLane>,
     pub sends: Vec<SendLane>,
-    /// The control held (Touch), or held and let go but still writing (Latch): the strip
-    /// plays that control's own value, not its lane. Not saved.
+    /// The gesture's recording target. Touch clears it on release; Latch and Write clear
+    /// it at stop. Not saved.
     pub held: Option<AutoTarget>,
-    /// The lane the Automation editor shows, and Write mode writes. Not saved.
+    /// The displayed lane, and the Write target until a control moves. Not saved.
     pub shown: AutoTarget,
     /// The beat and value last written in this pass, so the next write replaces what lies
     /// between. Not saved.
@@ -936,6 +943,7 @@ impl MarbbleInstUse {
 
 #[derive(Clone)]
 pub struct Track {
+    pub(crate) bundle_id: u64,
     pub name: String,
     pub kind: TrackKind,
     pub color: Color32,
@@ -1105,6 +1113,7 @@ impl Track {
             TrackKind::Bus | TrackKind::Output => (Color32::from_rgb(0x7a, 0x4f, 0xc0), None),
         };
         Self {
+            bundle_id: 0,
             name: name.into(),
             kind,
             color,
@@ -1436,6 +1445,7 @@ impl Project {
         let mut p = Self::demo();
         p.name = "Untitled".into();
         p.tracks = vec![Track {
+            bundle_id: 0,
             name: "Inst 1".into(),
             kind: TrackKind::Instrument,
             color: Color32::from_rgb(0x4e, 0xb0, 0x4a),
@@ -1500,6 +1510,7 @@ impl Project {
                   ins: Vec<&'static str>,
                   seed,
                   vol| Track {
+            bundle_id: 0,
             name: name.into(),
             kind,
             color,

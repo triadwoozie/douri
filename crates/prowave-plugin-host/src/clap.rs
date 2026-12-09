@@ -7,11 +7,11 @@
 //! threads or static data is where hosts crash.
 
 use crate::{
-    buffer_text, c_text, Backend, Error, Format, MidiEvent, ParamInfo, PluginCategory, PluginInfo,
-    MAX_CHANGES, MAX_MIDI_EVENTS,
+    buffer_text, c_text, Backend, Error, Format, MidiEvent, ParamGesture, ParamInfo,
+    PluginCategory, PluginInfo, MAX_CHANGES, MAX_MIDI_EVENTS,
 };
 use std::cell::UnsafeCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -29,6 +29,10 @@ const CORE_EVENT_SPACE: u16 = 0;
 const EVENT_NOTE_ON: u16 = 0;
 const EVENT_NOTE_OFF: u16 = 1;
 const EVENT_PARAM_VALUE: u16 = 5;
+const EVENT_PARAM_BEGIN: u16 = 7;
+const EVENT_PARAM_END: u16 = 8;
+const EVENT_IS_LIVE: u32 = 1;
+const EVENT_DONT_RECORD: u32 = 2;
 const EVENT_MIDI: u16 = 10;
 const MAX_CLAP_EVENTS: usize = MAX_CHANGES + MAX_MIDI_EVENTS;
 const PARAM_IS_STEPPED: u32 = 1 << 0;
@@ -240,6 +244,24 @@ struct ParamValueEvent {
     channel: i16,
     key: i16,
     value: f64,
+}
+
+#[repr(C)]
+struct ParamGestureEvent {
+    header: EventHeader,
+    param_id: u32,
+}
+
+#[derive(Clone, Copy)]
+enum EditorEvent {
+    Begin(u32),
+    Value(u32, f64, bool),
+    End(u32),
+}
+
+struct EditorDrain {
+    events: rtrb::Consumer<EditorEvent>,
+    active: HashSet<u32>,
 }
 
 #[repr(C)]
@@ -531,6 +553,7 @@ struct Audio {
     out_buffers: Vec<AudioBuffer>,
     events: [RawClapEvent; MAX_CLAP_EVENTS],
     event_count: u32,
+    editor_events: rtrb::Producer<EditorEvent>,
 }
 
 pub(crate) struct ClapBackend {
@@ -547,6 +570,7 @@ pub(crate) struct ClapBackend {
     state_ext: *const StateExt,
     params: Vec<Param>,
     names: Vec<ParamInfo>,
+    editor_events: Mutex<EditorDrain>,
     audio: UnsafeCell<Audio>,
 }
 
@@ -557,6 +581,30 @@ struct HostState {
     /// It asked its window to take this size (width in the high half, height in the low; 0:
     /// nothing asked).
     resize: AtomicU64,
+    flush_params: AtomicBool,
+}
+
+#[repr(C)]
+struct HostParams {
+    rescan: unsafe extern "C" fn(*const Host, u32),
+    clear: unsafe extern "C" fn(*const Host, u32, u32),
+    request_flush: unsafe extern "C" fn(*const Host),
+}
+
+static HOST_PARAMS: HostParams = HostParams {
+    rescan: host_rescan_params,
+    clear: host_clear_param,
+    request_flush: host_flush_params,
+};
+
+unsafe extern "C" fn host_rescan_params(_: *const Host, _: u32) {}
+unsafe extern "C" fn host_clear_param(_: *const Host, _: u32, _: u32) {}
+
+unsafe extern "C" fn host_flush_params(host: *const Host) {
+    // SAFETY: CLAP passes the host that created the plug-in.
+    if let Some(state) = unsafe { host_state(host) } {
+        state.flush_params.store(true, Ordering::Release);
+    }
 }
 
 /// `clap_plugin_gui`: the plug-in's own view.
@@ -645,9 +693,16 @@ unsafe extern "C" fn host_refuse(_: *const Host) -> bool {
 unsafe extern "C" fn host_closed(_: *const Host, _: bool) {}
 
 unsafe extern "C" fn host_extension(_: *const Host, name: *const c_char) -> *const c_void {
+    if name.is_null() {
+        return std::ptr::null();
+    }
     // SAFETY: the plug-in passes a NUL-terminated extension id.
-    if !name.is_null() && unsafe { CStr::from_ptr(name) } == c"clap.gui" {
+    let name = unsafe { CStr::from_ptr(name) };
+    if name == c"clap.gui" {
         return std::ptr::from_ref(&HOST_GUI).cast();
+    }
+    if name == c"clap.params" {
+        return std::ptr::from_ref(&HOST_PARAMS).cast();
     }
     std::ptr::null()
 }
@@ -676,9 +731,56 @@ unsafe extern "C" fn events_get(list: *const InputEvents, index: u32) -> *const 
     }
 }
 
-unsafe extern "C" fn events_push(_: *const OutputEvents, _: *const EventHeader) -> bool {
-    // What the plug-in reports back (its own parameter moves) is not followed yet.
-    true
+unsafe extern "C" fn events_push(list: *const OutputEvents, event: *const EventHeader) -> bool {
+    // SAFETY: these pointers are the CLAP event and the host's output list for the current block.
+    let Some(header) = (unsafe { event.as_ref() }) else {
+        return false;
+    };
+    if header.space != CORE_EVENT_SPACE || header.flags & EVENT_DONT_RECORD != 0 {
+        return true;
+    }
+    let edit = match header.kind {
+        EVENT_PARAM_BEGIN | EVENT_PARAM_END
+            if header.size as usize >= std::mem::size_of::<ParamGestureEvent>() =>
+        {
+            // SAFETY: the checked core event kind and size specify a parameter gesture.
+            let id = unsafe { (*event.cast::<ParamGestureEvent>()).param_id };
+            if header.kind == EVENT_PARAM_BEGIN {
+                EditorEvent::Begin(id)
+            } else {
+                EditorEvent::End(id)
+            }
+        }
+        EVENT_PARAM_VALUE if header.size as usize >= std::mem::size_of::<ParamValueEvent>() => {
+            // SAFETY: the checked core event kind and size specify a parameter value.
+            let value = unsafe { &*event.cast::<ParamValueEvent>() };
+            if !value.value.is_finite()
+                || value.note_id >= 0
+                || value.port >= 0
+                || value.channel >= 0
+                || value.key >= 0
+            {
+                return true;
+            }
+            EditorEvent::Value(
+                value.param_id,
+                value.value,
+                header.flags & EVENT_IS_LIVE != 0,
+            )
+        }
+        _ => return true,
+    };
+    // SAFETY: `ctx` points to the preallocated single producer for this audio thread.
+    unsafe { &mut *(*list).ctx.cast::<rtrb::Producer<EditorEvent>>() }
+        .push(edit)
+        .is_ok()
+}
+
+unsafe extern "C" fn no_events(_: *const InputEvents) -> u32 {
+    0
+}
+unsafe extern "C" fn no_event(_: *const InputEvents, _: u32) -> *const EventHeader {
+    std::ptr::null()
 }
 
 unsafe extern "C" fn stream_write(stream: *const OutStream, data: *const c_void, n: u64) -> i64 {
@@ -738,6 +840,7 @@ pub(crate) fn load(path: &Path, id: &str, rate: f64, block: usize) -> Result<Cla
     let state = Box::new(HostState {
         callback: AtomicBool::new(false),
         resize: AtomicU64::new(0),
+        flush_params: AtomicBool::new(false),
     });
     let host = Box::new(Host {
         version: VERSION,
@@ -835,6 +938,7 @@ pub(crate) fn load(path: &Path, id: &str, rate: f64, block: usize) -> Result<Cla
         return Err(destroy("activate"));
     }
 
+    let (editor_tx, editor_rx) = rtrb::RingBuffer::new(crate::GESTURE_CAPACITY);
     let mut audio = Audio {
         started: false,
         failed: false,
@@ -864,6 +968,7 @@ pub(crate) fn load(path: &Path, id: &str, rate: f64, block: usize) -> Result<Cla
             value: 0.0,
         }); MAX_CLAP_EVENTS],
         event_count: 0,
+        editor_events: editor_tx,
     };
     // The first port of each direction carries the strip's sound; a mono port gets the left
     // channel. Every other channel is fed silence or written to the spare buffer.
@@ -908,6 +1013,10 @@ pub(crate) fn load(path: &Path, id: &str, rate: f64, block: usize) -> Result<Cla
         state_ext,
         params,
         names,
+        editor_events: Mutex::new(EditorDrain {
+            events: editor_rx,
+            active: HashSet::new(),
+        }),
         audio: UnsafeCell::new(audio),
     })
 }
@@ -922,6 +1031,37 @@ impl ClapBackend {
 impl Backend for ClapBackend {
     fn params(&self) -> Vec<ParamInfo> {
         self.names.clone()
+    }
+
+    fn main_gestures(&self) -> Vec<ParamGesture> {
+        let Ok(mut drain) = self.editor_events.lock() else {
+            return Vec::new();
+        };
+        let mut gestures = Vec::new();
+        let param = |id| self.params.iter().enumerate().find(|(_, p)| p.id == id);
+        while let Ok(event) = drain.events.pop() {
+            match event {
+                EditorEvent::Begin(id) => {
+                    if let Some((index, _)) = param(id) {
+                        drain.active.insert(id);
+                        gestures.push(ParamGesture::Begin(index));
+                    }
+                }
+                EditorEvent::Value(id, value, live) if live || drain.active.contains(&id) => {
+                    if let Some((index, p)) = param(id) {
+                        gestures.push(ParamGesture::Move(index, p.norm(value)));
+                    }
+                }
+                EditorEvent::End(id) => {
+                    drain.active.remove(&id);
+                    if let Some((index, _)) = param(id) {
+                        gestures.push(ParamGesture::End(index));
+                    }
+                }
+                EditorEvent::Value(..) => (),
+            }
+        }
+        gestures
     }
 
     fn main_param(&self, index: usize) -> f32 {
@@ -1289,9 +1429,22 @@ impl Backend for ClapBackend {
             get: events_get,
         };
         let out_events = OutputEvents {
-            ctx: std::ptr::null_mut(),
+            ctx: std::ptr::from_mut(&mut audio.editor_events).cast(),
             try_push: events_push,
         };
+        if self.state.flush_params.swap(false, Ordering::AcqRel) {
+            // SAFETY: the extension and plug-in are live. `flush` runs before `process` on
+            // the same audio thread.
+            if let Some(flush) = unsafe { self.params_ext.as_ref() }.and_then(|p| p.flush) {
+                let empty = InputEvents {
+                    ctx: std::ptr::null_mut(),
+                    size: no_events,
+                    get: no_event,
+                };
+                // SAFETY: the empty input list and block's output list stay live for this call.
+                unsafe { flush(self.plugin, &empty, &out_events) };
+            }
+        }
         let process = Process {
             steady_time: -1,
             frames: frames as u32,

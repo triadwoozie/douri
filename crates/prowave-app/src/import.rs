@@ -102,6 +102,7 @@ pub fn import_audio_at(
     }
 
     p.tracks.push(Track {
+        bundle_id: 0,
         name,
         kind: TrackKind::Audio,
         color: egui::Color32::from_rgb(0x3f, 0x5f, 0xc0),

@@ -69,6 +69,18 @@ pub struct NoteDoc {
 pub struct TakeDoc {
     pub notes: Vec<NoteDoc>,
     pub controls: Vec<ControlDoc>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub audio: Vec<AudioTakeDoc>,
+}
+
+/// One slice of an audio take. The range in beats is relative to the folder.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct AudioTakeDoc {
+    pub media: String,
+    pub start: f32,
+    pub end: f32,
+    pub frame: u64,
+    pub frames: u64,
 }
 
 /// A stretch of a take folder that plays one take.
@@ -688,6 +700,9 @@ impl Default for TrackDoc {
 #[serde(default)]
 pub struct ProjectDoc {
     pub format_version: u32,
+    /// Only present in a sidecar; links the editor's tracks and regions to native records.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bundle_tracks: Vec<BundleTrackDoc>,
     pub name: String,
     pub tempo: f32,
     pub sig: (u8, u8),
@@ -789,10 +804,25 @@ pub struct PoolMediaDoc {
     pub archive: Option<String>,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct BundleTrackDoc {
+    pub strip: Option<[u32; 2]>,
+    pub regions: Vec<Option<BundleRegionDoc>>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BundleRegionDoc {
+    pub folder: u32,
+    pub position: u32,
+    pub sequence: Option<u32>,
+    pub audio_region: u32,
+}
+
 impl Default for ProjectDoc {
     fn default() -> Self {
         Self {
             format_version: FORMAT_VERSION,
+            bundle_tracks: Vec::new(),
             name: "Untitled".into(),
             tempo: 120.0,
             sig: (4, 4),

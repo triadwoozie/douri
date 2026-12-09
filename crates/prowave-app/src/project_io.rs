@@ -459,6 +459,24 @@ fn points_from_doc(
 }
 
 /// The document for `p` plus the media files to embed (each distinct audio file once).
+fn register_audio(
+    file: &AudioFile,
+    sources: &mut HashMap<PathBuf, String>,
+    media: &mut Vec<MediaFile>,
+) -> String {
+    sources
+        .entry(file.path.clone())
+        .or_insert_with(|| {
+            let zip_path = media_path(media.len(), &file.path);
+            media.push(MediaFile {
+                zip_path: zip_path.clone(),
+                source: file.path.clone(),
+            });
+            zip_path
+        })
+        .clone()
+}
+
 pub fn to_doc(p: &Project) -> (ProjectDoc, Vec<MediaFile>) {
     let mut media: Vec<MediaFile> = Vec::new();
     let mut by_source: HashMap<PathBuf, String> = HashMap::new();
@@ -636,6 +654,24 @@ pub fn to_doc(p: &Project) -> (ProjectDoc, Vec<MediaFile>) {
                                         val: c.val,
                                     })
                                     .collect(),
+                                audio: t
+                                    .audio
+                                    .iter()
+                                    .map(|take| {
+                                        let (frame, frames) = take.audio.part();
+                                        prowave_project::AudioTakeDoc {
+                                            media: register_audio(
+                                                &take.audio.file,
+                                                &mut by_source,
+                                                &mut media,
+                                            ),
+                                            start: take.start,
+                                            end: take.end,
+                                            frame,
+                                            frames,
+                                        }
+                                    })
+                                    .collect(),
                             })
                             .collect()
                     }),
@@ -655,17 +691,7 @@ pub fn to_doc(p: &Project) -> (ProjectDoc, Vec<MediaFile>) {
                     // are saved.
                     audio: r.audio.as_ref().filter(|_| r.aria.is_none()).map(|a| {
                         let file = a.flex.as_ref().map_or(&a.file, |f| &f.original);
-                        by_source
-                            .entry(file.path.clone())
-                            .or_insert_with(|| {
-                                let zip_path = media_path(media.len(), &file.path);
-                                media.push(MediaFile {
-                                    zip_path: zip_path.clone(),
-                                    source: file.path.clone(),
-                                });
-                                zip_path
-                            })
-                            .clone()
+                        register_audio(file, &mut by_source, &mut media)
                     }),
                     flex: r.audio.as_ref().and_then(|a| a.flex.as_ref()).map(|f| {
                         prowave_project::FlexDoc {
@@ -820,10 +846,16 @@ pub fn to_doc(p: &Project) -> (ProjectDoc, Vec<MediaFile>) {
 /// file is missing or unreadable are dropped and reported in the returned warnings.
 /// The take folder of a region document, if it has a sensible one: two or more takes and a
 /// comp of ordered stretches that point at them.
-fn folder_from_doc(r: &RegionDoc) -> Option<TakeFolder> {
+fn folder_from_doc(
+    r: &RegionDoc,
+    media_dir: &Path,
+    ctx: &egui::Context,
+    warnings: &mut Vec<String>,
+) -> Option<TakeFolder> {
     if r.takes.len() < 2 || r.comp.is_empty() {
         return None;
     }
+    let mut cache = HashMap::new();
     let takes: Vec<Take> = r
         .takes
         .iter()
@@ -849,6 +881,36 @@ fn folder_from_doc(r: &RegionDoc) -> Option<TakeFolder> {
                     start: finite_in(c.start, 0.0, MAX_BEATS, 0.0),
                     num: c.num.min(127),
                     val: c.val.min(127),
+                })
+                .collect(),
+            audio: t
+                .audio
+                .iter()
+                .filter_map(|d| {
+                    let resolved = cache.entry(d.media.as_str()).or_insert_with(|| {
+                        if !prowave_project::is_media_path(&d.media) {
+                            warnings.push(format!("{}: not a media path in the project", d.media));
+                            return None;
+                        }
+                        let path = media_dir.join(&d.media);
+                        match AudioFile::open(&path) {
+                            Ok(f) => Some(audio_region(f, ctx)),
+                            Err(_) => {
+                                warnings.push(shown_media(&path));
+                                None
+                            }
+                        }
+                    });
+                    let mut audio = resolved.as_ref()?.clone();
+                    let start = finite_in(d.start, 0.0, MAX_BEATS, 0.0);
+                    let end = finite_in(d.end, 0.0, MAX_BEATS, 0.0);
+                    audio.start_frame = d.frame;
+                    audio.len_frames = Some(d.frames);
+                    (start < end && audio.part().1 > 0).then_some(crate::takes::AudioTake {
+                        start,
+                        end,
+                        audio,
+                    })
                 })
                 .collect(),
         })
@@ -970,7 +1032,7 @@ pub fn from_doc(doc: &ProjectDoc, media_dir: &Path, ctx: &egui::Context) -> (Pro
                     }
                 }
             };
-            let folder = folder_from_doc(r);
+            let folder = folder_from_doc(r, media_dir, ctx, &mut warnings);
             let mut aria = r.aria.as_ref().map(aria_from_doc);
             let mut region = Region {
                 name: r.name.clone(),
@@ -1053,6 +1115,7 @@ pub fn from_doc(doc: &ProjectDoc, media_dir: &Path, ctx: &egui::Context) -> (Pro
             regions.push(region);
         }
         tracks.push(Track {
+            bundle_id: 0,
             name: t.name.clone(),
             kind: kind_from_doc(t.kind),
             color: Color32::from_rgb(t.color[0], t.color[1], t.color[2]),
@@ -1689,11 +1752,20 @@ pub(crate) fn archived(source: &Path) -> Option<(PathBuf, String)> {
 
 /// Saves `p` to `path` (adds the `.prowave` extension if missing). Returns the final path.
 pub fn save_project(p: &Project, path: &Path) -> Result<PathBuf, prowave_project::ProjectError> {
+    save_project_with_links(p, path, Vec::new())
+}
+
+pub(crate) fn save_project_with_links(
+    p: &Project,
+    path: &Path,
+    links: Vec<prowave_project::BundleTrackDoc>,
+) -> Result<PathBuf, prowave_project::ProjectError> {
     let mut path = path.to_path_buf();
     if path.extension().and_then(|e| e.to_str()) != Some(prowave_project::EXTENSION) {
         path.set_extension(prowave_project::EXTENSION);
     }
     let (mut doc, mut media) = to_doc(p);
+    doc.bundle_tracks = links;
     for entry in &mut doc.media_pool {
         let source = PathBuf::from(&entry.source);
         // A missing loose asset should not prevent the rest of the project being saved.
@@ -1714,16 +1786,27 @@ pub fn open_project(
     path: &Path,
     ctx: &egui::Context,
 ) -> Result<(Project, Vec<String>), prowave_project::ProjectError> {
+    let (mut p, warnings, _) = open_project_with_links(path, ctx)?;
+    if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+        p.name = stem.to_string();
+    }
+    Ok((p, warnings))
+}
+
+pub(crate) fn open_project_with_links(
+    path: &Path,
+    ctx: &egui::Context,
+) -> Result<
+    (Project, Vec<String>, Vec<prowave_project::BundleTrackDoc>),
+    prowave_project::ProjectError,
+> {
     let media_dir = media_dir_for(path);
     let doc = prowave_project::load(path, &media_dir)?;
     if let Ok(names) = prowave_project::media_names(path) {
         note_archived(path, names.into_iter().map(|n| (media_dir.join(&n), n)));
     }
-    let (mut p, warnings) = from_doc(&doc, &media_dir, ctx);
-    if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-        p.name = stem.to_string();
-    }
-    Ok((p, warnings))
+    let (p, warnings) = from_doc(&doc, &media_dir, ctx);
+    Ok((p, warnings, doc.bundle_tracks))
 }
 
 #[cfg(test)]
@@ -2992,10 +3075,12 @@ pub(crate) mod tests {
             Take {
                 notes: vec![note(0.0, 60), note(2.0, 62)],
                 controls: vec![pedal(127)],
+                ..Take::default()
             },
             Take {
                 notes: vec![note(1.0, 64)],
                 controls: vec![pedal(0)],
+                ..Take::default()
             },
         ];
         let mut folder = TakeFolder::new(takes, 8.0);
@@ -3016,6 +3101,47 @@ pub(crate) mod tests {
         assert_eq!(got.controls, p.tracks[0].regions[0].controls);
         // An ordinary region stays ordinary.
         assert!(q.tracks[1].regions[0].folder.is_none());
+    }
+
+    #[test]
+    fn an_audio_take_archive_embeds_the_source_once_and_keeps_both_windows() {
+        use crate::model::AudioRegion;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("capture.wav");
+        write_wav(&source);
+        let file = AudioFile::open(&source).unwrap();
+        let ctx = egui::Context::default();
+        let mut p = Project::empty();
+        let t = p.add_track(TrackKind::Audio);
+        let audio = AudioRegion::whole(file.clone(), Default::default());
+        let piece = |frame, len| Take {
+            audio: vec![crate::takes::AudioTake {
+                start: 0.0,
+                end: 4.0,
+                audio: AudioRegion {
+                    start_frame: frame,
+                    len_frames: Some(len),
+                    ..audio.clone()
+                },
+            }],
+            ..Take::default()
+        };
+        let half = file.frames / 2;
+        let mut r = Region::new_midi("Capture", 1.0, 1.0);
+        r.folder = Some(TakeFolder::new(
+            vec![piece(0, half), piece(half, half)],
+            4.0,
+        ));
+        p.tracks[t].regions.push(r);
+        let path = save_project(&p, &tmp.path().join("roundtrip.douri")).unwrap();
+        assert_eq!(prowave_project::media_names(&path).unwrap().len(), 1);
+        let (loaded, warnings) = open_project(&path, &ctx).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let folder = loaded.tracks[t].regions[0].folder.as_ref().unwrap();
+        assert_eq!(folder.takes[0].audio[0].audio.part(), (0, half));
+        assert_eq!(folder.takes[1].audio[0].audio.part(), (half, half));
+        assert!(loaded.tracks[t].regions[0].is_audio());
     }
 
     #[test]

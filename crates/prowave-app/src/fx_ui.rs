@@ -123,7 +123,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState, meters: &Mete
         if let Some(track) = p.tracks.get(ti) {
             if track.hosted_instrument != 0 {
                 let insert = Insert::new_hosted(track.hosted_instrument);
-                forget_editor(s, Some(track.hosted_instrument));
+                forget_editor(p, s, Some(track.hosted_instrument));
                 plugin_window(ctx, p, s, ti, 999, insert);
                 return;
             }
@@ -131,7 +131,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState, meters: &Mete
         s.mixer.inst_window = None;
     }
     let Some((ti, slot)) = s.mixer.fx_window else {
-        forget_editor(s, None);
+        forget_editor(p, s, None);
         return;
     };
     // The Stereo Out strip has effects but no automation lanes: a stand-in track with none.
@@ -143,11 +143,12 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState, meters: &Mete
     };
     let Some(insert) = found.copied() else {
         s.mixer.fx_window = None;
+        forget_editor(p, s, None);
         return;
     };
     // One plug-in window at a time, as in Logic with its Link button on: another slot's
     // window takes the place of the one that was open.
-    forget_editor(s, (insert.hosted != 0).then_some(insert.hosted));
+    forget_editor(p, s, (insert.hosted != 0).then_some(insert.hosted));
     if insert.hosted != 0 {
         plugin_window(ctx, p, s, ti, slot, insert);
         return;
@@ -363,6 +364,7 @@ pub struct EditorWindow {
     /// When it was asked for (egui's clock), and whether it has been seen on screen since.
     asked: f64,
     seen: bool,
+    gesture: Option<usize>,
 }
 
 /// How long a plug-in has to put its own window on screen before its Controls are shown
@@ -370,12 +372,23 @@ pub struct EditorWindow {
 const EDITOR_GRACE: f64 = 2.0;
 
 /// Closes the plug-in window that is not the one the Mixer has open any more.
-fn forget_editor(s: &mut UiState, keep: Option<u32>) {
+fn forget_editor(p: &mut Project, s: &mut UiState, keep: Option<u32>) {
     if let Some(ref editor) = s.mixer.plugin_editor {
         let plugin = editor.plugin;
         if keep != Some(plugin) {
             if let Some(instance) = crate::hosted_plugins::instance(plugin) {
                 instance.close_editor();
+                instance.take_gestures();
+            }
+            for t in &mut p.tracks {
+                if let Some(target @ AutoTarget::Fx { slot, .. }) = t.auto.held {
+                    if t.inserts
+                        .get(usize::from(slot))
+                        .is_some_and(|i| i.hosted == plugin)
+                    {
+                        crate::automation::hosted_released(t, target);
+                    }
+                }
             }
             s.mixer.plugin_editor = None;
         }
@@ -424,6 +437,7 @@ fn plugin_window(
                 plugin: insert.hosted,
                 asked: now,
                 seen: false,
+                gesture: None,
             }
         });
         if instance.editor_open() {
@@ -434,10 +448,52 @@ fn plugin_window(
         }
         let waiting = !editor.seen && now - editor.asked < EDITOR_GRACE;
         if editor.seen || waiting {
+            let gestures = instance.take_gestures();
+            let (beat, playing) = (p.position_beats, p.playing);
+            if let (Ok(slot), Some(track)) = (u8::try_from(slot), p.tracks.get_mut(ti)) {
+                editor_gestures(track, slot, &mut editor.gesture, gestures, beat, playing);
+            }
             // The window is in another process: look again soon for its close or power button.
-            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            ctx.request_repaint_after(std::time::Duration::from_millis(30));
             apply_plugin_window(p, s, ti, slot, insert, bypass, open, false);
             return;
+        }
+
+        fn editor_gestures(
+            track: &mut Track,
+            slot: u8,
+            active: &mut Option<usize>,
+            events: Vec<prowave_plugin_host::ParamGesture>,
+            beat: f64,
+            playing: bool,
+        ) {
+            use prowave_plugin_host::ParamGesture;
+            let target = |i| {
+                u8::try_from(i)
+                    .ok()
+                    .map(|param| AutoTarget::Fx { slot, param })
+            };
+            for event in events {
+                match event {
+                    ParamGesture::Begin(i) => *active = Some(i),
+                    ParamGesture::Move(i, value) => {
+                        if let Some(target) = target(i) {
+                            crate::automation::hosted_moved(track, target, value, beat, playing);
+                            if *active != Some(i) {
+                                crate::automation::hosted_released(track, target);
+                            }
+                        }
+                    }
+                    ParamGesture::End(i) => {
+                        if *active == Some(i) {
+                            *active = None;
+                        }
+                        if let Some(target) = target(i) {
+                            crate::automation::hosted_released(track, target);
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -631,7 +687,7 @@ fn apply_plugin_window(
         }
         if !open {
             s.mixer.inst_window = None;
-            forget_editor(s, None);
+            forget_editor(p, s, None);
         }
         return;
     }
@@ -650,7 +706,7 @@ fn apply_plugin_window(
     }
     if !open {
         s.mixer.fx_window = None;
-        forget_editor(s, None);
+        forget_editor(p, s, None);
     }
 }
 

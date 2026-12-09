@@ -1,10 +1,12 @@
 //! Automation (Logic: the Automation menu of the channel strip and the automation lanes).
-//!
 //! The fader, the pan knob and every parameter of the effects of a strip can be written while
 //! the project plays (Touch, Latch, Write) and are played back by the engine (Read). This
 //! module records them ([`tick`] and the helpers the Mixer and the effect windows call when a
 //! control is moved) and has the Automation editor window, where the points of a lane are
 //! added, moved and removed and the stretches between them are bent.
+//!
+//! Gesture-targeted writing adapted from bramble-apps/echoes-pro-studio (GPL-3.0).
+
 use crate::i18n::{tr, trf};
 use crate::mixer::{db_to_frac, frac_to_db};
 pub use crate::model::Automation;
@@ -74,15 +76,14 @@ pub fn tick(p: &mut Project) {
     let (beat, playing) = (p.position_beats, p.playing);
     for t in p.tracks.iter_mut() {
         if !playing {
-            // Latch stops writing when playback stops; the next pass starts afresh.
-            if t.auto.mode == AutoMode::Latch {
+            if matches!(t.auto.mode, AutoMode::Latch | AutoMode::Write) {
                 t.auto.held = None;
             }
             t.auto.end_pass();
             continue;
         }
         let target = match t.auto.mode {
-            AutoMode::Write => Some(t.auto.shown),
+            AutoMode::Write => t.auto.held.or(Some(t.auto.shown)),
             AutoMode::Touch | AutoMode::Latch => t.auto.held,
             AutoMode::Off | AutoMode::Read => None,
         };
@@ -107,13 +108,43 @@ pub fn shown_value(t: &Track, target: AutoTarget, beat: f64) -> f32 {
 }
 
 /// The user moved a control of the strip to `value`: dB for the fader, -1..1 for the pan,
-/// the parameter's own value for an effect. In Touch and Latch the control is now held: the
-/// strip stops playing its lane and writes.
+/// the parameter's own value for an effect. In a recording mode the gesture selects the
+/// lane to write, independently of the lane currently displayed.
 pub fn moved(t: &mut Track, target: AutoTarget, value: f32) {
-    if matches!(t.auto.mode, AutoMode::Touch | AutoMode::Latch) && t.auto.held != Some(target) {
+    arm_gesture(t, target);
+    set_control(t, target, value);
+}
+
+fn arm_gesture(t: &mut Track, target: AutoTarget) {
+    if matches!(
+        t.auto.mode,
+        AutoMode::Touch | AutoMode::Latch | AutoMode::Write
+    ) && t.auto.held != Some(target)
+    {
+        t.auto.end_pass();
         t.auto.held = Some(target);
     }
-    set_control(t, target, value);
+}
+
+/// The native editor has already applied this value. Record it without sending it back.
+pub(crate) fn hosted_moved(
+    t: &mut Track,
+    target: AutoTarget,
+    value: f32,
+    beat: f64,
+    playing: bool,
+) {
+    arm_gesture(t, target);
+    if playing && t.auto.held == Some(target) && value.is_finite() {
+        t.auto.write(target, beat, value.clamp(0.0, 1.0), false);
+    }
+}
+
+pub(crate) fn hosted_released(t: &mut Track, target: AutoTarget) {
+    if t.auto.mode == AutoMode::Touch && t.auto.held == Some(target) {
+        t.auto.end_pass();
+        t.auto.held = None;
+    }
 }
 
 /// Sets a control without any automation state changing.
@@ -140,16 +171,22 @@ fn set_control(t: &mut Track, target: AutoTarget, value: f32) {
     }
 }
 
-/// The user let go of a control. Touch returns to the lane (after writing the last value);
-/// Latch keeps writing until playback stops.
+/// The user let go of a control. Touch returns to the lane after writing the last value;
+/// Latch and Write keep writing until stopped.
 pub fn released(t: &mut Track, target: AutoTarget, beat: f64, playing: bool) {
-    if t.auto.mode == AutoMode::Touch && t.auto.held == Some(target) {
+    if matches!(
+        t.auto.mode,
+        AutoMode::Touch | AutoMode::Latch | AutoMode::Write
+    ) && t.auto.held == Some(target)
+    {
         if playing {
             let value = current(t, target);
             t.auto.write(target, beat, value, true);
         }
-        t.auto.end_pass();
-        t.auto.held = None;
+        if t.auto.mode == AutoMode::Touch {
+            t.auto.end_pass();
+            t.auto.held = None;
+        }
     }
 }
 
@@ -665,6 +702,33 @@ mod tests {
     }
 
     #[test]
+    fn hosted_edits_follow_touch_latch_and_write_release_rules() {
+        let mut p = project();
+        let fx = AutoTarget::Fx { slot: 0, param: 3 };
+        let t = &mut p.tracks[0];
+        t.auto.mode = AutoMode::Read;
+        hosted_moved(t, fx, 0.75, 4.0, true);
+        assert!(t.auto.lane(fx).is_empty());
+        t.auto.mode = AutoMode::Touch;
+        hosted_moved(t, fx, 0.75, 4.0, true);
+        hosted_moved(t, fx, 0.5, 5.0, true);
+        hosted_released(t, fx);
+        assert_eq!(t.auto.held, None);
+        assert_eq!(t.auto.lane(fx).last().map(|p| p.value), Some(0.5));
+        for mode in [AutoMode::Latch, AutoMode::Write] {
+            t.auto.mode = mode;
+            hosted_moved(t, fx, 0.8, 6.0, true);
+            hosted_released(t, fx);
+            assert_eq!(t.auto.held, Some(fx));
+        }
+        p.position_beats = 8.0;
+        p.playing = false;
+        tick(&mut p);
+        assert_eq!(p.tracks[0].auto.held, None);
+        assert_eq!(p.tracks[0].auto.lane(fx).last().map(|p| p.beat), Some(6.0));
+    }
+
+    #[test]
     fn a_send_lane_moves_the_send_knob_like_the_other_controls() {
         let mut p = project();
         let target = AutoTarget::Send { slot: 0 };
@@ -752,6 +816,29 @@ mod tests {
         p.playing = false;
         tick(&mut p);
         assert_eq!(p.tracks[0].auto.held, None);
+    }
+
+    #[test]
+    fn write_follows_the_control_moved_not_the_lane_on_display() {
+        let mut p = project();
+        p.playing = true;
+        let t = &mut p.tracks[0];
+        set_mode(t, AutoMode::Write, 5.0);
+        assert_eq!(t.auto.shown, AutoTarget::Volume);
+        t.auto.set_point(AutoTarget::Pan, 1.0, -0.5);
+        t.auto.set_point(AutoTarget::Pan, 4.0, -0.5);
+        p.position_beats = 2.0;
+        tick(&mut p);
+
+        moved(&mut p.tracks[0], AutoTarget::Pan, 0.75);
+        released(&mut p.tracks[0], AutoTarget::Pan, 5.0, true);
+        p.position_beats = 6.0;
+        tick(&mut p);
+        let a = &p.tracks[0].auto;
+        assert_eq!(a.volume.len(), 1, "the displayed lane stops writing");
+        assert_eq!(a.pan[1], AutoPoint::new(4.0, -0.5));
+        assert_eq!(a.pan[2], AutoPoint::new(5.0, 0.75));
+        assert_eq!(a.pan[3], AutoPoint::new(6.0, 0.75));
     }
 
     #[test]

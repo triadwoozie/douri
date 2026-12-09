@@ -24,6 +24,7 @@ mod autosave;
 mod bass808_ui;
 mod bench;
 mod bounce;
+mod bundle_edit;
 mod capstone_ui;
 mod clock_follow;
 mod clock_in;
@@ -720,6 +721,7 @@ struct App {
     region_bounce: Option<(usize, Vec<usize>)>,
     /// The `.prowave` file the project was opened from or last saved to.
     path: Option<std::path::PathBuf>,
+    bundle: Option<bundle_edit::EditableBundle>,
     /// Content at the last open/save, to detect unsaved changes (see `file_commands`).
     saved: prowave_project::ProjectDoc,
     /// macOS: the menus in the system menu bar (elsewhere they are drawn in the window).
@@ -3642,6 +3644,7 @@ fn main() -> eframe::Result {
                 bounce: None,
                 region_bounce: None,
                 path: None,
+                bundle: None,
                 native_menu: None,
                 bench: bench_out.clone().map(bench::Probe::new),
                 shots: shots_dir.clone().map(bench::LayoutShots::new),
@@ -3880,6 +3883,50 @@ fn main() -> eframe::Result {
                     shot_mixer_scene(&mut app, &cc.egui_ctx, kind);
                 }
                 if scene == "tracks" {
+                    app.ui.show_mixer = false;
+                }
+                if scene == "take-folder" {
+                    use crate::model::{AudioRegion, Take, TakeFolder, TrackKind};
+                    use crate::takes::AudioTake;
+                    use std::sync::{Arc, OnceLock};
+                    let p = &mut app.project;
+                    *p = Project::empty();
+                    p.tracks.clear();
+                    let ti = p.add_track(TrackKind::Audio);
+                    p.tracks[ti].name = i18n::tr("Audio").into();
+                    let take = |offset: f32| Take {
+                        audio: vec![AudioTake {
+                            start: 0.0,
+                            end: 12.0,
+                            audio: AudioRegion::whole(
+                                prowave_engine::AudioFile {
+                                    path: Default::default(),
+                                    sample_rate: 48_000,
+                                    frames: 288_000,
+                                    channels: 1,
+                                },
+                                Arc::new(OnceLock::from(
+                                    (0..512)
+                                        .map(|i| {
+                                            let x = i as f32 * 0.08 + offset;
+                                            let a = x.sin().abs() * ((x * 0.27).cos() * 0.4 + 0.5);
+                                            (-a, a)
+                                        })
+                                        .collect::<Vec<_>>(),
+                                )),
+                            ),
+                        }],
+                        ..Take::default()
+                    };
+                    let mut folder = TakeFolder::new(vec![take(0.0), take(2.0)], 12.0);
+                    folder.open = true;
+                    folder.swipe(0, 4.0, 8.0);
+                    let mut region =
+                        crate::model::Region::new_midi(i18n::tr("Take Folder"), 1.0, 3.0);
+                    region.folder = Some(folder);
+                    p.tracks[ti].regions.push(region);
+                    p.tracks[ti].auto.mode = crate::model::AutoMode::Touch;
+                    app.ui.tracks.select_only(ti, 0);
                     app.ui.show_mixer = false;
                 }
             }

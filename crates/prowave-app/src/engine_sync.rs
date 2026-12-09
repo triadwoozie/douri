@@ -627,6 +627,25 @@ fn audio_plays(p: &Project) -> Vec<AudioPlay<'_>> {
     let mut plays = Vec::new();
     let mut tempo = None;
     for (track, t, r, origin) in playing_regions(p) {
+        if let Some(folder) = r.folder.as_ref().filter(|f| f.has_audio()) {
+            let edit = clip_edit(p, t, r);
+            for (beat, len) in
+                std::iter::once((origin, p.region_len_beats(r))).chain(p.loop_repeats(r))
+            {
+                for (clip, start, end) in folder.audio_parts() {
+                    if let Some((onset, _, span)) = clip.span(start, end.min(len as f32)) {
+                        plays.push(AudioPlay {
+                            track,
+                            audio: &clip.audio,
+                            origin: beat + f64::from(onset),
+                            edit,
+                            span,
+                        });
+                    }
+                }
+            }
+            continue;
+        }
         let Some(audio) = r.audio.as_ref() else {
             continue;
         };
@@ -2108,6 +2127,7 @@ mod tests {
 
     fn track(notes: Vec<Note>) -> Track {
         Track {
+            bundle_id: 0,
             name: "t".into(),
             kind: TrackKind::Instrument,
             color: egui::Color32::GREEN,

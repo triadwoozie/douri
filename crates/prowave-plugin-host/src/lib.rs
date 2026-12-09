@@ -202,6 +202,23 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// A parameter edit explicitly reported by a plug-in's own controls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ParamGesture {
+    Begin(usize),
+    Move(usize, f32),
+    End(usize),
+}
+
+const GESTURE_CAPACITY: usize = 1024;
+
+fn push_gesture(queue: &mut std::collections::VecDeque<ParamGesture>, event: ParamGesture) {
+    if queue.len() == GESTURE_CAPACITY {
+        queue.pop_front();
+    }
+    queue.push_back(event);
+}
+
 /// One format's side of a loaded plug-in. The `main_` methods are called on the main thread
 /// only, `process` and `reset` on the audio thread only; the two may run at the same time, as
 /// each format allows.
@@ -218,6 +235,9 @@ pub(crate) trait Backend {
     fn main_load(&self, state: &[u8]) -> bool;
     /// Work the plug-in asked to do on the main thread.
     fn main_idle(&self) {}
+    fn main_gestures(&self) -> Vec<ParamGesture> {
+        Vec::new()
+    }
     /// One block in place, after applying `changes` (parameter index, position), at song
     /// position `pos` (already made sensible, see [`SongPosition::sanitized`]).
     fn process(
@@ -498,6 +518,22 @@ impl LocalInstance {
         &*self.0.backend
     }
 
+    fn take_gestures(&self) -> Vec<ParamGesture> {
+        let edits = self.0.backend.main_gestures();
+        if !edits.is_empty() {
+            if let Ok(mut values) = self.0.values.lock() {
+                for edit in &edits {
+                    if let ParamGesture::Move(index, value) = *edit {
+                        if let Some(known) = values.get_mut(index) {
+                            *known = value;
+                        }
+                    }
+                }
+            }
+        }
+        edits
+    }
+
     /// The handle the audio thread plays.
     pub fn processor(&self) -> LocalProcessor {
         LocalProcessor(Arc::clone(&self.0))
@@ -683,6 +719,11 @@ impl Instance {
     /// Call often on the main thread (once a frame): the plug-in's main-thread work.
     pub fn idle(&self) {
         each!(self, x => x.idle())
+    }
+
+    /// Drains editor gestures on the main thread, excluding ordinary value refreshes.
+    pub fn take_gestures(&self) -> Vec<ParamGesture> {
+        each!(self, x => x.take_gestures())
     }
 
     /// The handle the audio thread plays.
