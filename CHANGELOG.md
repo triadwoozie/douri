@@ -2,6 +2,14 @@
 
 What changed in each Dōri release.
 
+## [0.1.0-alpha.15] - 2026-12-09
+
+**Alpha release:** Expect bugs and back up your projects before opening them in this version. Aria's vocal editing and synthesis are still experimental.
+
+- **File Browser:** The Project view shows referenced assets, missing files, and usage counts. Removing unused entries leaves the files on disk. All Files adds navigation history, bookmarks, sortable list and column views, and background search with all/any conditions.
+- **Media:** Drag audio, MIDI, and SFZ files into the arrangement. Preview audio with a scrubbable waveform, even while the project is playing.
+- **Timeline:** Grid lines and ruler labels spread out at wide zoom in the arrangement, Piano Roll, and Aria without changing snapping. The playhead no longer stays in drag mode when the pointer is released outside its drag target.
+
 ## [0.1.0-alpha.14] - 2026-12-06
 
 **Alpha release:** Expect bugs and back up your projects before opening them in this version. **Aria** (vocal editor & UTAU/OpenUTAU/DiffSinger integration) is very early in development right now and is not yet fully functional.

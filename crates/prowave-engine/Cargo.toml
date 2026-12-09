@@ -1,6 +1,6 @@
 [package]
 name = "prowave-engine"
-version = "0.1.0-alpha.14"
+version = "0.1.0-alpha.15"
 edition = "2021"
 description = "ProWave Studio real-time engine: lock-free transport, voices and cpal output"
 license = "GPL-3.0-or-later"
@@ -22,7 +22,7 @@ circuit-dsp = { version = "0.1.0", path = "../circuit-dsp" }
 marbble-dsp = { version = "0.1.0", path = "../marbble-dsp" }
 mi-plaits-dsp = { version = "0.1.0", path = "../mi-plaits-dsp" }
 # Tideway: the phase-locked vocoder for Flex Polyphonic and Flex Pitch.
-prowave-stretch = { version = "0.1.0-alpha.14", path = "../prowave-stretch" }
+prowave-stretch = { version = "0.1.0-alpha.15", path = "../prowave-stretch" }
 
 # Memory-mapped PCM sources (not in the browser build).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

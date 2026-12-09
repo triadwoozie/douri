@@ -8,8 +8,8 @@ Ensure the following tools are installed in `PATH` (`~/.cargo/bin` and `~/.local
 
 - Rust toolchains & targets:
   - `x86_64-unknown-linux-gnu`
-  - `x86_64-pc-windows-gnu`
-- `x86_64-w64-mingw32-gcc` (MinGW-w64 cross-compiler for Windows builds)
+  - `x86_64-pc-windows-msvc`
+- `cargo-xwin` and LLVM tools (`clang-cl`, `lld-link`, `llvm-rc`) for Windows cross-builds
 - `appimagetool` (for `.AppImage` installer packaging)
 - `rpmbuild` (for `.rpm` packaging)
 - `zip` and `sha256sum`
@@ -17,12 +17,7 @@ Ensure the following tools are installed in `PATH` (`~/.cargo/bin` and `~/.local
 
 ## 2. Version Bump & Changelog
 
-1. Update the workspace crate version (`0.1.0-alpha.N`) across:
-   - `crates/*/Cargo.toml`
-   - `xtask/Cargo.toml`
-   - `xtask/src/package_installers.rs` (`const VERSION`)
-   - `crates/prowave-app/src/mcp_server.rs`
-   - `crates/douri-installer/src/main.rs`
+1. Update the release-series versions (`0.1.0-alpha.N`) and matching path dependency requirements in `crates/*/Cargo.toml` and `xtask/Cargo.toml`. The packager, MCP server, and installer read `CARGO_PKG_VERSION` from their manifests.
 2. Add a new `## [0.1.0-alpha.N] - YYYY-MM-DD` section to `CHANGELOG.md`.
 3. Refresh `Cargo.lock` and verify workspace gates:
    ```bash
@@ -34,12 +29,11 @@ Ensure the following tools are installed in `PATH` (`~/.cargo/bin` and `~/.local
 
 ## 3. Build Release Artifacts
 
-Run the `xtask` packaging targets from the repository root:
+Run the packaging target from the repository root. It builds the RPM along with the other packages:
 
 ```bash
 export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
 cargo xtask package-installers
-cargo xtask package-rpm
 ```
 
 This produces all release packages in `dist/`:
@@ -51,28 +45,32 @@ This produces all release packages in `dist/`:
 - `dori-<VERSION>-1.x86_64.rpm` (Fedora / RHEL / openSUSE RPM)
 - `SHA256SUMS.txt` (cryptographic SHA-256 checksums for all 5 packages)
 
-Verify `dist/SHA256SUMS.txt` matches the generated files (`(cd dist && sha256sum -c SHA256SUMS.txt)`).
+Check that all five packages are present. Copy the generated manifest from `dist/release-<VERSION>/` to the tracked location and verify it against the final packages:
+
+```bash
+cp "dist/release-<VERSION>/SHA256SUMS.txt" dist/SHA256SUMS.txt
+(cd dist && sha256sum --strict -c SHA256SUMS.txt)
+```
 
 ## 4. Commit, Tag, and Publish GitHub Release
 
-1. Commit and tag:
-   ```bash
-   git add -A
-   git commit -m "chore(release): bump version to <VERSION>"
-   git tag -a "v<VERSION>" -m "Dōri v<VERSION>"
-   git push origin main
-   git push origin "v<VERSION>"
-   ```
-2. Update `dist/release-notes.md` using the standard release template:
+1. Update `dist/release-notes.md` using the standard release template:
    - Heading: `### Dōri v<VERSION>`
    - Intro: `Welcome to Dōri (道理) v<VERSION>, a pure-Rust cross-platform digital audio workstation.`
    - `#### Downloads & Release Packages` table listing all 6 assets (`Dori-Setup-<VERSION>-x86_64.exe`, `Dori-<VERSION>-win64-portable.zip`, `Dori-Setup-<VERSION>-x86_64.AppImage`, `Dori-<VERSION>-linux-x86_64-portable.tar.gz`, `dori-<VERSION>-1.x86_64.rpm`, `SHA256SUMS.txt`).
    - `## What's new in <VERSION>` grouped by feature area.
    - **Windows SmartScreen notice** (until Authenticode code signing via SignPath is enabled): include a short note explaining that the Windows `.exe` binaries are not code-signed yet, so Windows SmartScreen may display *"Windows protected your PC"* — click **More info** -> **Run anyway**; both `douri.exe` and `Dori-Setup.exe` embed full publisher metadata and an `asInvoker` manifest (see `docs/WINDOWS_SIGNING_AND_TESTING.md`).
    - Footer: `Licensed under the GNU General Public License v3 or later.`
-3. Publish the GitHub Release with all 6 assets attached:
+2. Stage only the release changes (not the generated binaries), commit, and push the annotated tag with `main`:
+   ```bash
+   git commit -m "chore(release): bump version to <VERSION>"
+   git tag -a "v<VERSION>" -m "Dōri v<VERSION>"
+   git push --atomic origin main "refs/tags/v<VERSION>"
+   ```
+3. Publish a regular GitHub Release with all 6 assets attached. Keep the `-alpha.N` version suffix, but leave GitHub's prerelease flag off:
    ```bash
    gh release create "v<VERSION>" \
+     --verify-tag --latest \
      --title "Dōri v<VERSION>" \
      --notes-file dist/release-notes.md \
      dist/Dori-Setup-<VERSION>-x86_64.exe \
@@ -82,3 +80,4 @@ Verify `dist/SHA256SUMS.txt` matches the generated files (`(cd dist && sha256sum
      dist/dori-<VERSION>-1.x86_64.rpm \
      dist/SHA256SUMS.txt
    ```
+4. Confirm the release is marked latest and has all six assets, including the checksum manifest. Remove temporary verification files and confirm `main` has a clean worktree.

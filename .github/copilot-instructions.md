@@ -10,7 +10,7 @@ This file is loaded automatically in every Copilot session. Read it in full befo
 |---|---|
 | Product name | Dori (Dōri — 道理, "principle / way") |
 | Binary name | `douri` |
-| Version | `0.1.0-alpha.13` |
+| Version | See [the app manifest](../crates/prowave-app/Cargo.toml) |
 | License | GPL-3.0; forked from `fabox-os/Pro-Wave` |
 | Language | Pure Rust (2021 edition) |
 | UI toolkit | `egui` with `wgpu` (Vulkan primary) or `glow` (OpenGL fallback) |
