@@ -1,0 +1,72 @@
+# Mixing, routing, and effects
+
+[User guide home](README.md)
+
+Open **View > Show Mixer** (`X`). Start with the busiest section of the song in Cycle so you can hear each change against the same passage.
+
+## Balance the tracks
+
+![Mixer with track faders, live meters, and Hall Reverb and Echo Aux returns](screenshots/mixer.webp)
+
+1. Use each channel's fader to set its level. Pull loud tracks down until the quieter parts are clear. Leave room on **Stereo Out** for the moments when several tracks peak together.
+2. Turn the pan knob to place a sound left or right. Try leaving bass and lead vocals near the center, then pan supporting parts until they stop masking one another.
+3. Use `M` on a strip to mute it and `S` to solo it. Solo is useful for finding noise or an unwanted resonance. Turn solo off again to judge the part in the mix.
+4. Watch the track and output meters during the loudest passage. If the output clips, lower the levels feeding it. A fader at `0 dB` means no gain change; it doesn't mean the signal is at the clipping point.
+
+### Check loudness and K-System metering
+
+Choose **Window > MultiMeter**. Click **Reset**, then play the song from the start to measure **Integrated Loudness** in LUFS. Check **True Peak** for peaks that can clip between samples. **Momentary** and **Short-term** help you spot a line or section that jumps out.
+
+For K-System readings, choose **K-20**, **K-14**, or **K-12** under **K-Scale**. A larger number leaves more headroom above the meter's reference point. The switch changes the meter scale, not the level of the mix. Check the loudness and peak limits required where you plan to deliver the track.
+
+## Route a bus or add a send
+
+The **Output** slot sends the whole channel to **Stereo Out** or to a bus. A **Send** makes a copy of the channel while its main output keeps playing. A bus feeds an Aux channel, where you can add effects and control the return level.
+
+For a shared echo or reverb:
+
+1. In a track's Mixer strip, click an empty send slot and select a free bus, such as **Bus 1**. Dōri makes an Aux return for that bus if one doesn't exist.
+2. On the Aux, add a delay or reverb in an **Audio FX** slot. Set the effect's mix to wet so the Aux carries the effect, then bring down the return fader.
+3. Use the send's small knob to set how much of the source reaches the Aux. Use the Aux fader to set how loud the combined return is. Add sends to the same bus from other tracks to share the effect.
+4. Sends follow the source fader by default. For a send whose level should stay put when you move the source fader, open its bus menu and choose **Pre Fader**. Choose **No Send** to remove it.
+
+### Split a track across two buses
+
+For dual-bus split routing, set up two branches on Aux strips and balance them with the return faders.
+
+- **Parallel split:** Leave the source output on **Stereo Out** for a dry path. Send copies to two unused buses, using one Aux for heavy compression and the other for an effect such as delay. Start with both returns down and raise them to taste. Turn down the send to a branch if its effect is being driven too hard.
+- **Crossover split:** Route the source's **Output** to one free bus, and add a send to a second bus with **Pre Fader** off. The source no longer goes straight to **Stereo Out**. On the first Aux, use **Channel EQ** to cut the highs; on the second, use it to cut the lows around the same frequency. Start with the Aux levels matched and bypass other effects while you listen to both returns. Adjust the filters and levels if the crossover sounds thin or boomy, then add the processing you want on each band.
+
+## Make a change over time
+
+1. Select the track and choose **Mix > Show Automation**. Set **Parameter** to **Volume** for a fade, or choose **Pan**, a send, or an effect control.
+2. Click in the graph to add points. For a fade, put the first point where the current level should hold and a lower point where the fade should end. Drag a point to adjust its time or value. Drag the diamond between points to bend the change.
+3. Choose **Read** under **Mode** and play through the change. Right-click an unwanted point to remove it. Use **Clear Lane** only if you want to remove every point for that parameter.
+
+## Shape the sound with built-in effects
+
+Click an empty **Audio FX** slot and search for the effect by name. Click the middle of an occupied slot to bring up its controls. Compare your settings with **Bypass** at a similar loudness so the louder version doesn't automatically sound better.
+
+### 8-band Channel EQ
+
+![Channel EQ with its eight bands, frequency graph, and output meter](screenshots/channel-eq.webp)
+
+Start with a filter: cut lows to remove rumble on a vocal or cut highs to tame a bright return. For a single harsh frequency, narrow a bell band and move it until you hear the problem clearly, then cut it. Use wide, small moves for tone. Keep an eye on the output meter after boosting several bands.
+
+### Compressor
+
+Put **Compressor** on a track with uneven peaks. Lower **Threshold** until the meter shows gain reduction on the loud words or hits, and use **Ratio** to set how strongly they are held back. A slower attack can let the first part of a drum hit through. Set the release so gain recovers before the next hit, then match the bypassed level with makeup gain.
+
+The multi-model faceplate has circuit buttons such as **Studio VCA** and **Vintage Opto**, plus **Meter** and **Graph** views. In this release, the circuit buttons change the highlighted selection only. Use the compression controls and gain-reduction reading to set the sound.
+
+### Plumbline
+
+Insert **Plumbline** on a single-note vocal. Set **Key** and **Scale** for the song, then adjust **Retune Speed**. Start with a slower setting to preserve the slides between notes. Turn it faster if you want the notes to lock in sooner. Use **Humanize** to ease the correction on held notes and **Mix** to blend the result with the original.
+
+For an individual note that keeps landing wrong, use [Flex Pitch](recording-and-arrangement.md#tune-a-recorded-vocal-with-flex-pitch) on the region.
+
+### Tape Delay
+
+Put **Tape Delay** on an Aux for a shared echo, or on a track for repeats that belong only to that part. Set the delay time to leave space between phrases and raise feedback until you hear the number of repeats you want. Keep the repeat level low while you set feedback. On an insert, use the effect's mix control to let the original part through.
+
+When the mix is ready, [check the bounce and export WAV](file-browser-and-export.md#bounce-a-mix-to-wav).
