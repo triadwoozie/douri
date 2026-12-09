@@ -54,6 +54,8 @@ Use **Navigate > Go to Next Marker** or **Go to Previous Marker** during a sessi
 
 ## Fit a recording to the song
 
+### Smart Tempo
+
 Start with a whole audio region. A region that plays only part of a recording, such as one side of a split, can't be analyzed for Smart Tempo.
 
 ![Smart Tempo Editor with detected beats above Adapt Project Tempo and Region Follows Project Tempo](screenshots/smart-tempo.webp)

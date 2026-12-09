@@ -30,9 +30,12 @@ To continue an existing song instead, select it under **Recent** on the Start Sc
 | Inspector | Open **View > Show Inspector** or press `I` to see settings for the selected track and region. |
 | Mixer | Open **View > Show Mixer** or press `X` to balance levels and pan, add effects, and see which tracks are making sound. |
 | Bottom editor dock | Double-click a region to edit it. For a MIDI region, this opens the Piano Roll. **View > Show Editor** opens or closes the editor for the current selection. |
-| Command Finder | Open **Window > Command Finder** or press `Ctrl+Shift+P`. Type part of an action's name to find it. |
 
 The LCD reads **Keep Tempo**. This release has no **Keep / Adapt / Auto** switch in the transport. To make the song follow a recording, use **Adapt Project Tempo** in the Smart Tempo Editor. To keep the song's tempo and fit a recording to it, use **Region Follows Project Tempo**. See [Fit a recording to the song](recording-and-arrangement.md#fit-a-recording-to-the-song) for both workflows.
+
+### Command Finder
+
+Open **Window > Command Finder** or press `Ctrl+Shift+P`. Type part of an action's name and press `Enter` to run the selected action. Search for **User Manual** to open this guide. You can also open it from **Help > User Manual** or by pressing `F1`.
 
 ## Play your first loop
 

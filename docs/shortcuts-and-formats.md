@@ -17,6 +17,7 @@ These keys use **Dōri (Default)** on Linux and Windows. Click outside a text fi
 | Quick Snapshot | `Ctrl+Alt+S` |
 | Quit Dōri | `Ctrl+Q` |
 | Command Finder | `Ctrl+Shift+P` |
+| User Manual | `F1` |
 | Open Collaborate window | `Ctrl+Shift+G` |
 | Show or hide Inspector / Library / Mixer | `I` / `Y` / `X` |
 | Show or hide the selected region's editor / Piano Roll | `E` / `P` |
@@ -100,5 +101,5 @@ To move both locators without changing the length of the Cycle range, choose **N
 | Notation | `.musicxml`, `.xml`, `.mxl` in; MusicXML out | **File > Import > MusicXML Score…** or **File > Export > Score as MusicXML…**. |
 | Software instruments | `.sfz`, `.exs`, SoundFont (`.sf2`) | [Load a sampler instrument or SoundFont](midi-and-instruments.md#choose-an-instrument). Keep required samples with their library. The Media Browser also accepts `.sf3`; use `.sf2` if the bank won't load. |
 | Vocal sequences | `.ust`, `.ustx` in and out | **Window > Aria**. Import a phrase or export the selected part in the [Voicebank & Sequence Manager](aria-vocals.md#import-or-export-a-vocal-sequence). |
-| Voicebanks | UTAU folders, `.zip` or `.uar` archives; DiffSinger packages are recognized but model-only banks do not sing | [Install and select a voicebank](aria-vocals.md#install-and-select-a-voicebank). |
+| Voicebanks | Sample-based voicebank folders with `oto.ini`, `.zip` or `.uar` archives; model-only banks are recognized but do not sing | [Install and select a voicebank](aria-vocals.md#install-and-select-a-voicebank). |
 | Plugins | `.vst3`, `.clap` | Install the right version for your computer and scan it in the [Plugin Manager](plugins.md#add-a-scan-folder). |

@@ -355,7 +355,6 @@ pub(crate) mod tests {
         "Go",
         "Pro Wave",
         "Quit Dōri",
-        "About Dōri",
         "Hide Dōri",
         "Provide Dōri Feedback",
         "Dōri Sound Library",

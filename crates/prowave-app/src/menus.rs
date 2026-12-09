@@ -506,6 +506,7 @@ const WINDOW: &[&str] = &[
     "Bring All to Front",
 ];
 const HELP: &[&str] = &[
+    crate::manual_viewer::COMMAND,
     "Quick Help",
     "Quick Help Window",
     "Logic-style Key Commands…",
@@ -853,6 +854,7 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
         | "Relocate Sound Library…"
         | "Provide Dōri Feedback"
         | "About Dōri"
+        | crate::manual_viewer::COMMAND
         | "Quit Dōri"
         | "Alloy Sync"
         | "Setup…"
@@ -1113,6 +1115,7 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
 
 /// Entries that always work.
 const ALWAYS: &[&str] = &[
+    crate::manual_viewer::COMMAND,
     "Project or Section…",
     "All Tracks as Audio Files…",
     "Pitch Editor",
@@ -1515,6 +1518,7 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
             crate::updater::set_auto_enabled(s.update_auto);
         }
         "About Dōri" => s.show_about = true,
+        crate::manual_viewer::COMMAND => s.manual_viewer.open(),
         "Alloy Sync" => {
             let sample_rate = s
                 .audio_info
@@ -2498,7 +2502,12 @@ mod tests {
                         s.lantern.open,
                         s.capstone.open,
                         s.aria.open,
-                        (s.ripple.open, s.crest.open, s.command_finder.open)
+                        (
+                            s.ripple.open,
+                            s.crest.open,
+                            s.command_finder.open,
+                            s.manual_viewer.is_open()
+                        )
                     )
                 ),
                 (

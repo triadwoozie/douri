@@ -169,6 +169,7 @@ pub fn key_name(key: Key) -> &'static str {
         Key::ArrowRight => "Right",
         Key::Escape => "Esc",
         Key::Tab => "Tab",
+        Key::F1 => "F1",
         Key::Num0 => "0",
         Key::Num1 => "1",
         Key::Num2 => "2",
@@ -401,8 +402,35 @@ pub(crate) enum Scope {
     Regions,
 }
 
+const MANUAL_KEY: Combo = plain(Key::F1);
+
+/// Help is available even when a text field or the project chooser has the keyboard.
+pub(crate) fn manual_requested(ctx: &egui::Context) -> bool {
+    let mut requested = false;
+    ctx.input_mut(|i| {
+        i.events.retain(|event| {
+            if let Event::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                modifiers,
+                ..
+            } = event
+            {
+                if *key == MANUAL_KEY.key && modifiers.is_none() {
+                    requested = true;
+                    return false;
+                }
+            }
+            true
+        });
+    });
+    requested
+}
+
 /// Every key command in Dōri default preset (Logic Pro aligned): the menu entry it runs, its key, and where it works.
 pub(crate) const COMMANDS: &[(&str, Combo, Scope)] = &[
+    (crate::manual_viewer::COMMAND, MANUAL_KEY, Scope::Transport),
     ("Go to Beginning", plain(Key::Enter), Scope::Transport),
     ("Stop", plain(Key::Num0), Scope::Transport),
     ("Rewind", plain(Key::Comma), Scope::Transport),
@@ -601,6 +629,7 @@ pub(crate) const COMMANDS: &[(&str, Combo, Scope)] = &[
 
 /// REAPER-style key command mapping preset.
 pub(crate) const REAPER_COMMANDS: &[(&str, Combo, Scope)] = &[
+    (crate::manual_viewer::COMMAND, MANUAL_KEY, Scope::Transport),
     ("Go to Beginning", plain(Key::W), Scope::Transport),
     ("Go to Beginning", plain(Key::Home), Scope::Transport),
     ("Stop", plain(Key::Num0), Scope::Transport),

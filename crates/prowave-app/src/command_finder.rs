@@ -185,6 +185,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn finder_lists_the_manual_from_help_with_its_shortcut() {
+        let label = crate::manual_viewer::COMMAND;
+        let hits = matches("User Manual", commands(), |_| true);
+        assert_eq!(hits.first(), Some(&("Help", label)));
+        for profile in crate::key_commands::KeymapProfile::ALL {
+            let shortcut = menus::shortcut_with_profile(label, profile).unwrap();
+            assert_eq!(
+                shortcut,
+                egui::KeyboardShortcut::new(Modifiers::NONE, Key::F1)
+            );
+        }
+    }
+
+    #[test]
     fn finder_ranks_shortcut_search_and_omits_unavailable_commands() {
         let entries = [
             ("Track", "Show Musical Typing"),

@@ -79,6 +79,7 @@ mod lookout_ui;
 pub mod lyrics;
 pub mod lyrics_ui;
 mod macro_controls;
+mod manual_viewer;
 mod marbble_panel_host;
 pub mod marker_edit;
 pub mod marker_number;
@@ -429,6 +430,7 @@ pub struct UiState {
     /// MultiMeter analyzer window is open.
     pub show_multimeter: bool,
     pub(crate) command_finder: command_finder::Finder,
+    pub(crate) manual_viewer: manual_viewer::ManualViewer,
     /// Eclipsa Audio Master Renderer window is open.
     pub show_eclipsa_renderer: bool,
     /// Eclipsa Track Spatial Panner window is open.
@@ -643,6 +645,7 @@ impl UiState {
             show_marbble_inst: None,
             show_multimeter: false,
             command_finder: command_finder::Finder::default(),
+            manual_viewer: manual_viewer::ManualViewer::default(),
             show_eclipsa_renderer: false,
             show_eclipsa_panner: false,
             plugin_manager_search: String::new(),
@@ -1885,12 +1888,18 @@ impl eframe::App for App {
             }
         }
 
+        if key_commands::manual_requested(&ctx) {
+            menus::apply(manual_viewer::COMMAND, &mut self.project, &mut self.ui);
+        }
+        self.ui.manual_viewer.handle_escape(&ctx);
         if self.ui.chooser.is_some() {
             // Keep native 100% zoom (self.ui.ui_scale) without shrinking by DESIGN_WIDTH (1480px)
             if (self.ui.ui_scale - ctx.zoom_factor()).abs() > 0.001 {
                 ctx.set_zoom_factor(self.ui.ui_scale);
             }
             self.chooser_ui(ui, &ctx);
+            self.ui.manual_viewer.show(&ctx, &mut self.ui.show_about);
+            show_about_dialog(&ctx, &mut self.ui);
             return;
         }
 
@@ -2631,6 +2640,7 @@ impl eframe::App for App {
         self.show_save_prompt(&ctx);
         self.show_revert_prompt(&ctx);
         self.show_migrate_prompt(&ctx);
+        self.ui.manual_viewer.show(&ctx, &mut self.ui.show_about);
         if let Some(url) = self.ui.open_url.take() {
             ctx.open_url(egui::OpenUrl::new_tab(&url));
         }
@@ -2720,7 +2730,7 @@ fn show_about_dialog(ctx: &egui::Context, ui_state: &mut UiState) {
     }
 
     let mut close = false;
-    crate::liquid_glass::glass_window("About Dōri")
+    crate::liquid_glass::glass_window(i18n::tr("About Dōri"))
         .open(&mut ui_state.show_about)
         .resizable(false)
         .collapsible(false)
@@ -3553,6 +3563,7 @@ fn main() -> eframe::Result {
         Box::new(|cc| {
             let mut fonts = egui::FontDefinitions::default();
             icons::install_fonts(&mut fonts);
+            manual_viewer::install_fonts(&mut fonts);
             cc.egui_ctx.set_fonts(fonts);
             redraw::set_software(cc.wgpu_render_state.as_ref().is_some_and(|rs| {
                 rs.adapter.get_info().device_type == eframe::wgpu::DeviceType::Cpu

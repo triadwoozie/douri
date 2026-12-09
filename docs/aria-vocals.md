@@ -13,11 +13,11 @@ Aria sings the notes and lyrics you write. Use it for a lead you can rewrite wit
 
 ## Install and select a voicebank
 
-1. Open **Window > Aria** to show the **Voicebank & Sequence Manager**. Choose **Choose Voicebank…** for an unpacked UTAU bank, or **Choose Voicebank Archive…** for a `.zip` or `.uar` archive. Select the top folder of a bank, not an individual sample. Use a bank you're licensed to use in your song.
+1. Open **Window > Aria** to show the **Voicebank & Sequence Manager**. Choose **Choose Voicebank…** for an unpacked sample-based bank with `oto.ini` files, or **Choose Voicebank Archive…** for a `.zip` or `.uar` archive. Select the top folder of a bank, not an individual sample. Use a bank you're licensed to use in your song.
 2. Under **Installed Voicebanks**, click its name. **Test Voice** auditions it. With a region open, you can also pick a bank from the Aria toolbar or from **Voicebank** in the editor's **Inspector**.
 3. If the bank has more than one tone or singer setting, use **Voice Color** in the Aria Inspector to choose one. Leave it on **Default** if you aren't sure. Play back a phrase before assigning different colors to different regions.
 
-The manager also recognizes DiffSinger packages and shows them as **DiffSinger ONNX**. You can install and select one the same way, but model-only DiffSinger banks do not sing in this release. For audible playback in Dōri, use a sample-based UTAU bank. Wait for **Ready** after edits. If a particular syllable is silent, check that the bank has a matching sound and try an explicit phoneme.
+The manager also recognizes ONNX voicebank packages. You can install and select one the same way, but model-only banks do not sing in this release. For audible playback in Dōri, use a sample-based bank. Wait for **Ready** after edits. If a particular syllable is silent, check that the bank has a matching sound and try an explicit phoneme.
 
 ## Enter lyrics and fix pronunciation
 
@@ -53,6 +53,6 @@ To write a harmony, create a second vocal track and phrase. In the Aria editor o
 
 1. To bring in a `.ust` or `.ustx`, open **Window > Aria** and choose **Import Sequence…**. If an Aria region is open for editing, the import replaces its notes. If no region is targeted, Dōri creates a region, and a vocal track if one is needed. Leave the project's other tracks at their current tempo and listen for the imported phrase's timing.
 2. Assign a voicebank to the imported part and check the lyrics, pitch, and joins before saving the project.
-3. To share a vocal part for further editing, select its region, open **Window > Aria**, and choose **Export UST…** or **Export USTX…**. This shares the selected region as a sequence for a compatible editor such as UTAU or OpenUTAU; it does not include the voicebank or the recorded result.
+3. To share a vocal part for further editing, select its region, open **Window > Aria**, and choose **Export UST…** or **Export USTX…**. This shares the selected region as a sequence for a compatible editor; it does not include the voicebank or the recorded result.
 
 For someone who needs the sound of the vocal, [export the track as WAV](file-browser-and-export.md#export-tracks-and-stems).
