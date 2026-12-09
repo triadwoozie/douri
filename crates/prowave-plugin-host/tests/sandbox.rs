@@ -83,6 +83,49 @@ fn state_crosses_the_process_boundary() {
 }
 
 #[test]
+fn ladspa_discovery_and_legacy_descriptor_ids_use_the_same_isolated_stereo_processor() {
+    let Some(path) = prowave_ladspa::test_fixture_path() else {
+        return;
+    };
+    let path = Path::new(path);
+    assert!(
+        prowave_plugin_host::installed_in(path.parent().unwrap(), Format::Ladspa)
+            .iter()
+            .any(|p| p == path)
+    );
+    let mut info = scan_file(Format::Ladspa, path)
+        .expect("scan LADSPA fixture")
+        .into_iter()
+        .find(|info| info.name == "Test Gain")
+        .expect("gain descriptor");
+    assert_eq!(info.id, "1234567:gain");
+    let program = Path::new(env!("CARGO_BIN_EXE_prowave-plugin-host"));
+    assert!(matches!(
+        load_sandboxed(
+            &info,
+            48_000.0,
+            64,
+            &program.with_file_name("no-host-binary")
+        ),
+        Err(prowave_plugin_host::Error::Process(_))
+    ));
+    for id in [info.id.clone(), prowave_plugin_host::ladspa_id(0, "gain")] {
+        info.id = id;
+        let plugin = load_sandboxed(&info, 48_000.0, 64, program).expect("isolated LADSPA");
+        assert_eq!(plugin.latency_samples(), 64);
+        assert_eq!(plugin.params()[0].name, "Gain");
+        let mut process = plugin.processor();
+        process.set_offline(true);
+        process.set_param_norm(0, 0.5);
+        let (mut l, mut r) = ([0.5; 64], [-0.25; 64]);
+        process.process(&mut l, &mut r);
+        assert_eq!((l, r), ([0.0; 64], [0.0; 64]));
+        process.process(&mut l, &mut r);
+        assert_eq!((l, r), ([0.25; 64], [-0.125; 64]));
+    }
+}
+
+#[test]
 fn a_plug_in_that_crashes_while_playing_leaves_the_sound_dry() {
     let Some(instance) = fixture() else {
         return;

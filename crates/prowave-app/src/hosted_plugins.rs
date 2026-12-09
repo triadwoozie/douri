@@ -3,8 +3,8 @@
 //!
 //! `prowave-plugin-host` does the hosting. This module keeps what the app needs around it:
 //!
-//! - The **catalog**: every installed CLAP, VST3 and Audio Unit effect, for the Audio FX picker
-//!   and the Plug-in Manager. Listing a CLAP or VST3 file runs its code, so each file is scanned
+//! - The **catalog**: installed CLAP, VST3, Audio Unit, LV2 and LADSPA plug-ins, for the Audio FX
+//!   picker and the Plug-in Manager. Listing a file can run its code, so each file is scanned
 //!   in a child process (`prowave --scan-plugin`): a plug-in that crashes or hangs there costs
 //!   one file, not the session. The result is kept in the configuration folder and a file is
 //!   scanned again only when it changes. Every start reads that cache at once, so the menus
@@ -143,18 +143,21 @@ fn rack() -> MutexGuard<'static, Rack> {
 }
 
 /// The installed plug-in that `info` names: the catalog's entry with the same format and id,
-/// else (for a CLAP or VST3 file) the file itself when it is still at its path. An Audio Unit
+/// or the file itself when it is still at its path. An Audio Unit
 /// is only found in the catalog: the system finds it, not a path.
 fn installed_in(catalog: &[PluginInfo], info: &PluginInfo) -> Option<PluginInfo> {
+    let same_plugin = |c: &&PluginInfo| c.format == info.format && c.id == info.id;
     catalog
         .iter()
-        .find(|c| c.format == info.format && c.id == info.id)
+        .filter(same_plugin)
+        .find(|c| c.path == info.path)
+        .or_else(|| catalog.iter().find(same_plugin))
         .cloned()
         .or_else(|| (info.format != Format::AudioUnit && info.path.exists()).then(|| info.clone()))
 }
 
 /// A hosted plug-in as the engine's effect: the engine's trait on the host's processor.
-struct Hosted(host::Processor);
+pub(crate) struct Hosted(pub(crate) host::Processor, pub(crate) bool);
 
 impl BlockEffect for Hosted {
     fn set_param(&mut self, index: usize, norm: f32) {
@@ -191,13 +194,13 @@ impl BlockEffect for Hosted {
         self.0.reset();
     }
 
-    /// A hosted plug-in keeps its own settings; only automation moves them.
+    /// Hosted inserts keep their own settings. Legacy LADSPA inserts store them in the project.
     fn takes_settings(&self) -> bool {
-        false
+        self.1
     }
 
     fn boxed_clone(&self) -> Option<Box<dyn BlockEffect>> {
-        Some(Box::new(Hosted(self.0.clone())))
+        Some(Box::new(Hosted(self.0.clone(), self.1)))
     }
 
     fn set_offline(&mut self, offline: bool) {
@@ -270,7 +273,7 @@ pub fn fx(plugin: u32, bypass: bool, sample_rate: f32) -> Fx {
     let loaded = with_slot(plugin, |slot| {
         if slot.instance.is_none() || slot.rate != sample_rate {
             let state = match &slot.instance {
-                Some(old) => old.save_state(),
+                Some(old) => old.save_state().or_else(|| slot.saved.clone()),
                 None => slot.saved.clone(),
             };
             match load(&slot.info, sample_rate) {
@@ -300,7 +303,7 @@ pub fn fx(plugin: u32, bypass: bool, sample_rate: f32) -> Fx {
         sample_rate,
     );
     if let Some(processor) = loaded {
-        fx.set_plugin(Box::new(Hosted(processor)));
+        fx.set_plugin(Box::new(Hosted(processor, false)));
     }
     fx
 }
@@ -465,14 +468,18 @@ pub fn instrument_player(plugin: u32, sample_rate: f32) -> Option<Box<dyn Plugin
 
 /// Loads a plug-in in a process of its own, started from this program (`main` hands such a
 /// start to the host first thing), so that a plug-in that crashes while playing takes its
-/// process with it and not Pro Wave. Tests have no app program to start: they load in-process.
-fn load(info: &PluginInfo, sample_rate: f32) -> Result<Instance, host::Error> {
+/// process with it and not Dōri. Tests have no app program to start: they load in-process.
+pub(crate) fn load(info: &PluginInfo, sample_rate: f32) -> Result<Instance, host::Error> {
     let rate = f64::from(sample_rate);
     #[cfg(not(test))]
-    if let Ok(program) = std::env::current_exe() {
-        return host::load_sandboxed(info, rate, PLUGIN_BLOCK, &program);
+    {
+        let program = std::env::current_exe().map_err(|e| host::Error::Process(e.to_string()))?;
+        host::load_sandboxed(info, rate, PLUGIN_BLOCK, &program)
     }
-    host::load(info, rate, PLUGIN_BLOCK)
+    #[cfg(test)]
+    {
+        host::load(info, rate, PLUGIN_BLOCK)
+    }
 }
 
 /// How often a running plug-in's state is put aside, so that one that crashes can be loaded
@@ -612,17 +619,6 @@ pub fn catalog() -> Vec<PluginInfo> {
     rack().catalog.clone()
 }
 
-/// The installed plug-ins found so far, excluding those hidden in the Plug-in Manager.
-pub fn catalog_visible() -> Vec<PluginInfo> {
-    let hidden = hidden_set().lock().unwrap_or_else(|e| e.into_inner());
-    rack()
-        .catalog
-        .iter()
-        .filter(|info| !hidden.contains(&plugin_key(info.format.name(), &info.name)))
-        .cloned()
-        .collect()
-}
-
 /// The installed instrument plug-ins found so far, excluding hidden ones.
 pub fn catalog_instruments() -> Vec<PluginInfo> {
     let hidden = hidden_set().lock().unwrap_or_else(|e| e.into_inner());
@@ -667,13 +663,22 @@ pub fn failed_scans() -> Vec<FailedPlugin> {
 pub fn retry_failed() {
     {
         let mut rack = rack();
+        if matches!(rack.scan, Scan::Running(..)) {
+            return;
+        }
         rack.files
             .retain(|f| !(f.plugins.is_empty() && f.error.is_some()));
-        if matches!(rack.scan, Scan::Done) {
-            rack.scan = Scan::NotStarted;
-        }
+        rack.scan = Scan::NotStarted;
     }
-    scan(false);
+    #[cfg(not(test))]
+    if let Some(file) = crate::plugins::quarantine_file() {
+        let mut quarantine = crate::plugins::Quarantine::load(&file);
+        for path in quarantine.blocked() {
+            quarantine.release(&path);
+        }
+        let _ = quarantine.save(&file);
+    }
+    start_scan(false, false);
 }
 
 pub fn scan_status() -> Scan {
@@ -685,6 +690,9 @@ pub fn status_for(info: &PluginInfo) -> &'static str {
     let rack = rack();
     for slot in &rack.slots {
         if slot.info.format == info.format && slot.info.id == info.id {
+            if slot.instance.as_ref().is_some_and(Instance::crashed) {
+                return "Crashed";
+            }
             if let Some(err) = &slot.error {
                 let err_lower = err.to_lowercase();
                 if err_lower.contains("crash")
@@ -780,7 +788,6 @@ pub fn run_scan_if_requested(args: &[std::ffi::OsString]) -> bool {
     true
 }
 
-#[cfg(not(test))]
 /// When `path` was last changed, in seconds (0 when unknown), to tell a new version of a
 /// plug-in from the one in the cache. A bundle is a folder: its program is what changes.
 fn stamp(path: &Path) -> u64 {
@@ -793,6 +800,32 @@ fn stamp(path: &Path) -> u64 {
     };
     let inner = path.join("Contents");
     of(path).max(if inner.is_dir() { of(&inner) } else { 0 })
+}
+
+fn scan_stamp(format: Format, path: &Path) -> u64 {
+    if !matches!(format, Format::Lv2 | Format::Ladspa) {
+        return stamp(path);
+    }
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    fn hash_bundle(path: &Path, depth: u8, hash: &mut DefaultHasher) {
+        if let Ok(meta) = path.metadata() {
+            path.hash(hash);
+            meta.modified().ok().hash(hash);
+            meta.len().hash(hash);
+            if depth > 0 && meta.is_dir() {
+                if let Ok(entries) = path.read_dir() {
+                    let mut children: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+                    children.sort_unstable();
+                    for child in children {
+                        hash_bundle(&child, depth - 1, hash);
+                    }
+                }
+            }
+        }
+    }
+    let mut hash = DefaultHasher::new();
+    hash_bundle(path, if format == Format::Lv2 { 4 } else { 0 }, &mut hash);
+    hash.finish()
 }
 
 /// One scanned file as the cache keeps it.
@@ -1102,18 +1135,18 @@ fn read_cache() -> Vec<Scanned> {
     Vec::new()
 }
 
-/// The CLAP and VST3 files on disk now, with their stamps. Audio Units are not files.
+/// The plug-in files on disk now, with their stamps. Audio Units are not files.
 #[cfg(not(test))]
 fn on_disk_files() -> Vec<Found> {
     let mut files = Vec::new();
     let mut seen = std::collections::HashSet::new();
 
-    for format in [Format::Clap, Format::Vst3, Format::Lv2] {
+    for format in Format::FILE_FORMATS {
         for path in host::installed(format) {
             if seen.insert((format, path.clone())) {
                 files.push(Found {
                     format,
-                    stamp: stamp(&path),
+                    stamp: scan_stamp(format, &path),
                     path,
                 });
             }
@@ -1121,12 +1154,12 @@ fn on_disk_files() -> Vec<Found> {
     }
 
     for custom_dir in custom_paths() {
-        for format in [Format::Clap, Format::Vst3, Format::Lv2] {
+        for format in Format::FILE_FORMATS {
             for path in host::installed_in(&custom_dir, format) {
                 if seen.insert((format, path.clone())) {
                     files.push(Found {
                         format,
-                        stamp: stamp(&path),
+                        stamp: scan_stamp(format, &path),
                         path,
                     });
                 }
@@ -1222,6 +1255,10 @@ fn scan_in_child(format: Format, path: &Path) -> Result<Vec<PluginInfo>, String>
 /// the menus list its plug-ins at once. With `again`, every file is scanned anew (the Plug-in
 /// Manager's Rescan), and the catalog stays as it is until each file is done.
 pub fn scan(again: bool) {
+    start_scan(again, !again);
+}
+
+fn start_scan(again: bool, read_disk_cache: bool) {
     {
         let mut rack = rack();
         match rack.scan {
@@ -1230,11 +1267,11 @@ pub fn scan(again: bool) {
             _ => rack.scan = Scan::Running(0, 0),
         }
     }
-    if !again {
+    if read_disk_cache {
         // The cache is small, so reading it here is quick. A file that is gone is left out now.
         let cached: Vec<Scanned> = read_cache()
             .into_iter()
-            .filter(|f| f.path.exists())
+            .filter(|f| f.format.available() && f.path.exists())
             .collect();
         let mut rack = rack();
         rack.files = cached;
@@ -1267,9 +1304,29 @@ fn run_scan(again: bool) {
         rack.rebuild();
     }
     let total = plan.scan.len();
+    let quarantine_file = crate::plugins::quarantine_file();
+    let prior_quarantine = quarantine_file
+        .as_deref()
+        .map(crate::plugins::Quarantine::load)
+        .unwrap_or_default();
+    let mut quarantine = prior_quarantine.clone();
     for (done, file) in plan.scan.into_iter().enumerate() {
         // Listed outside the rack's lock: a child process can take a while.
-        let (plugins, error) = match scan_in_child(file.format, &file.path) {
+        let ladspa = file.format == Format::Ladspa;
+        let result = if ladspa && quarantine.is_blocked(&file.path) {
+            Err("Quarantined after three failed scans".to_string())
+        } else {
+            let result = scan_in_child(file.format, &file.path);
+            if ladspa {
+                if result.is_ok() {
+                    quarantine.record_success(&file.path);
+                } else {
+                    quarantine.record_failure(&file.path);
+                }
+            }
+            result
+        };
+        let (plugins, error) = match result {
             Ok(list) => (list, None),
             Err(reason) => (Vec::new(), Some(reason)),
         };
@@ -1292,6 +1349,15 @@ fn run_scan(again: bool) {
         rack.rebuild();
         rack.scan = Scan::Running(done + 1, total);
     }
+    if let Some(path) = quarantine_file
+        .as_deref()
+        .filter(|_| quarantine != prior_quarantine)
+    {
+        if let Err(error) = quarantine.save(path) {
+            tracing::warn!(path = %path.display(), %error, "cannot save plug-in quarantine");
+        }
+    }
+    crate::plugins::invalidate_descriptions();
     let files = rack().files.clone();
     if let Some(file) = cache_file() {
         if let Some(dir) = file.parent() {
@@ -1319,6 +1385,49 @@ mod tests {
             path: PathBuf::from("/plug-ins/test.clap"),
             category: PluginCategory::Effect,
         }
+    }
+
+    #[test]
+    fn lv2_and_ladspa_share_the_persistent_scan_cache() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bundle = tmp.path().join("Test.lv2");
+        std::fs::create_dir(&bundle).unwrap();
+        let ttl = bundle.join("effect.ttl");
+        let lib = tmp.path().join("ladspa.so");
+        std::fs::write(&ttl, "old").unwrap();
+        std::fs::write(&lib, "ladspa").unwrap();
+        let cached: Vec<_> = [
+            (Format::Lv2, bundle.clone(), "urn:fixture:effect"),
+            (Format::Ladspa, lib, "1234567:gain"),
+        ]
+        .into_iter()
+        .map(|(format, path, id)| Scanned {
+            format,
+            stamp: scan_stamp(format, &path),
+            plugins: vec![PluginInfo {
+                format,
+                path: path.clone(),
+                id: id.into(),
+                ..info("Gain")
+            }],
+            path,
+            error: None,
+        })
+        .collect();
+        let read = parse_json_cache(&cache_to_json(&cached)).unwrap();
+        assert_eq!(read, cached);
+        std::fs::write(&ttl, "replacement metadata").unwrap();
+        let on_disk: Vec<_> = read
+            .iter()
+            .map(|file| Found {
+                format: file.format,
+                path: file.path.clone(),
+                stamp: scan_stamp(file.format, &file.path),
+            })
+            .collect();
+        let changes = plan(&read, &on_disk, false);
+        assert_eq!(changes.scan, vec![on_disk[0].clone()]);
+        assert!(changes.forget.is_empty());
     }
 
     #[test]

@@ -48,6 +48,73 @@ const HINT_DEFAULT_440: c_int = 0x2c0;
 /// The sample rate used to scale `LADSPA_HINT_SAMPLE_RATE` defaults in [`PluginInfo`]. A plug-in
 /// instance still gets the session's real rate.
 const METADATA_RATE: f32 = 44_100.0;
+/// Maximum audio inputs or outputs the stereo insert host can route.
+pub const MAX_AUDIO_PORTS: usize = 4;
+
+/// The LADSPA search path for a plug-in manager, using `LADSPA_PATH` when set.
+pub fn search_paths() -> Vec<std::path::PathBuf> {
+    use std::path::PathBuf;
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    if let Some(paths) = std::env::var_os("LADSPA_PATH") {
+        let paths: Vec<_> = std::env::split_paths(&paths)
+            .filter(|p| !p.as_os_str().is_empty())
+            .collect();
+        if !paths.is_empty() {
+            return paths;
+        }
+    }
+    let mut paths = Vec::new();
+    #[cfg(target_os = "linux")]
+    {
+        paths.extend(
+            [
+                "/usr/local/lib/ladspa",
+                "/usr/local/lib64/ladspa",
+                "/usr/lib/ladspa",
+                "/usr/lib64/ladspa",
+            ]
+            .map(PathBuf::from),
+        );
+        #[cfg(target_env = "gnu")]
+        paths.push(PathBuf::from(format!(
+            "/usr/lib/{}-linux-gnu/ladspa",
+            std::env::consts::ARCH
+        )));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        paths.push(PathBuf::from("/Library/Audio/Plug-Ins/LADSPA"));
+        paths.extend(
+            home.as_ref()
+                .map(|h| h.join("Library/Audio/Plug-Ins/LADSPA")),
+        );
+        paths.push(PathBuf::from("/usr/local/lib/ladspa"));
+    }
+    paths.extend(home.map(|h| h.join(".ladspa")));
+    paths
+}
+
+/// Shared libraries directly inside `dir`, sorted by name.
+pub fn library_files(dir: &Path) -> Vec<std::path::PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<_> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.is_file()
+                && p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                    (cfg!(unix) && e.eq_ignore_ascii_case("so"))
+                        || (cfg!(target_os = "macos") && e.eq_ignore_ascii_case("dylib"))
+                        || (cfg!(windows) && e.eq_ignore_ascii_case("dll"))
+                })
+        })
+        .take(4096)
+        .collect();
+    files.sort();
+    files
+}
 
 /// The C layout of `LADSPA_Descriptor`.
 #[repr(C)]
@@ -180,6 +247,96 @@ pub struct PortInfo {
     pub logarithmic: bool,
 }
 
+/// A LADSPA input control and its mapping to a generic host's normalized parameter.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ControlInfo {
+    pub name: String,
+    pub port: usize,
+    pub min: f32,
+    pub max: f32,
+    pub default: f32,
+    pub toggled: bool,
+    pub integer: bool,
+    pub log: bool,
+}
+
+impl ControlInfo {
+    /// The range this control moves through (an invalid range becomes 0 to 1).
+    pub fn range(&self) -> (f32, f32) {
+        if !self.toggled && self.min.is_finite() && self.max.is_finite() && self.min < self.max {
+            (self.min, self.max)
+        } else {
+            (0.0, 1.0)
+        }
+    }
+
+    /// Clamps a literal value, rounding integer and toggle controls.
+    pub fn clamp(&self, value: f32) -> f32 {
+        let (lo, hi) = self.range();
+        let v = if value.is_finite() { value } else { lo }.clamp(lo, hi);
+        if self.toggled {
+            if v >= 0.5 {
+                1.0
+            } else {
+                0.0
+            }
+        } else if self.integer {
+            v.round().clamp(lo.ceil(), hi.floor().max(lo.ceil()))
+        } else {
+            v
+        }
+    }
+
+    /// The control value at position `norm` (0 to 1).
+    pub fn at_norm(&self, norm: f32) -> f32 {
+        let (lo, hi) = self.range();
+        let t = if norm.is_finite() {
+            norm.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.clamp(if self.log && lo > 0.0 {
+            (lo.ln() * (1.0 - t) + hi.ln() * t).exp()
+        } else {
+            lo + (hi - lo) * t
+        })
+    }
+
+    /// The normalized position (0 to 1) of a control value.
+    pub fn to_norm(&self, value: f32) -> f32 {
+        let (lo, hi) = self.range();
+        let v = self.clamp(value);
+        let t = if self.log && lo > 0.0 {
+            (v.ln() - lo.ln()) / (hi.ln() - lo.ln())
+        } else {
+            (v - lo) / (hi - lo)
+        };
+        if t.is_finite() {
+            t.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+
+    /// Text for a literal value in the host's generic effect window.
+    pub fn text(&self, value: f32) -> String {
+        if self.toggled {
+            return if value >= 0.5 { "On" } else { "Off" }.to_string();
+        }
+        if self.integer {
+            return format!("{}", value.round() as i64);
+        }
+        let a = value.abs();
+        if a >= 1000.0 {
+            format!("{value:.0}")
+        } else if a >= 100.0 {
+            format!("{value:.1}")
+        } else {
+            format!("{value:.2}")
+        }
+    }
+}
+
 /// One plug-in class.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PluginInfo {
@@ -237,6 +394,41 @@ impl Library {
     /// Every class the library exports, in descriptor order.
     pub fn plugins(&self) -> &[PluginInfo] {
         &self.inner.plugins
+    }
+
+    /// Input controls in port order, scaled for the rate of the instance they will drive.
+    pub fn control_inputs(&self, index: usize, sample_rate: u32) -> Vec<ControlInfo> {
+        let Some(info) = self.inner.plugins.get(index) else {
+            return Vec::new();
+        };
+        // SAFETY: this descriptor comes from our mapped library; its port tables remain valid.
+        let raw = unsafe { &*self.inner.descriptors[index] };
+        info.ports
+            .iter()
+            .filter(|p| p.kind == PortKind::ControlInput)
+            .map(|p| {
+                // SAFETY: the port index was read from this descriptor's own port table.
+                let hint = unsafe {
+                    raw.port_range_hints
+                        .as_ref()
+                        .map(|_| &*raw.port_range_hints.add(p.index))
+                };
+                let (min, max, default) = hint.map_or((p.min, p.max, p.default), |h| {
+                    let h = hint_values(h, sample_rate as f32);
+                    (h.min, h.max, h.default)
+                });
+                ControlInfo {
+                    name: p.name.clone(),
+                    port: p.index,
+                    min,
+                    max,
+                    default,
+                    toggled: p.toggled,
+                    integer: p.integer,
+                    log: p.logarithmic,
+                }
+            })
+            .collect()
     }
 
     /// Instantiates class `index` at `sample_rate`.

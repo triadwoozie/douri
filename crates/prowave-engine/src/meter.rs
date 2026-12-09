@@ -244,8 +244,41 @@ const SUB_BLOCKS: usize = 30; // 3 s of 100 ms sub-blocks
 const HIST_MIN: f32 = -70.0;
 const HIST_STEP: f32 = 0.05;
 const HIST_BINS: usize = 1800; // -70 .. +20 LUFS
-const TP_PHASES: usize = 4;
-const TP_TAPS: usize = 12;
+pub(crate) const TP_PHASES: usize = 4;
+pub(crate) const TP_TAPS: usize = 12;
+
+pub(crate) fn true_peak_kernel() -> [[f32; TP_PHASES]; TP_TAPS] {
+    let mut coefficients = [[0.0; TP_PHASES]; TP_TAPS];
+    let total = (TP_TAPS * TP_PHASES) as f64;
+    for (i, value) in coefficients.iter_mut().flatten().enumerate() {
+        let t = (i as f64 - (total - 1.0) * 0.5) / TP_PHASES as f64;
+        let z = std::f64::consts::PI * t;
+        let sinc = if z.abs() < 1e-12 { 1.0 } else { z.sin() / z };
+        let x = i as f64 / (total - 1.0);
+        let w = 0.42 - 0.5 * (std::f64::consts::TAU * x).cos()
+            + 0.08 * (2.0 * std::f64::consts::TAU * x).cos();
+        *value = (sinc * w) as f32;
+    }
+    for p in 0..TP_PHASES {
+        let sum: f32 = coefficients.iter().map(|tap| tap[p]).sum();
+        for tap in &mut coefficients {
+            tap[p] /= sum;
+        }
+    }
+    coefficients
+}
+
+pub(crate) fn true_peak_4x(kernel: &[[f32; TP_PHASES]; TP_TAPS], history: &[f32; TP_TAPS]) -> f32 {
+    let mut phases = [0.0f32; TP_PHASES];
+    for (tap, s) in kernel.iter().zip(history) {
+        for (acc, k) in phases.iter_mut().zip(tap) {
+            *acc += k * s;
+        }
+    }
+    phases
+        .iter()
+        .fold(history[0].abs(), |peak, value| peak.max(value.abs()))
+}
 
 /// ITU-R BS.1770 / EBU R128 loudness meter.
 #[derive(Debug, Clone)]
@@ -328,35 +361,6 @@ impl LoudnessMeter {
         };
         let [c1, c2] = k_weighting(sr);
         // Interpolation filter: windowed sinc at the original Nyquist, split into 4 phases.
-        let mut tp_coefs = [[0.0f32; TP_PHASES]; TP_TAPS];
-        let total = TP_TAPS * TP_PHASES;
-        let center = (total as f64 - 1.0) / 2.0;
-        for i in 0..total {
-            let t = (i as f64 - center) / TP_PHASES as f64;
-            let sinc = if t.abs() < 1e-12 {
-                1.0
-            } else {
-                (std::f64::consts::PI * t).sin() / (std::f64::consts::PI * t)
-            };
-            let x = i as f64 / (total as f64 - 1.0);
-            let w = 0.42 - 0.5 * (2.0 * std::f64::consts::PI * x).cos()
-                + 0.08 * (4.0 * std::f64::consts::PI * x).cos();
-            if let Some(slot) = tp_coefs
-                .get_mut(i / TP_PHASES)
-                .and_then(|tap| tap.get_mut(i % TP_PHASES))
-            {
-                *slot = (sinc * w) as f32;
-            }
-        }
-        for p in 0..TP_PHASES {
-            let s: f32 = tp_coefs.iter().filter_map(|tap| tap.get(p)).sum();
-            if s.abs() > 1e-6 {
-                tp_coefs
-                    .iter_mut()
-                    .filter_map(|tap| tap.get_mut(p))
-                    .for_each(|c| *c /= s);
-            }
-        }
         Self {
             sr,
             weights,
@@ -369,7 +373,7 @@ impl LoudnessMeter {
             sub_filled: 0,
             hist_count: vec![0; HIST_BINS],
             hist_energy: vec![0.0; HIST_BINS],
-            tp_coefs,
+            tp_coefs: true_peak_kernel(),
             tp_hist: vec![[0.0; 2 * TP_TAPS]; channels],
             tp_pos: vec![0; channels],
             true_peak: 0.0,
@@ -504,16 +508,7 @@ impl LoudnessMeter {
         else {
             return;
         };
-        let mut y = [0.0f32; TP_PHASES];
-        for (cs, s) in self.tp_coefs.iter().zip(w) {
-            for (acc, k) in y.iter_mut().zip(cs) {
-                *acc += k * s;
-            }
-        }
-        let mut peak = x.abs();
-        for v in y {
-            peak = peak.max(v.abs());
-        }
+        let peak = true_peak_4x(&self.tp_coefs, w);
         if peak > self.true_peak {
             self.true_peak = peak;
         }

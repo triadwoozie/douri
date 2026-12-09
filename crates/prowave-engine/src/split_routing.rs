@@ -117,6 +117,7 @@ impl Default for SplitConfig {
 }
 
 /// Fixed-buffer dual-bus splitter and mixer for Stomp Board / Amp-Cabinet routing.
+#[derive(Clone, Debug)]
 pub struct SplitBusRouter {
     sample_rate: f32,
     crossover_hz: f32,
@@ -158,6 +159,22 @@ impl SplitBusRouter {
                 bq.reset();
             }
         }
+    }
+
+    pub(crate) fn split_frame(
+        &mut self,
+        l: f32,
+        r: f32,
+        mode: SplitMode,
+    ) -> ((f32, f32), (f32, f32)) {
+        if mode == SplitMode::Parallel {
+            return ((l, r), (l, r));
+        }
+        let [[l1, l2, h1, h2], [l3, l4, h3, h4]] = &mut self.filters;
+        (
+            (l2.run(l1.run(l)), l4.run(l3.run(r))),
+            (h2.run(h1.run(l)), h4.run(h3.run(r))),
+        )
     }
 
     /// Splits `(left, right)` into Bus A and Bus B, runs `process_a` and `process_b` on each bus,
@@ -218,27 +235,32 @@ impl SplitBusRouter {
             process_a(&mut al[..n], &mut ar[..n]);
             process_b(&mut bl[..n], &mut br[..n]);
 
-            let mix = cfg.mix.clamp(0.0, 1.0);
-            let (ga, gb) = match cfg.mix_mode {
-                BusMixMode::AOnly => (mix * 2.0, 0.0),
-                BusMixMode::BOnly => (0.0, mix * 2.0),
-                BusMixMode::AB => ((1.0 - mix) * 2.0, mix * 2.0),
-            };
-            let pan = |p: f32| {
-                let p = p.clamp(-1.0, 1.0);
-                ((1.0 - p).min(1.0), (1.0 + p).min(1.0))
-            };
-            let (pal, par) = pan(cfg.pan_a);
-            let (pbl, pbr) = pan(cfg.pan_b);
-
             for i in 0..n {
-                l_chunk[i] = 0.5 * (al[i] * ga * pal + bl[i] * gb * pbl);
-                r_chunk[i] = 0.5 * (ar[i] * ga * par + br[i] * gb * pbr);
+                (l_chunk[i], r_chunk[i]) = mix_frame((al[i], ar[i]), (bl[i], br[i]), cfg);
             }
 
             offset += n;
         }
     }
+}
+
+pub(crate) fn mix_frame(a: (f32, f32), b: (f32, f32), cfg: SplitConfig) -> (f32, f32) {
+    let pan = |p: f32| {
+        let p = p.clamp(-1.0, 1.0);
+        ((1.0 - p).min(1.0), (1.0 + p).min(1.0))
+    };
+    let (al, ar) = pan(cfg.pan_a);
+    let (bl, br) = pan(cfg.pan_b);
+    let mix = cfg.mix.clamp(0.0, 1.0);
+    let (ga, gb) = match cfg.mix_mode {
+        BusMixMode::AOnly => (mix, 0.0),
+        BusMixMode::AB if cfg.split_mode == SplitMode::Crossover => {
+            ((2.0 * (1.0 - mix)).min(1.0), (2.0 * mix).min(1.0))
+        }
+        BusMixMode::AB => (1.0 - mix, mix),
+        BusMixMode::BOnly => (0.0, mix),
+    };
+    (a.0 * ga * al + b.0 * gb * bl, a.1 * ga * ar + b.1 * gb * br)
 }
 
 #[cfg(test)]
@@ -281,5 +303,7 @@ mod tests {
         router.process(&mut l, &mut r, cfg, |_, _| {}, |_, _| {});
         assert!(l.iter().all(|v| v.is_finite()));
         assert!(r.iter().all(|v| v.is_finite()));
+        let rms = |s: &[f32]| (s.iter().map(|x| x * x).sum::<f32>() / s.len() as f32).sqrt();
+        assert!((rms(&l[128..]) - FRAC_1_SQRT_2).abs() < 0.02);
     }
 }

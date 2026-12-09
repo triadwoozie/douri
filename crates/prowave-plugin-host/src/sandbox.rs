@@ -5,12 +5,10 @@
 //! Two halves, both here. [`Remote`] is the side inside Pro Wave. [`serve`] is the plug-in's
 //! process: it loads the plug-in the ordinary way ([`crate::load`]) and answers.
 //!
-//! **Sound** crosses in shared memory. The audio thread writes a block, raises a semaphore and
-//! spins until the other process has answered (about the time of a thread switch). If the
-//! answer does not come in [`WAIT`], that block passes dry and no more are sent until the
-//! plug-in has caught up, so a plug-in that hangs costs one late block and is then out of the
-//! way. Nothing on the audio thread allocates or takes a lock; raising the semaphore is its one
-//! system call for each block.
+//! **Sound** crosses in shared memory. LV2 and LADSPA submit a block and read its answer one
+//! block later, without waiting in real time. Other formats preserve the same-block exchange,
+//! spinning at most [`WAIT`] for an answer. A slow plug-in passes dry and is not given a new
+//! block until it catches up. The real-time path does not allocate or take a lock.
 //!
 //! **Everything else** (parameters, state, the window) is lines of text on the process's pipes:
 //! a request gets one answer (`r` lines), and the process reports what changes on its own (`e`
@@ -343,6 +341,35 @@ struct AudioSide {
     offline: bool,
     /// Where the song is at the next block's first frame.
     position: crate::SongPosition,
+    pipeline: Option<Box<Pipeline>>,
+}
+
+/// One block of storage swaps from delayed dry output to incoming audio as it is consumed.
+/// This preserves a fixed delay even when the caller splits a block across several calls.
+struct Pipeline {
+    dry: [Vec<f32>; 2],
+    frames: usize,
+    queued: bool,
+    wet: bool,
+}
+
+impl Pipeline {
+    fn new(block: usize) -> Box<Self> {
+        Box::new(Self {
+            dry: [vec![0.0; block], vec![0.0; block]],
+            frames: 0,
+            queued: false,
+            wet: false,
+        })
+    }
+
+    fn reset(&mut self) {
+        self.dry[0].fill(0.0);
+        self.dry[1].fill(0.0);
+        self.frames = 0;
+        self.queued = false;
+        self.wet = false;
+    }
 }
 
 /// A plug-in running in its own process, seen from Pro Wave.
@@ -356,6 +383,7 @@ pub(crate) struct Remote {
     pipes: Mutex<Pipes>,
     map: Map,
     wake: Wake,
+    pipeline_block: usize,
     audio: UnsafeCell<AudioSide>,
 }
 
@@ -472,6 +500,7 @@ impl Remote {
             *known = values;
         }
         mirror.latency.store(latency, Ordering::Relaxed);
+        let pipelined = matches!(info.format, crate::Format::Lv2 | crate::Format::Ladspa);
         Ok(Arc::new(Remote {
             info: info.clone(),
             params,
@@ -481,6 +510,7 @@ impl Remote {
             pipes: Mutex::new(pipes),
             map,
             wake,
+            pipeline_block: if pipelined { block } else { 0 },
             audio: UnsafeCell::new(AudioSide {
                 behind: false,
                 pending: 0,
@@ -494,6 +524,7 @@ impl Remote {
                 }; MAX_MIDI_EVENTS],
                 offline: false,
                 position: crate::SongPosition::default(),
+                pipeline: pipelined.then(|| Pipeline::new(block)),
             }),
         }))
     }
@@ -566,7 +597,7 @@ impl Remote {
     }
 
     pub(crate) fn latency_samples(&self) -> usize {
-        self.mirror.latency.load(Ordering::Relaxed)
+        self.pipeline_block + self.mirror.latency.load(Ordering::Relaxed)
     }
 
     pub(crate) fn save_state(&self) -> Option<Vec<u8>> {
@@ -743,6 +774,11 @@ impl RemoteProcessor {
         let audio = self.audio();
         // SAFETY: `remote` points into the `Arc` this handle holds.
         let remote = unsafe { &*remote };
+        if let Some(mut pipeline) = audio.pipeline.take() {
+            Self::process_pipeline(remote, audio, &mut pipeline, left, right);
+            audio.pipeline = Some(pipeline);
+            return;
+        }
         let shared = remote.map.get();
         let frames = left.len().min(right.len()).min(MAX_BLOCK);
         if frames == 0 || remote.crashed() {
@@ -755,6 +791,74 @@ impl RemoteProcessor {
             }
             audio.behind = false;
         }
+        let asked = Self::submit(remote, audio, &left[..frames], &right[..frames], events);
+        if !Self::answer_ready(remote, asked, audio.offline) {
+            audio.behind = true;
+            return;
+        }
+        for (i, (l, r)) in left
+            .iter_mut()
+            .zip(right.iter_mut())
+            .enumerate()
+            .take(frames)
+        {
+            *l = Self::sample(shared, 0, i);
+            *r = Self::sample(shared, 1, i);
+        }
+    }
+
+    fn process_pipeline(
+        remote: &Remote,
+        audio: &mut AudioSide,
+        pipeline: &mut Pipeline,
+        left: &mut [f32],
+        right: &mut [f32],
+    ) {
+        let shared = remote.map.get();
+        for (left, right) in left.iter_mut().zip(right) {
+            let frame = pipeline.frames;
+            if frame == 0 {
+                let asked = shared.asked.load(Ordering::Relaxed);
+                pipeline.wet = pipeline.queued
+                    && (if audio.offline {
+                        Self::answer_ready(remote, asked, true)
+                    } else {
+                        shared.done.load(Ordering::Acquire) == asked
+                    });
+            }
+            let dry_l = std::mem::replace(&mut pipeline.dry[0][frame], *left);
+            let dry_r = std::mem::replace(&mut pipeline.dry[1][frame], *right);
+            *left = if pipeline.wet {
+                Self::sample(shared, 0, frame)
+            } else {
+                dry_l
+            };
+            *right = if pipeline.wet {
+                Self::sample(shared, 1, frame)
+            } else {
+                dry_r
+            };
+            pipeline.frames += 1;
+            if pipeline.frames == remote.pipeline_block {
+                pipeline.queued = !remote.crashed()
+                    && shared.done.load(Ordering::Acquire) == shared.asked.load(Ordering::Relaxed);
+                if pipeline.queued {
+                    let [left, right] = &pipeline.dry;
+                    Self::submit(remote, audio, left, right, &[]);
+                }
+                pipeline.frames = 0;
+            }
+        }
+    }
+
+    fn submit(
+        remote: &Remote,
+        audio: &mut AudioSide,
+        left: &[f32],
+        right: &[f32],
+        events: &[crate::MidiEvent],
+    ) -> u32 {
+        let shared = remote.map.get();
         for (slot, (index, norm)) in shared.changes.iter().zip(&audio.changes[..audio.pending]) {
             slot[0].store(*index, Ordering::Relaxed);
             slot[1].store(norm.to_bits(), Ordering::Relaxed);
@@ -777,24 +881,25 @@ impl RemoteProcessor {
             slot[1].store(packed[1], Ordering::Relaxed);
         }
         shared.midi_count.store(m as u32, Ordering::Relaxed);
-        for (i, (l, r)) in left.iter().zip(right.iter()).enumerate().take(frames) {
+        for (i, (l, r)) in left.iter().zip(right.iter()).enumerate() {
             shared.audio[0][i].store(l.to_bits(), Ordering::Relaxed);
             shared.audio[1][i].store(r.to_bits(), Ordering::Relaxed);
         }
         for (slot, word) in shared.position.iter().zip(audio.position.to_words()) {
             slot.store(word, Ordering::Relaxed);
         }
-        shared.frames.store(frames as u32, Ordering::Relaxed);
-        let asked = asked.wrapping_add(1);
+        shared.frames.store(left.len() as u32, Ordering::Relaxed);
+        let asked = shared.asked.load(Ordering::Relaxed).wrapping_add(1);
         shared.asked.store(asked, Ordering::Release);
         remote.wake.post();
+        asked
+    }
 
-        // The answer takes about a thread switch: spin, looking at the clock now and then.
-        // Offline, nothing is real time: the wait yields the processor instead, and only a
-        // plug-in that has died (or hung for `OFFLINE_WAIT`) is given up.
+    fn answer_ready(remote: &Remote, asked: u32, offline: bool) -> bool {
+        let shared = remote.map.get();
+        let limit = if offline { OFFLINE_WAIT } else { WAIT };
         let started = Instant::now();
         let mut spins = 0u32;
-        let offline = audio.offline;
         while shared.done.load(Ordering::Acquire) != asked {
             if offline {
                 std::thread::yield_now();
@@ -802,27 +907,19 @@ impl RemoteProcessor {
                 std::hint::spin_loop();
             }
             spins = spins.wrapping_add(1);
-            if spins.is_multiple_of(256) {
-                let limit = if offline { OFFLINE_WAIT } else { WAIT };
-                if started.elapsed() > limit || remote.crashed() {
-                    audio.behind = true;
-                    return;
-                }
+            if spins.is_multiple_of(256) && (started.elapsed() > limit || remote.crashed()) {
+                return false;
             }
         }
-        for (i, (l, r)) in left
-            .iter_mut()
-            .zip(right.iter_mut())
-            .enumerate()
-            .take(frames)
-        {
-            let (a, b) = (
-                f32::from_bits(shared.audio[0][i].load(Ordering::Relaxed)),
-                f32::from_bits(shared.audio[1][i].load(Ordering::Relaxed)),
-            );
-            // Whatever the other process wrote, only sound goes on.
-            *l = if a.is_finite() { a } else { 0.0 };
-            *r = if b.is_finite() { b } else { 0.0 };
+        true
+    }
+
+    fn sample(shared: &Shared, channel: usize, index: usize) -> f32 {
+        let sample = f32::from_bits(shared.audio[channel][index].load(Ordering::Relaxed));
+        if sample.is_finite() {
+            sample
+        } else {
+            0.0
         }
     }
 
@@ -840,6 +937,15 @@ impl RemoteProcessor {
             return;
         }
         let audio = self.audio();
+        if audio.pipeline.is_some() {
+            if let Some((_, value)) = audio.changes[..audio.pending]
+                .iter_mut()
+                .find(|(known, _)| *known == index as u32)
+            {
+                *value = norm.clamp(0.0, 1.0);
+                return;
+            }
+        }
         if audio.pending < MAX_CHANGES {
             audio.changes[audio.pending] = (index as u32, norm.clamp(0.0, 1.0));
             audio.pending += 1;
@@ -852,6 +958,9 @@ impl RemoteProcessor {
 
     pub(crate) fn reset(&mut self) {
         self.0.map.get().reset.store(1, Ordering::Release);
+        if let Some(pipeline) = &mut self.audio().pipeline {
+            pipeline.reset();
+        }
     }
 }
 

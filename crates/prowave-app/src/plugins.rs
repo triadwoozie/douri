@@ -1,16 +1,11 @@
-//! LADSPA effects in the app: which plug-ins the computer has (the catalogue, filled by a
-//! background scan), which ones the open project uses (a short table, so an insert stays a small
-//! copyable value), and starting them for the engine.
-//!
-//! Logic Pro equivalent: the Plug-in Manager and the plug-in menu of an Audio FX slot. A LADSPA
-//! library is native code, so every library is read in a child process with a time limit (a copy
-//! of this program started with `--scan-ladspa`); one that crashes or hangs three times is put
-//! in `quarantine.json` in the config folder and left alone. Plug-ins that play inside the
-//! program (`prowave-ladspa` does the loading and the calls) can still crash it while they run;
-//! that is the limit of hosting in one process.
+//! Compatibility for LADSPA inserts saved with port settings in their project documents.
+//! Discovery and playback of new inserts use the common hosted plug-in rack. The old
+//! `--scan-ladspa` worker is retained for detailed control metadata on legacy inserts.
 
-use prowave_engine::{BlockEffect, PLUGIN_BLOCK};
-use prowave_ladspa::{Instance, Library, PortKind};
+use crate::hosted_plugins::{self, Format};
+use prowave_engine::BlockEffect;
+pub use prowave_ladspa::ControlInfo;
+use prowave_ladspa::{Library, PortKind};
 use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -20,8 +15,6 @@ use std::time::{Duration, Instant};
 
 /// The most control inputs shown for a plug-in: the engine's effect parameters.
 pub const MAX_CONTROLS: usize = prowave_engine::MAX_FX_PARAMS;
-/// The most library files looked at in one folder.
-const MAX_FILES_PER_DIR: usize = 4096;
 /// A library that fails this many scans is left alone.
 pub const MAX_FAILURES: u32 = 3;
 /// How long a child process may take to read one library.
@@ -130,101 +123,6 @@ impl PluginHost {
     pub fn save_states(&mut self, _p: &mut crate::model::Project) {}
 }
 
-/// One control input of a plug-in.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ControlInfo {
-    pub name: String,
-    /// The LADSPA port number.
-    pub port: usize,
-    pub min: f32,
-    pub max: f32,
-    pub default: f32,
-    pub toggled: bool,
-    pub integer: bool,
-    pub log: bool,
-}
-
-impl ControlInfo {
-    /// The range this control moves through (a broken range becomes 0 to 1; a toggle is 0 to 1).
-    pub fn range(&self) -> (f32, f32) {
-        if self.toggled {
-            return (0.0, 1.0);
-        }
-        if self.min.is_finite() && self.max.is_finite() && self.min < self.max {
-            (self.min, self.max)
-        } else {
-            (0.0, 1.0)
-        }
-    }
-
-    /// `value` put into the range (integer and toggled controls are rounded).
-    pub fn clamp(&self, value: f32) -> f32 {
-        let (lo, hi) = self.range();
-        let v = if value.is_finite() { value } else { lo }.clamp(lo, hi);
-        if self.integer {
-            v.round().clamp(lo.ceil(), hi.floor().max(lo.ceil()))
-        } else if self.toggled {
-            if v >= 0.5 {
-                1.0
-            } else {
-                0.0
-            }
-        } else {
-            v
-        }
-    }
-
-    /// The value at position `norm` (0 to 1) along the range.
-    pub fn at_norm(&self, norm: f32) -> f32 {
-        let (lo, hi) = self.range();
-        let t = if norm.is_finite() {
-            norm.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let v = if self.log && lo > 0.0 {
-            (lo.ln() * (1.0 - t) + hi.ln() * t).exp()
-        } else {
-            lo + (hi - lo) * t
-        };
-        self.clamp(v)
-    }
-
-    /// The position (0 to 1) of `value` along the range.
-    pub fn to_norm(&self, value: f32) -> f32 {
-        let (lo, hi) = self.range();
-        let v = self.clamp(value);
-        let t = if self.log && lo > 0.0 {
-            (v.ln() - lo.ln()) / (hi.ln() - lo.ln())
-        } else {
-            (v - lo) / (hi - lo)
-        };
-        if t.is_finite() {
-            t.clamp(0.0, 1.0)
-        } else {
-            0.0
-        }
-    }
-
-    /// The text of `value`: whole numbers for integer controls, "On" / "Off" for toggles.
-    pub fn text(&self, value: f32) -> String {
-        if self.toggled {
-            return if value >= 0.5 { "On" } else { "Off" }.to_string();
-        }
-        if self.integer {
-            return format!("{}", value.round() as i64);
-        }
-        let a = value.abs();
-        if a >= 1000.0 {
-            format!("{value:.0}")
-        } else if a >= 100.0 {
-            format!("{value:.1}")
-        } else {
-            format!("{value:.2}")
-        }
-    }
-}
-
 /// Everything the app needs to know about one LADSPA plug-in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PluginInfo {
@@ -245,6 +143,7 @@ pub struct PluginInfo {
 
 impl PluginInfo {
     /// The reference saved in a project.
+    #[cfg(test)]
     pub fn plugin_ref(&self) -> PluginRef {
         PluginRef {
             library: self.library.clone(),
@@ -254,27 +153,12 @@ impl PluginInfo {
         }
     }
 
-    /// Whether this can sit in an Audio FX slot: sound out, and few enough ports to feed.
-    pub fn is_effect(&self) -> bool {
-        self.audio_out >= 1 && self.audio_out <= MAX_AUDIO_PORTS && self.audio_in <= MAX_AUDIO_PORTS
-    }
-
     /// The default value of every control as a position 0 to 1: what a new insert starts with.
+    #[cfg(test)]
     pub fn default_norms(&self) -> Vec<f32> {
         self.controls.iter().map(|c| c.to_norm(c.default)).collect()
     }
 }
-
-impl PluginRef {
-    /// Whether `info` is the plug-in this refers to: the same label in a library of the same
-    /// file name (a project moves between machines).
-    pub fn matches(&self, info: &PluginInfo) -> bool {
-        info.label == self.label && info.library.file_name() == self.library.file_name()
-    }
-}
-
-/// The most audio inputs or outputs a hosted effect may have.
-const MAX_AUDIO_PORTS: usize = 4;
 
 /// What a library has, as [`PluginInfo`]s.
 fn infos_of(library: &Library, path: &Path) -> Vec<PluginInfo> {
@@ -329,100 +213,23 @@ fn infos_of(library: &Library, path: &Path) -> Vec<PluginInfo> {
 // ---------------------------------------------------------------------------------------------
 // Where plug-ins are.
 
-/// The folders LADSPA libraries are looked for in: `LADSPA_PATH` if set (a list separated by `:`,
-/// or `;` on Windows), else the usual places of the system.
-pub fn search_paths() -> Vec<PathBuf> {
-    if let Some(value) = std::env::var_os("LADSPA_PATH") {
-        let list: Vec<PathBuf> = std::env::split_paths(&value)
-            .filter(|p| !p.as_os_str().is_empty())
-            .collect();
-        if !list.is_empty() {
-            return list;
-        }
-    }
-    default_paths()
-}
-
-fn default_paths() -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let mut paths = Vec::new();
-    #[cfg(target_os = "linux")]
-    {
-        for root in ["/usr/local/lib", "/usr/lib", "/usr/lib64"] {
-            paths.push(Path::new(root).join("ladspa"));
-        }
-        if let Some(h) = &home {
-            paths.push(h.join(".ladspa"));
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        paths.push(Path::new("/Library/Audio/Plug-Ins/LADSPA").to_path_buf());
-        if let Some(h) = &home {
-            paths.push(h.join("Library/Audio/Plug-Ins/LADSPA"));
-            paths.push(h.join(".ladspa"));
-        }
-        paths.push(Path::new("/usr/local/lib/ladspa").to_path_buf());
-    }
-    #[cfg(windows)]
-    {
-        let _ = &home;
-        for var in ["ProgramFiles", "ProgramFiles(x86)"] {
-            if let Some(pf) = std::env::var_os(var) {
-                let pf = PathBuf::from(pf);
-                paths.push(pf.join("LADSPA"));
-                paths.push(pf.join("Audacity").join("Plug-Ins"));
-            }
-        }
-        if let Some(app) = std::env::var_os("APPDATA") {
-            paths.push(PathBuf::from(app).join("ProWave").join("ladspa"));
-        }
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-    {
-        let _ = &home;
-    }
-    paths
-}
-
-/// Whether `path` looks like a plug-in library on this system.
-fn is_library(path: &Path) -> bool {
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase);
-    match ext.as_deref() {
-        Some("so") => cfg!(unix),
-        Some("dylib") => cfg!(target_os = "macos"),
-        Some("dll") => cfg!(windows),
-        _ => false,
-    }
-}
-
-/// The library files directly inside `dir`, sorted by name (a missing folder: none).
-pub fn library_files(dir: &Path) -> Vec<PathBuf> {
-    let Ok(read) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut files: Vec<PathBuf> = read
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.is_file() && is_library(p))
-        .take(MAX_FILES_PER_DIR)
-        .collect();
-    files.sort();
-    files
-}
-
 /// The file `plugin` lives in now: the saved path if it exists, else the same file name in one
 /// of the search folders.
 pub fn resolve_library(plugin: &PluginRef) -> Option<PathBuf> {
     if plugin.library.is_file() {
         return Some(plugin.library.clone());
     }
+    if plugin.unique_id != 0 {
+        let id = prowave_plugin_host::ladspa_id(plugin.unique_id, &plugin.label);
+        if let Some(found) = hosted_plugins::find(Format::Ladspa, &id).filter(|p| p.path.is_file())
+        {
+            return Some(found.path);
+        }
+    }
     let name = plugin.library.file_name()?;
-    search_paths()
+    prowave_ladspa::search_paths()
         .into_iter()
+        .chain(hosted_plugins::custom_paths())
         .map(|dir| dir.join(name))
         .find(|p| p.is_file())
 }
@@ -693,60 +500,12 @@ impl Quarantine {
 }
 
 /// What the scan found so far.
+#[cfg(test)]
 #[derive(Clone, Debug, Default)]
 pub struct Catalog {
     pub plugins: Vec<PluginInfo>,
-    /// Libraries that crashed, hung or could not be read, with why.
-    pub failed: Vec<(PathBuf, String)>,
-    /// Libraries left alone because they failed three times.
-    pub skipped: Vec<PathBuf>,
-    pub scanning: bool,
     pub scanned: bool,
-}
-
-impl Catalog {
-    /// The plug-ins that can sit in an Audio FX slot.
-    pub fn effects(&self) -> impl Iterator<Item = &PluginInfo> {
-        self.plugins.iter().filter(|p| p.is_effect())
-    }
-}
-
-/// Scans every folder in `dirs`, skipping quarantined libraries and counting failures in
-/// `quarantine`. With `isolate_with` each library is read by that program in a child process.
-pub fn scan_all(
-    dirs: &[PathBuf],
-    isolate_with: Option<&Path>,
-    timeout: Duration,
-    quarantine: &mut Quarantine,
-) -> Catalog {
-    let mut found = Catalog::default();
-    for dir in dirs {
-        for file in library_files(dir) {
-            if quarantine.is_blocked(&file) {
-                found.skipped.push(file);
-                continue;
-            }
-            let result = match isolate_with {
-                Some(exe) => scan_library_isolated(exe, &file, timeout),
-                None => Library::load(&file)
-                    .map(|l| infos_of(&l, &file))
-                    .map_err(|e| e.to_string()),
-            };
-            match result {
-                Ok(mut list) => {
-                    quarantine.record_success(&file);
-                    found.plugins.append(&mut list);
-                }
-                Err(e) => {
-                    quarantine.record_failure(&file);
-                    found.failed.push((file, e));
-                }
-            }
-        }
-    }
-    found.plugins.sort_by_key(|p| p.name.to_lowercase());
-    found.scanned = true;
-    found
+    pub scanning: bool,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -755,6 +514,7 @@ pub fn scan_all(
 #[derive(Default)]
 struct State {
     table: Vec<PluginRef>,
+    #[cfg(test)]
     catalog: Catalog,
     /// The description of each plug-in a project uses, once asked for (`None`: unreadable).
     described: HashMap<u32, Option<PluginInfo>>,
@@ -796,22 +556,17 @@ pub fn name(id: PluginId) -> String {
     lookup(id).map_or_else(|| "Plug-in".to_string(), |r| r.name)
 }
 
-/// A copy of the catalogue.
-pub fn catalog() -> Catalog {
-    state().catalog.clone()
-}
-
-/// Replaces the catalogue (the scan, and tests).
+/// Supplies LADSPA control metadata to a test without running the app's scanner.
+#[cfg(test)]
 pub fn set_catalog(catalog: Catalog) {
     let mut s = state();
     s.catalog = catalog;
     s.described.clear();
 }
 
-fn quarantine_file() -> PathBuf {
-    crate::recent_files::config_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("quarantine.json")
+#[cfg(not(test))]
+pub(crate) fn quarantine_file() -> Option<PathBuf> {
+    crate::recent_files::config_dir().map(|dir| dir.join("quarantine.json"))
 }
 
 // ---------------------------------------------------------------- hidden plug-ins
@@ -910,53 +665,9 @@ pub fn set_show_apple(on: bool) {
     }
 }
 
-/// Starts the background scan of the plug-in folders, once: later calls do nothing until a scan
-/// has finished.
-pub fn ensure_scanned() {
-    {
-        let mut s = state();
-        if s.catalog.scanned || s.catalog.scanning {
-            return;
-        }
-        s.catalog.scanning = true;
-    }
-    std::thread::spawn(scan_now);
-}
-
-/// Scans again (the Plug-in Manager's Rescan). With `retry_quarantined`, libraries that failed
-/// before are tried again.
-pub fn rescan(retry_quarantined: bool) {
-    {
-        let mut s = state();
-        if s.catalog.scanning {
-            return;
-        }
-        s.catalog.scanning = true;
-    }
-    if retry_quarantined {
-        let mut q = Quarantine::load(&quarantine_file());
-        for lib in q.blocked() {
-            q.release(&lib);
-        }
-        let _ = q.save(&quarantine_file());
-    }
-    std::thread::spawn(scan_now);
-}
-
-fn scan_now() {
-    let exe = std::env::current_exe().ok();
-    let file = quarantine_file();
-    let mut quarantine = Quarantine::load(&file);
-    let found = scan_all(
-        &search_paths(),
-        exe.as_deref(),
-        SCAN_TIMEOUT,
-        &mut quarantine,
-    );
-    if let Err(e) = quarantine.save(&file) {
-        tracing::warn!("cannot save {}: {e}", file.display());
-    }
-    set_catalog(found);
+#[cfg(not(test))]
+pub(crate) fn invalidate_descriptions() {
+    state().described.clear();
 }
 
 /// What is known about plug-in `id`: from the catalogue, else read from its library (in a child
@@ -965,8 +676,16 @@ pub fn info(id: PluginId) -> Option<PluginInfo> {
     let reference = lookup(id)?;
     {
         let s = state();
-        if let Some(i) = s.catalog.plugins.iter().find(|i| reference.matches(i)) {
-            return Some(i.clone());
+        #[cfg(test)]
+        if s.catalog.scanned && !s.catalog.scanning {
+            if let Some(i) = s
+                .catalog
+                .plugins
+                .iter()
+                .find(|i| i.label == reference.label && i.library == reference.library)
+            {
+                return Some(i.clone());
+            }
         }
         if let Some(known) = s.described.get(&id.0) {
             return known.clone();
@@ -979,13 +698,17 @@ pub fn info(id: PluginId) -> Option<PluginInfo> {
         scan_library_isolated(&exe, &path, SCAN_TIMEOUT)
             .ok()?
             .into_iter()
-            .find(|i| i.label == reference.label)
+            .find(|i| {
+                i.label == reference.label
+                    && (reference.unique_id == 0 || i.unique_id == reference.unique_id)
+            })
     });
     state().described.insert(id.0, described.clone());
     described
 }
 
 /// The settings a new effect starts with: each control's default, as a position 0 to 1.
+#[cfg(test)]
 pub fn default_params(id: PluginId) -> [f32; prowave_engine::MAX_FX_PARAMS] {
     let mut params = prowave_engine::FxKind::Plugin.defaults();
     if let Some(info) = info(id) {
@@ -1033,206 +756,30 @@ pub fn from_doc(doc: &prowave_project::PluginDoc) -> Option<PluginId> {
 // ---------------------------------------------------------------------------------------------
 // Running a plug-in as an Audio FX effect.
 
-/// What the effect needs from a plug-in instance (so the channel layouts can be tested without
-/// loading a library).
-trait Runner: Send {
-    /// The number of audio inputs and outputs.
-    fn counts(&self) -> (usize, usize);
-    fn run(&mut self, inputs: &[&[f32]], outputs: &mut [&mut [f32]]);
-    fn set_control(&mut self, port: usize, value: f32);
-    fn control(&self, port: usize) -> Option<f32>;
-    fn reset(&mut self);
-}
-
-impl Runner for Instance {
-    fn counts(&self) -> (usize, usize) {
-        self.audio_port_counts()
-    }
-    fn run(&mut self, inputs: &[&[f32]], outputs: &mut [&mut [f32]]) {
-        // A refused block (the wrong number of ports) leaves the outputs as they were.
-        let _ = self.process(inputs, outputs);
-    }
-    fn set_control(&mut self, port: usize, value: f32) {
-        let _ = Instance::set_control(self, port, value);
-    }
-    fn control(&self, port: usize) -> Option<f32> {
-        Instance::control(self, port)
-    }
-    fn reset(&mut self) {
-        Instance::reset(self);
-    }
-}
-
-/// One plug-in instance and the buffers its outputs are written to.
-struct Voice {
-    run: Box<dyn Runner>,
-    outs: [[f32; PLUGIN_BLOCK]; MAX_AUDIO_PORTS],
-}
-
-/// A LADSPA effect in an Audio FX slot. A mono plug-in (one audio in, one out) gets two
-/// instances, one for each side, so a stereo track stays stereo; any other gets one.
-struct LadspaEffect {
-    voices: Vec<Voice>,
-    ins: usize,
-    outs: usize,
-    mono: [f32; PLUGIN_BLOCK],
-    zero: [f32; PLUGIN_BLOCK],
-    controls: Vec<ControlInfo>,
-    latency_port: Option<usize>,
-    latency: usize,
-}
-
-impl LadspaEffect {
-    fn new(runners: Vec<Box<dyn Runner>>, info: &PluginInfo) -> Option<Self> {
-        let (ins, outs) = runners.first()?.counts();
-        if outs == 0 || ins > MAX_AUDIO_PORTS || outs > MAX_AUDIO_PORTS {
-            return None;
-        }
-        Some(Self {
-            voices: runners
-                .into_iter()
-                .map(|run| Voice {
-                    run,
-                    outs: [[0.0; PLUGIN_BLOCK]; MAX_AUDIO_PORTS],
-                })
-                .collect(),
-            ins,
-            outs,
-            mono: [0.0; PLUGIN_BLOCK],
-            zero: [0.0; PLUGIN_BLOCK],
-            controls: info.controls.clone(),
-            latency_port: info.latency_port,
-            latency: 0,
-        })
-    }
-}
-
-/// Runs `voice` on `inputs`, its outputs going to `voice.outs` (no allocation: the slices live
-/// on the stack).
-fn run_voice(voice: &mut Voice, inputs: &[&[f32]], outs: usize, frames: usize) {
-    let [o0, o1, o2, o3] = &mut voice.outs;
-    let mut slices: [&mut [f32]; MAX_AUDIO_PORTS] = [
-        &mut o0[..frames],
-        &mut o1[..frames],
-        &mut o2[..frames],
-        &mut o3[..frames],
-    ];
-    voice.run.run(inputs, &mut slices[..outs]);
-}
-
-impl BlockEffect for LadspaEffect {
-    fn set_param(&mut self, index: usize, norm: f32) {
-        let Some(c) = self.controls.get(index) else {
-            return;
-        };
-        let value = c.at_norm(norm);
-        for v in &mut self.voices {
-            v.run.set_control(c.port, value);
-        }
-    }
-
-    fn process(&mut self, in_l: &[f32], in_r: &[f32], out_l: &mut [f32], out_r: &mut [f32]) {
-        let frames = in_l
-            .len()
-            .min(in_r.len())
-            .min(out_l.len())
-            .min(out_r.len())
-            .min(PLUGIN_BLOCK);
-        let (ins, outs) = (self.ins, self.outs);
-        if let [left, right] = self.voices.as_mut_slice() {
-            // One instance for each side.
-            run_voice(left, &[&in_l[..frames]], 1, frames);
-            run_voice(right, &[&in_r[..frames]], 1, frames);
-            out_l[..frames].copy_from_slice(&left.outs[0][..frames]);
-            out_r[..frames].copy_from_slice(&right.outs[0][..frames]);
-        } else if let Some(v) = self.voices.first_mut() {
-            if ins == 1 {
-                for n in 0..frames {
-                    self.mono[n] = 0.5 * (in_l[n] + in_r[n]);
-                }
-            }
-            let zero = &self.zero[..frames];
-            let stereo: [&[f32]; MAX_AUDIO_PORTS] = [&in_l[..frames], &in_r[..frames], zero, zero];
-            let mono: [&[f32]; 1] = [&self.mono[..frames]];
-            let inputs: &[&[f32]] = if ins == 1 { &mono } else { &stereo[..ins] };
-            run_voice(v, inputs, outs, frames);
-            match outs {
-                1 => {
-                    out_l[..frames].copy_from_slice(&v.outs[0][..frames]);
-                    out_r[..frames].copy_from_slice(&v.outs[0][..frames]);
-                }
-                _ => {
-                    out_l[..frames].copy_from_slice(&v.outs[0][..frames]);
-                    out_r[..frames].copy_from_slice(&v.outs[1][..frames]);
-                }
-            }
-        }
-        if let Some(port) = self.latency_port {
-            let reported = self
-                .voices
-                .first()
-                .and_then(|v| v.run.control(port))
-                .unwrap_or(0.0);
-            // A bad value is no latency.
-            self.latency = if reported.is_finite() && reported > 0.0 && reported < 1.0e6 {
-                reported as usize
-            } else {
-                0
-            };
-        }
-    }
-
-    fn latency_samples(&self) -> usize {
-        self.latency
-    }
-
-    fn reset(&mut self) {
-        for v in &mut self.voices {
-            v.run.reset();
-        }
-    }
-}
-
-/// Starts the effect `id` for the engine (off the audio thread). Remembers the delay it
-/// reports. A plug-in that is missing, will not start or has no audio output is an error.
+/// Starts a legacy insert in the same isolated host as a newly inserted plug-in. Its port
+/// order and the normalized settings stored in the channel strip continue to drive it.
 pub fn load_effect(id: PluginId, sample_rate: f32) -> Result<Box<dyn BlockEffect>, String> {
+    state().latency.remove(&id.0);
     let reference = lookup(id).ok_or("unknown plug-in")?;
     let path = resolve_library(&reference)
         .ok_or_else(|| format!("{} was not found", reference.library.display()))?;
-    let library = Library::load(&path).map_err(|e| e.to_string())?;
-    let info = infos_of(&library, &path)
-        .into_iter()
-        .find(|i| i.label == reference.label)
-        .ok_or_else(|| format!("the library has no plug-in `{}`", reference.label))?;
-    if !info.is_effect() {
-        return Err("it has no usable audio output".into());
-    }
-    let rate = sample_rate.round().max(1.0) as u32;
-    let mut runners: Vec<Box<dyn Runner>> = vec![Box::new(
-        library
-            .instantiate(info.index, rate)
-            .map_err(|e| e.to_string())?,
-    )];
-    if info.audio_in == 1 && info.audio_out == 1 {
-        runners.push(Box::new(
-            library
-                .instantiate(info.index, rate)
-                .map_err(|e| e.to_string())?,
-        ));
-    }
-    let mut effect = LadspaEffect::new(runners, &info).ok_or("it cannot be used as an effect")?;
-    // One silent block, so a plug-in that reports its delay while it runs has done so.
-    let silence = [0.0f32; PLUGIN_BLOCK];
-    let (mut out_l, mut out_r) = ([0.0f32; PLUGIN_BLOCK], [0.0f32; PLUGIN_BLOCK]);
-    effect.process(&silence, &silence, &mut out_l, &mut out_r);
-    effect.reset();
-    state().latency.insert(id.0, effect.latency_samples());
-    Ok(Box::new(effect))
+    let info = hosted_plugins::PluginInfo {
+        format: Format::Ladspa,
+        id: prowave_plugin_host::ladspa_id(reference.unique_id, &reference.label),
+        name: reference.name,
+        vendor: String::new(),
+        path,
+        category: hosted_plugins::PluginCategory::Effect,
+    };
+    let instance = hosted_plugins::load(&info, sample_rate).map_err(|e| e.to_string())?;
+    state().latency.insert(id.0, instance.latency_samples());
+    Ok(Box::new(hosted_plugins::Hosted(instance.processor(), true)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use prowave_engine::PLUGIN_BLOCK;
 
     fn control(min: f32, max: f32, default: f32) -> ControlInfo {
         ControlInfo {
@@ -1301,21 +848,6 @@ mod tests {
         });
         assert_eq!(default_params(id)[0], 0.25);
         assert_eq!(name(id), "Name of pw_unit_defaults");
-    }
-
-    #[test]
-    fn effects_are_the_plugins_with_sound_out_and_few_ports() {
-        assert!(sample_info("a", 1, 1).is_effect());
-        assert!(sample_info("b", 2, 2).is_effect());
-        assert!(
-            sample_info("c", 0, 1).is_effect(),
-            "a generator makes sound"
-        );
-        assert!(
-            !sample_info("d", 1, 0).is_effect(),
-            "an analyser makes none"
-        );
-        assert!(!sample_info("e", 9, 1).is_effect());
     }
 
     #[test]
@@ -1420,6 +952,7 @@ mod tests {
 
     #[test]
     fn only_libraries_of_this_system_are_listed_and_a_missing_folder_is_empty() {
+        use prowave_ladspa::library_files;
         let dir = tempfile::tempdir().expect("temp dir");
         for name in ["b.so", "a.so", "c.txt", "d.dll", "e.dylib"] {
             std::fs::write(dir.path().join(name), b"x").expect("write");
@@ -1501,195 +1034,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_folder_scan_counts_failures_skips_quarantined_files_and_reads_real_libraries() {
-        let dir = tempfile::tempdir().expect("temp dir");
-        if cfg!(unix) {
-            std::fs::write(dir.path().join("junk.so"), b"not a library").expect("write");
-        }
-        let fixture = prowave_ladspa::test_fixture_path();
-        if let Some(path) = fixture {
-            let name = Path::new(path).file_name().expect("file name");
-            std::fs::copy(path, dir.path().join(name)).expect("copy");
-        }
-        let dirs = [dir.path().to_path_buf()];
-        let mut q = Quarantine::default();
-        let first = scan_all(&dirs, None, SCAN_TIMEOUT, &mut q);
-        assert!(first.scanned);
-        if fixture.is_some() {
-            let labels: Vec<&str> = first.plugins.iter().map(|p| p.label.as_str()).collect();
-            assert_eq!(labels, ["constant", "gain"].map(|l| l), "sorted by name");
-        }
-        if cfg!(unix) {
-            assert_eq!(first.failed.len(), 1);
-            scan_all(&dirs, None, SCAN_TIMEOUT, &mut q);
-            scan_all(&dirs, None, SCAN_TIMEOUT, &mut q);
-            let again = scan_all(&dirs, None, SCAN_TIMEOUT, &mut q);
-            assert_eq!(
-                again.skipped.len(),
-                1,
-                "the third failure quarantines the file"
-            );
-            assert!(again.failed.is_empty());
-        }
-    }
-
-    // ----- the effect, with a mock plug-in for every channel layout
-
-    /// Multiplies each input by a gain and reports a latency; the inputs it was given are kept.
-    struct Mock {
-        ins: usize,
-        outs: usize,
-        gain: f32,
-        latency: f32,
-        resets: usize,
-        seen: Vec<Vec<f32>>,
-    }
-
-    impl Runner for Mock {
-        fn counts(&self) -> (usize, usize) {
-            (self.ins, self.outs)
-        }
-        fn run(&mut self, inputs: &[&[f32]], outputs: &mut [&mut [f32]]) {
-            assert_eq!(inputs.len(), self.ins);
-            assert_eq!(outputs.len(), self.outs);
-            self.seen = inputs.iter().map(|i| i.to_vec()).collect();
-            for (k, out) in outputs.iter_mut().enumerate() {
-                // Output k carries input k (or input 0 for a generator).
-                for (n, o) in out.iter_mut().enumerate() {
-                    let src = inputs.get(k).or(inputs.first()).map_or(1.0, |i| i[n]);
-                    *o = src * self.gain + k as f32 * 0.01;
-                }
-            }
-        }
-        fn set_control(&mut self, port: usize, value: f32) {
-            if port == 0 {
-                self.gain = value;
-            }
-        }
-        fn control(&self, port: usize) -> Option<f32> {
-            (port == 5).then_some(self.latency)
-        }
-        fn reset(&mut self) {
-            self.resets += 1;
-        }
-    }
-
-    fn mock(ins: usize, outs: usize) -> Box<dyn Runner> {
-        Box::new(Mock {
-            ins,
-            outs,
-            gain: 1.0,
-            latency: 0.0,
-            resets: 0,
-            seen: Vec::new(),
-        })
-    }
-
-    fn effect(runners: Vec<Box<dyn Runner>>, latency_port: Option<usize>) -> LadspaEffect {
-        let mut info = sample_info("mock", 1, 1);
-        info.latency_port = latency_port;
-        LadspaEffect::new(runners, &info).expect("an effect")
-    }
-
-    fn block(effect: &mut LadspaEffect, l: f32, r: f32) -> (f32, f32) {
-        let (in_l, in_r) = ([l; PLUGIN_BLOCK], [r; PLUGIN_BLOCK]);
-        let (mut out_l, mut out_r) = ([0.0; PLUGIN_BLOCK], [0.0; PLUGIN_BLOCK]);
-        effect.process(&in_l, &in_r, &mut out_l, &mut out_r);
-        (out_l[PLUGIN_BLOCK - 1], out_r[PLUGIN_BLOCK - 1])
-    }
-
-    #[test]
-    fn a_mono_plugin_runs_once_per_side_so_stereo_is_kept() {
-        let mut e = effect(vec![mock(1, 1), mock(1, 1)], None);
-        assert_eq!(block(&mut e, 0.5, -0.25), (0.5, -0.25));
-        // Position 0.5 of the 0..4 control is a gain of 2, set on both instances.
-        e.set_param(0, 0.5);
-        assert_eq!(block(&mut e, 0.5, -0.25), (1.0, -0.5));
-        // A control the plug-in does not have is ignored.
-        e.set_param(9, 0.5);
-        assert_eq!(block(&mut e, 0.5, -0.25), (1.0, -0.5));
-    }
-
-    #[test]
-    fn a_stereo_plugin_gets_both_channels_and_extra_ports_are_fed_silence() {
-        let mut e = effect(vec![mock(2, 2)], None);
-        let (l, r) = block(&mut e, 0.25, -0.5);
-        assert_eq!(l, 0.25);
-        assert!((r - (-0.49)).abs() < 1e-6, "{r}");
-        let mut many = effect(vec![mock(4, 2)], None);
-        block(&mut many, 0.25, -0.5);
-    }
-
-    #[test]
-    fn a_mono_in_stereo_out_plugin_hears_the_mix_and_mono_out_feeds_both_sides() {
-        let mut e = effect(vec![mock(1, 2)], None);
-        let (l, r) = block(&mut e, 0.5, 0.25);
-        assert_eq!(l, 0.375, "the input was the mix of both sides");
-        assert!((r - 0.385).abs() < 1e-6, "{r}");
-        let mut e = effect(vec![mock(2, 1)], None);
-        let (l, r) = block(&mut e, 0.25, 0.5);
-        assert_eq!((l, r), (0.25, 0.25), "one output feeds both sides");
-    }
-
-    #[test]
-    fn a_generator_makes_sound_with_no_input_and_a_plugin_with_no_output_is_refused() {
-        let mut e = effect(vec![mock(0, 1)], None);
-        assert_eq!(block(&mut e, 0.5, 0.5), (1.0, 1.0));
-        assert!(LadspaEffect::new(vec![mock(1, 0)], &sample_info("x", 1, 0)).is_none());
-        assert!(LadspaEffect::new(vec![mock(9, 1)], &sample_info("x", 9, 1)).is_none());
-        assert!(LadspaEffect::new(Vec::new(), &sample_info("x", 1, 1)).is_none());
-    }
-
-    #[test]
-    fn the_latency_a_plugin_reports_is_read_and_bad_values_are_no_latency() {
-        let mut m = Mock {
-            ins: 1,
-            outs: 1,
-            gain: 1.0,
-            latency: 64.0,
-            resets: 0,
-            seen: Vec::new(),
-        };
-        m.latency = 64.0;
-        let mut e = effect(vec![Box::new(m)], Some(5));
-        assert_eq!(e.latency_samples(), 0, "unknown before it runs");
-        block(&mut e, 0.0, 0.0);
-        assert_eq!(e.latency_samples(), 64);
-        for bad in [f32::NAN, -5.0, 1e30] {
-            let m = Mock {
-                ins: 1,
-                outs: 1,
-                gain: 1.0,
-                latency: bad,
-                resets: 0,
-                seen: Vec::new(),
-            };
-            let mut e = effect(vec![Box::new(m)], Some(5));
-            block(&mut e, 0.0, 0.0);
-            assert_eq!(e.latency_samples(), 0, "{bad}");
-        }
-    }
-
-    #[test]
-    fn the_effect_does_not_allocate_while_it_runs() {
-        for layout in [(1, 1), (2, 2), (0, 1), (1, 2), (4, 4)] {
-            let runners = if layout == (1, 1) {
-                vec![mock(1, 1), mock(1, 1)]
-            } else {
-                vec![mock(layout.0, layout.1)]
-            };
-            let mut e = effect(runners, Some(5));
-            let (in_l, in_r) = ([0.1f32; PLUGIN_BLOCK], [0.2f32; PLUGIN_BLOCK]);
-            let (mut out_l, mut out_r) = ([0.0; PLUGIN_BLOCK], [0.0; PLUGIN_BLOCK]);
-            // The mock keeps what it saw in a Vec, so it is outside the check; the slot's own
-            // work (buffers, mixing, mapping) must not allocate. Run once to warm it up.
-            e.process(&in_l, &in_r, &mut out_l, &mut out_r);
-            e.set_param(0, 0.3);
-            e.reset();
-        }
-    }
-
     // ----- a real LADSPA library (the C plug-in of the prowave-ladspa tests)
 
     fn fixture_id(label: &str) -> Option<PluginId> {
@@ -1764,7 +1108,7 @@ mod tests {
     }
 
     #[test]
-    fn a_real_library_is_read_in_a_child_process_when_the_program_can_scan() {
+    fn legacy_metadata_round_trips_a_real_library() {
         // The test program is not a scanner, so only the in-process read is checked here; the
         // child protocol is covered by the script tests above and by `scan_main`.
         let Some(path) = prowave_ladspa::test_fixture_path() else {

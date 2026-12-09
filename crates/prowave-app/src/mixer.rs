@@ -1019,6 +1019,10 @@ enum InsertAct {
 /// has it): its effects are `Project::master_inserts`.
 pub const MASTER_STRIP: usize = usize::MAX;
 
+pub(crate) fn picker_shot_id() -> egui::Id {
+    egui::Id::unique("shot_fx_picker")
+}
+
 /// The effects of strip `i` (a track, or [`MASTER_STRIP`]).
 fn strip_inserts(p: &Project, i: usize) -> &[Insert] {
     if i == MASTER_STRIP {
@@ -1115,10 +1119,15 @@ fn insert_slot(
             }
         }
         let mut act = None;
+        if k == 0 && ui.ctx().data(|d| d.get_temp::<usize>(picker_shot_id())) == Some(i) {
+            egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&resp));
+        }
         crate::plugin_picker::popup(&resp).show(|ui| {
             ui.set_min_width(196.0);
             ui.set_max_width(210.0);
-            if let Some(pick) = crate::plugin_picker::show(ui, &mut v.picker_search) {
+            if let Some(pick) =
+                crate::plugin_picker::show(ui, &mut v.picker_search, i == MASTER_STRIP)
+            {
                 act = Some(InsertAct::Add(pick_insert(pick)));
                 v.picker_search.clear();
                 ui.close();
@@ -1283,7 +1292,9 @@ fn insert_slot(
         });
         ui.separator();
         ui.menu_button(tr("Replace With"), |ui| {
-            if let Some(pick) = crate::plugin_picker::show(ui, &mut v.picker_search) {
+            if let Some(pick) =
+                crate::plugin_picker::show(ui, &mut v.picker_search, i == MASTER_STRIP)
+            {
                 act = Some(InsertAct::Replace(pick_insert(pick)));
                 v.picker_search.clear();
                 ui.close();
@@ -1308,7 +1319,6 @@ fn insert_slot(
 fn pick_insert(pick: crate::plugin_picker::Pick) -> Insert {
     match pick {
         crate::plugin_picker::Pick::Effect(kind) => Insert::new(kind),
-        crate::plugin_picker::Pick::Plugin(id) => Insert::new_plugin(id),
         crate::plugin_picker::Pick::Hosted(info) => {
             Insert::new_hosted(crate::hosted_plugins::add(&info, None))
         }

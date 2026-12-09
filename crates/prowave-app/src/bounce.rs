@@ -495,7 +495,12 @@ impl Drop for Offline {
 
 /// How many frames the bounce from `start_beat` to `end_beat` is at `sample_rate`, by the tempo map
 /// of `project`.
-fn frames_between(project: &Project, start_beat: f64, end_beat: f64, sample_rate: u32) -> u64 {
+pub(crate) fn frames_between(
+    project: &Project,
+    start_beat: f64,
+    end_beat: f64,
+    sample_rate: u32,
+) -> u64 {
     let tempo = project.tempo_map();
     let seconds = tempo.seconds_at(end_beat) - tempo.seconds_at(start_beat);
     (seconds * f64::from(sample_rate)).round().max(0.0) as u64
@@ -503,7 +508,7 @@ fn frames_between(project: &Project, start_beat: f64, end_beat: f64, sample_rate
 
 /// Renders `project` (a bounce's copy, its transport at the start) for `total` frames and returns
 /// the interleaved stereo frames, or `None` when `cancel` was set. Runs on the bounce's own thread.
-fn render(
+pub(crate) fn render(
     mut project: Project,
     sample_rate: u32,
     total: u64,

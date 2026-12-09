@@ -401,6 +401,7 @@ const MIX: &[&str] = &[
     "Pre-Fader Metering",
     "Mastering",
     "Create Mastering Track",
+    "Mastering Assistant",
     "Capstone…",
     "Stem Splitter…",
     "Eclipsa Audio…",
@@ -900,6 +901,7 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
         | "Show Master Track"
         | "Show Automation"
         | "Capstone…"
+        | "Mastering Assistant"
         | "Stem Splitter…"
         | "Eclipsa Audio…"
         | "Spatial Panner…"
@@ -1422,6 +1424,7 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
         "MultiMeter" => s.show_multimeter = !s.show_multimeter,
         "Command Finder" => s.command_finder.toggle(),
         "Capstone…" => crate::capstone_ui::toggle(s),
+        "Mastering Assistant" => crate::mastering_ui::open(p, s),
         "Aria" => s.aria.open = !s.aria.open,
         "Ripplegrid" => crate::ripplegrid::toggle(s),
         // The ports are listed again whenever the window is opened.

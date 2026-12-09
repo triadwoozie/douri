@@ -77,12 +77,8 @@ struct Entry {
     latency: String,
 }
 
-/// Everything installed: hosted plug-ins, LADSPA effects and Vamp analysers, by manufacturer.
-fn entries(
-    hosted: &[hosted_plugins::PluginInfo],
-    ladspa: &plugins::Catalog,
-    vamp_catalog: &vamp::Catalog,
-) -> Vec<Entry> {
+/// Everything installed: hosted plug-ins and Vamp analysers, by manufacturer.
+fn entries(hosted: &[hosted_plugins::PluginInfo], vamp_catalog: &vamp::Catalog) -> Vec<Entry> {
     let loaded = hosted_plugins::loaded();
     let mut all: Vec<Entry> = hosted
         .iter()
@@ -112,45 +108,6 @@ fn entries(
             }
         })
         .collect();
-    all.extend(ladspa.effects().map(|info| Entry {
-        name: info.name.clone(),
-        format: "LADSPA".to_string(),
-        category: "Effect".to_string(),
-        vendor: info.maker.clone(),
-        path: "LADSPA".to_string(),
-        status: "Working".to_string(),
-        latency: String::new(),
-    }));
-    for (path, why) in &ladspa.failed {
-        all.push(Entry {
-            name: path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("Unknown")
-                .to_string(),
-            format: "LADSPA".to_string(),
-            category: "Effect".to_string(),
-            vendor: "—".to_string(),
-            path: format!("{} — {why}", path.to_string_lossy()),
-            status: "Incompatible".to_string(),
-            latency: String::new(),
-        });
-    }
-    for path in &ladspa.skipped {
-        all.push(Entry {
-            name: path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("Unknown")
-                .to_string(),
-            format: "LADSPA".to_string(),
-            category: "Effect".to_string(),
-            vendor: "—".to_string(),
-            path: path.to_string_lossy().to_string(),
-            status: "Crashed".to_string(),
-            latency: String::new(),
-        });
-    }
     all.extend(vamp_catalog.plugins.iter().map(|info| Entry {
         name: info.name.clone(),
         format: "Vamp".to_string(),
@@ -162,26 +119,6 @@ fn entries(
     }));
     all.sort_by_cached_key(|e| (e.vendor.to_lowercase(), e.name.to_lowercase()));
     all
-}
-
-/// The LADSPA libraries that could not be read, and where they are looked for.
-fn ladspa_problems(ui: &mut egui::Ui, ladspa: &plugins::Catalog) {
-    if !ladspa.failed.is_empty() {
-        ui.strong(tr("Could not be read"));
-        for (path, why) in &ladspa.failed {
-            ui.label(format!("{} — {why}", path.display()));
-        }
-    }
-    if !ladspa.skipped.is_empty() {
-        ui.strong(tr("Left alone after failing three times"));
-        for path in &ladspa.skipped {
-            ui.label(path.display().to_string());
-        }
-    }
-    ui.strong(tr("Plug-in folders"));
-    for dir in plugins::search_paths() {
-        ui.weak(dir.display().to_string());
-    }
 }
 
 /// The Vamp libraries that could not be read, and where analysers are looked for.
@@ -210,13 +147,11 @@ pub fn show(ctx: &egui::Context, p: &Project, s: &mut UiState) {
         return;
     }
     hosted_plugins::scan(false);
-    plugins::ensure_scanned();
     vamp::ensure_scanned();
     let status = hosted_plugins::scan_status();
-    let ladspa = plugins::catalog();
     let vamp_catalog = vamp::catalog();
     let hosted_failed = hosted_plugins::failed_scans();
-    let catalog = entries(&hosted_plugins::catalog(), &ladspa, &vamp_catalog);
+    let catalog = entries(&hosted_plugins::catalog(), &vamp_catalog);
     let in_use = not_found(p);
     let mut open = true;
     let mut done = false;
@@ -233,7 +168,7 @@ pub fn show(ctx: &egui::Context, p: &Project, s: &mut UiState) {
                         // The scan runs on another thread: keep drawing until it is done.
                         crate::redraw::next_frame(ui.ctx());
                     }
-                    _ if ladspa.scanning || vamp_catalog.scanning => {
+                    _ if vamp_catalog.scanning => {
                         ui.weak(tr("Scanning plug-ins…"));
                         crate::redraw::next_frame(ui.ctx());
                     }
@@ -253,29 +188,23 @@ pub fn show(ctx: &egui::Context, p: &Project, s: &mut UiState) {
             egui::Panel::bottom("plugin_manager_buttons").show(ui, |ui| {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    let scanning = matches!(status, Scan::Running(..))
-                        || ladspa.scanning
-                        || vamp_catalog.scanning;
+                    let scanning = matches!(status, Scan::Running(..)) || vamp_catalog.scanning;
                     if ui
                         .add_enabled(!scanning, egui::Button::new(tr("Rescan")))
                         .clicked()
                     {
                         hosted_plugins::scan(true);
-                        plugins::rescan(false);
                         vamp::rescan(false);
                     }
                     if ui
                         .add_enabled(
                             !scanning
-                                && (!hosted_failed.is_empty()
-                                    || !ladspa.skipped.is_empty()
-                                    || !vamp_catalog.skipped.is_empty()),
+                                && (!hosted_failed.is_empty() || !vamp_catalog.skipped.is_empty()),
                             egui::Button::new(tr("Retry Failed Plug-ins")),
                         )
                         .clicked()
                     {
                         hosted_plugins::retry_failed();
-                        plugins::rescan(true);
                         vamp::rescan(true);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -315,7 +244,12 @@ pub fn show(ctx: &egui::Context, p: &Project, s: &mut UiState) {
                     if ui.selectable_label(fmt_all, tr("All Formats")).clicked() {
                         s.plugin_manager_format = None;
                     }
-                    for fmt in ["CLAP", "VST3", "Audio Unit", "LADSPA"] {
+                    for fmt in hosted_plugins::Format::FILE_FORMATS
+                        .into_iter()
+                        .chain([hosted_plugins::Format::AudioUnit])
+                        .filter(|f| f.available())
+                        .map(hosted_plugins::Format::name)
+                    {
                         let chosen = s.plugin_manager_format.as_deref() == Some(fmt);
                         if ui.selectable_label(chosen, fmt).clicked() {
                             s.plugin_manager_format = Some(fmt.to_string());
@@ -410,11 +344,7 @@ pub fn show(ctx: &egui::Context, p: &Project, s: &mut UiState) {
                     widths,
                 );
                 ui.separator();
-                if rows.is_empty()
-                    && status == Scan::Done
-                    && !ladspa.scanning
-                    && !vamp_catalog.scanning
-                {
+                if rows.is_empty() && status == Scan::Done && !vamp_catalog.scanning {
                     ui.weak(tr("No plug-ins match"));
                 }
 
@@ -558,9 +488,6 @@ pub fn show(ctx: &egui::Context, p: &Project, s: &mut UiState) {
                 }
 
                 ui.add_space(4.0);
-                egui::CollapsingHeader::new(tr("LADSPA scan"))
-                    .id_salt("plugin_manager_ladspa")
-                    .show(ui, |ui| ladspa_problems(ui, &ladspa));
                 egui::CollapsingHeader::new(tr("Vamp scan"))
                     .id_salt("plugin_manager_vamp")
                     .show(ui, |ui| vamp_problems(ui, &vamp_catalog));
@@ -590,7 +517,7 @@ mod tests {
             parameters: Vec::new(),
             programs: Vec::new(),
         });
-        let found = entries(&[], &plugins::Catalog::default(), &vamp_catalog);
+        let found = entries(&[], &vamp_catalog);
         assert!(
             found
                 .iter()

@@ -4,7 +4,7 @@ Dōri is released under the GNU General Public License v3.0 or later (`GPL-3.0-o
 We gratefully acknowledge the following open-source projects and design inspirations:
 
 - **Pro-Wave** (`https://github.com/fabox-os/Pro-Wave`) — Upstream pure-Rust DAW foundation (`GPL-3.0-or-later`). Dōri also adapts Fabio and the Pro-Wave contributors' Eddy loop tool ([#257](https://github.com/fabox-os/Pro-Wave/pull/257)), Chartroom command search ([#269](https://github.com/fabox-os/Pro-Wave/pull/269)), and Tidegauge K-System metering ([#280](https://github.com/fabox-os/Pro-Wave/pull/280)).
-- **Echoes Pro Studio** (`https://github.com/bramble-apps/echoes-pro-studio`) by **Bramble Office** — Plug-in Manager hiding/filtering, Logic Pro parameter conversion curves (`logicmap.rs`), and dual-bus split routing (`split_routing.rs`) (`GPL-3.0`).
+- **Echoes Pro Studio** (`https://github.com/bramble-apps/echoes-pro-studio`) by **Bramble Office** — Plug-in Manager hiding/filtering, Logic Pro parameter conversion curves (`logicmap.rs`), dual-bus split routing (`split_routing.rs`), and runtime Lilv bindings (`lv2_abi.rs`, adapted from `lg-host/src/lv2.rs` at `55d5f86d`) (`GPL-3.0`).
 - **Yuri Beats** (`https://github.com/yuribeats/prowave`) — DAW UI and workflow contributions (`GPL-3.0-or-later`).
 - **SoundCraft** (`https://github.com/storytold/soundcraft`) — Reference DSP, graphics backend guards, and RT-safe logging patterns (`MIT / Apache-2.0`).
 - **Transit** (`https://github.com/derekmwright/transit`) — Reference PipeWire-JACK detection and localhost control protocol patterns (`MIT / Apache-2.0`).

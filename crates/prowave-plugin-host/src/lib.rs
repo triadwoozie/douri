@@ -1,12 +1,11 @@
-//! Third-party plug-in hosting: CLAP, VST3 and (on macOS) Audio Units, as audio effects.
+//! Third-party plug-in hosting: CLAP, VST3, Audio Units, LV2 and LADSPA.
 //!
 //! Logic Pro hosts Audio Units in a channel strip's Audio FX slots and lists them in its
 //! Plug-in Manager. This crate is that for Pro Wave: [`scan_file`] and [`scan_audio_units`] list
 //! what is installed, [`load`] makes an [`Instance`] of one, and the instance's [`Processor`] is
 //! what the audio thread runs, one block at a time.
 //!
-//! The three formats are C interfaces, written out here by hand (no SDK is linked): `clap.rs`,
-//! `vst3.rs` and `au.rs`. Each is a `Backend`; the rest of the crate does not know which.
+//! Each format implements `Backend`. LV2 uses the system's Lilv at runtime; no SDK is linked.
 //!
 //! A plug-in is native code, so every `unsafe` block here calls into it or reads what it
 //! returned, and has a SAFETY comment. [`load`] runs the plug-in inside the calling process,
@@ -37,10 +36,14 @@ use std::sync::{Arc, Mutex};
 #[cfg(target_os = "macos")]
 mod au;
 mod clap;
+mod controls;
+mod ladspa;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(all(target_os = "linux", feature = "lv2"))]
 mod lv2;
+#[cfg(all(target_os = "linux", feature = "lv2"))]
+mod lv2_abi;
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(unix)]
@@ -124,9 +127,13 @@ pub enum Format {
     Vst3,
     AudioUnit,
     Lv2,
+    Ladspa,
 }
 
 impl Format {
+    /// Formats with files or bundles to scan (Audio Units come from the system registry).
+    pub const FILE_FORMATS: [Self; 4] = [Self::Clap, Self::Vst3, Self::Lv2, Self::Ladspa];
+
     /// The name the Plug-in Manager shows.
     pub fn name(self) -> &'static str {
         match self {
@@ -134,15 +141,38 @@ impl Format {
             Format::Vst3 => "VST3",
             Format::AudioUnit => "Audio Unit",
             Format::Lv2 => "LV2",
+            Format::Ladspa => "LADSPA",
         }
     }
 
     /// The format for a name written by [`Format::name`].
     pub fn from_name(name: &str) -> Option<Format> {
-        [Format::Clap, Format::Vst3, Format::AudioUnit, Format::Lv2]
+        Self::FILE_FORMATS
             .into_iter()
+            .chain([Self::AudioUnit])
             .find(|f| f.name() == name)
     }
+
+    /// Whether this host can load this format on this system.
+    pub fn available(self) -> bool {
+        match self {
+            Self::AudioUnit => cfg!(target_os = "macos"),
+            Self::Lv2 => {
+                #[cfg(all(target_os = "linux", feature = "lv2"))]
+                return lv2_abi::available();
+                #[cfg(not(all(target_os = "linux", feature = "lv2")))]
+                false
+            }
+            Self::Ladspa => cfg!(unix),
+            Self::Clap | Self::Vst3 => true,
+        }
+    }
+}
+
+/// Identifies a LADSPA descriptor independently of its position in a library. Zero denotes
+/// an older project reference that only knows the label.
+pub fn ladspa_id(unique_id: u64, label: &str) -> String {
+    format!("{unique_id}:{label}")
 }
 
 /// One installed plug-in, as a scan found it.
@@ -150,7 +180,7 @@ impl Format {
 pub struct PluginInfo {
     pub format: Format,
     /// What names the plug-in inside its file: a CLAP id, a VST3 class id in hexadecimal, or an
-    /// Audio Unit's `type:subtype:manufacturer` codes.
+    /// Audio Unit's `type:subtype:manufacturer` codes, an LV2 URI or a LADSPA descriptor id.
     pub id: String,
     pub name: String,
     pub vendor: String,
@@ -184,6 +214,8 @@ pub enum Error {
     NotAnEffect,
     /// The format does not exist on this system (an Audio Unit off macOS).
     Unsupported,
+    /// A required runtime dependency is not available.
+    Unavailable(&'static str),
     /// The plug-in's own process did not start or did not answer (the reason is given).
     Process(String),
 }
@@ -195,6 +227,7 @@ impl std::fmt::Display for Error {
             Error::Refused(step) => write!(f, "the plug-in refused to {step}"),
             Error::NotAnEffect => write!(f, "the plug-in is not an audio effect"),
             Error::Unsupported => write!(f, "this plug-in format is not available here"),
+            Error::Unavailable(why) => write!(f, "{why}"),
             Error::Process(why) => write!(f, "the plug-in's process failed: {why}"),
         }
     }
@@ -903,11 +936,19 @@ pub fn folders(format: Format) -> Vec<PathBuf> {
                 .unwrap_or_default();
             out.push(PathBuf::from("/usr/lib/lv2"));
             out.push(PathBuf::from("/usr/local/lib/lv2"));
+            out.push(PathBuf::from("/usr/lib64/lv2"));
+            out.push(PathBuf::from("/usr/local/lib64/lv2"));
+            #[cfg(all(target_os = "linux", target_env = "gnu"))]
+            out.push(PathBuf::from(format!(
+                "/usr/lib/{}-linux-gnu/lv2",
+                std::env::consts::ARCH
+            )));
             if let Some(h) = home.as_ref() {
                 out.push(h.join(".lv2"));
             }
             return out;
         }
+        Format::Ladspa => return prowave_ladspa::search_paths(),
     };
     let mut out: Vec<PathBuf> = std::env::var_os(env)
         .map(|v| std::env::split_paths(&v).collect())
@@ -950,11 +991,17 @@ pub fn installed_in(dir: &Path, format: Format) -> Vec<PathBuf> {
             }
         }
     }
+    if !format.available() {
+        return Vec::new();
+    }
+    if format == Format::Ladspa {
+        return prowave_ladspa::library_files(dir);
+    }
     let ext = match format {
         Format::Clap => "clap",
         Format::Vst3 => "vst3",
-        Format::AudioUnit => return Vec::new(),
         Format::Lv2 => "lv2",
+        Format::AudioUnit | Format::Ladspa => return Vec::new(),
     };
     let mut out = Vec::new();
     walk(dir, ext, 4, &mut out);
@@ -975,7 +1022,7 @@ pub fn installed(format: Format) -> Vec<PathBuf> {
     out
 }
 
-/// The audio effects inside one CLAP or VST3 file. This loads the file and runs its code.
+/// The plug-ins inside one file or bundle. This may load and run plug-in code.
 pub fn scan_file(format: Format, path: &Path) -> Result<Vec<PluginInfo>, Error> {
     match format {
         Format::Clap => clap::scan(path),
@@ -985,6 +1032,7 @@ pub fn scan_file(format: Format, path: &Path) -> Result<Vec<PluginInfo>, Error> 
         Format::Lv2 => lv2::scan(path),
         #[cfg(not(all(target_os = "linux", feature = "lv2")))]
         Format::Lv2 => Err(Error::Unsupported),
+        Format::Ladspa => ladspa::scan(path),
     }
 }
 
@@ -1020,6 +1068,7 @@ pub fn load(info: &PluginInfo, sample_rate: f64, max_block: usize) -> Result<Ins
         Format::Lv2 => Box::new(lv2::load(&info.path, &info.id, rate, block)?),
         #[cfg(not(all(target_os = "linux", feature = "lv2")))]
         Format::Lv2 => return Err(Error::Unsupported),
+        Format::Ladspa => Box::new(ladspa::load(&info.path, &info.id, rate, block)?),
     };
     Ok(Instance(Kind::Local(LocalInstance::new(
         backend,
@@ -1049,6 +1098,9 @@ pub fn load_sandboxed(
     #[cfg(not(unix))]
     {
         let _ = program;
+        if info.format == Format::Ladspa {
+            return Err(Error::Unsupported);
+        }
         load(info, sample_rate, max_block)
     }
 }

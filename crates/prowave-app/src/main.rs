@@ -86,6 +86,7 @@ pub mod marker_edit;
 pub mod marker_number;
 mod marker_track;
 mod marquee;
+mod mastering_ui;
 pub mod mcp_server;
 mod menus;
 mod midi_file;
@@ -413,6 +414,7 @@ pub struct UiState {
     /// Window > Lantern: the MIDI ports and what goes through them.
     pub lantern: lantern::Lantern,
     pub capstone: capstone_ui::Capstone,
+    pub(crate) mastering: mastering_ui::State,
     /// The track whose Drum Machine window is open, the selected pad, the pad being held by the
     /// mouse, and why the last sample could not be used.
     pub show_drum_machine: Option<usize>,
@@ -635,6 +637,7 @@ impl UiState {
             show_plugin_manager: false,
             lantern: lantern::Lantern::default(),
             capstone: capstone_ui::Capstone::default(),
+            mastering: mastering_ui::State::default(),
             show_drum_machine: None,
             show_deepwater: None,
             ripple: ripplegrid::RippleState::default(),
@@ -688,6 +691,7 @@ impl UiState {
         self.status = None;
         self.tracks = tracks_area::TracksView::default();
         self.mixer = mixer::MixerView::default();
+        self.mastering = mastering_ui::State::default();
         self.group_watch.reset();
         self.inspector = inspector::InspectorView::default();
         self.piano = piano_roll::PianoView::default();
@@ -2439,6 +2443,7 @@ impl eframe::App for App {
         if ctx.input(|i| i.pointer.any_released()) {
             resolve_pending_drops(&ctx, p, s, ptr);
         }
+        mastering_ui::advance(p, s, &ctx);
         fx_ui::show(&ctx, p, s, &meters);
         plugin_manager::show(&ctx, p, s);
         free_plugins::show(&ctx, s);
@@ -3195,6 +3200,10 @@ fn shot_mixer_scene(app: &mut App, ctx: &egui::Context, kind: &str) {
             }
         }
         "plugins" => app.ui.show_plugin_manager = true,
+        "picker" => {
+            app.project.tracks[grand_t].inserts.clear();
+            ctx.data_mut(|d| d.insert_temp(mixer::picker_shot_id(), grand_t));
+        }
         "auto" => {
             app.ui.mixer.auto_editor.track = Some(piano_t);
             app.ui.mixer.auto_editor.span = 72.0;
@@ -3884,6 +3893,35 @@ fn main() -> eframe::Result {
                 }
                 if scene == "tracks" {
                     app.ui.show_mixer = false;
+                }
+                if matches!(
+                    scene.as_str(),
+                    "amp" | "guitar-board" | "mastering-assistant"
+                ) {
+                    use prowave_engine::FxKind;
+                    if scene == "mastering-assistant" {
+                        mastering_ui::open(&mut app.project, &mut app.ui);
+                        if let Some(out) = app.project.master_inserts.last_mut() {
+                            out.params[4] = -19.6;
+                            out.params[5..15].copy_from_slice(&[
+                                1.0, 1.3, 1.1, 0.0, -0.6, -1.2, -0.8, 0.4, 0.7, -0.4,
+                            ]);
+                        }
+                    } else {
+                        let kind = if scene == "amp" {
+                            FxKind::Amp
+                        } else {
+                            FxKind::GuitarBoard
+                        };
+                        let mut insert = crate::model::Insert::new(kind);
+                        if kind == FxKind::GuitarBoard {
+                            insert.params[0] = 2.0;
+                            insert.params[15] = 2.0;
+                        }
+                        app.project.tracks[0].inserts = vec![insert];
+                        app.ui.mixer.fx_window = Some((0, 0));
+                    }
+                    app.ui.show_mixer = true;
                 }
                 if scene == "take-folder" {
                     use crate::model::{AudioRegion, Take, TakeFolder, TrackKind};

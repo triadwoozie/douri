@@ -399,11 +399,10 @@ pub struct Insert {
     pub params: [f32; prowave_engine::MAX_FX_PARAMS],
     /// For a Space Designer set to `IR Type` 2: the impulse-response file it plays.
     pub ir_file: Option<crate::ir_files::IrFileId>,
-    /// For a `Plug-in` effect: the LADSPA plug-in (its settings in `params` are positions from
-    /// 0 to 1 along each control's range).
+    /// For a legacy LADSPA insert: its plug-in id (`params` stores normalized controls).
     pub plugin: Option<crate::plugins::PluginId>,
-    /// A hosted CLAP, VST3 or Audio Unit plug-in: its number in `crate::hosted_plugins`, or 0 for
-    /// anything else. The plug-in keeps its own settings; `params` is unused.
+    /// A hosted plug-in: its number in `crate::hosted_plugins`, or 0 for anything else.
+    /// The plug-in keeps its own settings; `params` is unused.
     pub hosted: u32,
 }
 
@@ -420,7 +419,8 @@ impl Insert {
         }
     }
 
-    /// A new effect that is the LADSPA plug-in `plugin`, with the plug-in's default settings.
+    /// A legacy LADSPA insert with the plug-in's default settings, for project tests.
+    #[cfg(test)]
     pub fn new_plugin(plugin: crate::plugins::PluginId) -> Self {
         Self {
             kind: prowave_engine::FxKind::Plugin,
@@ -432,8 +432,7 @@ impl Insert {
         }
     }
 
-    /// The hosted CLAP, VST3 or Audio Unit plug-in with number `hosted` in
-    /// `crate::hosted_plugins`.
+    /// The hosted plug-in with number `hosted` in `crate::hosted_plugins`.
     pub fn new_hosted(hosted: u32) -> Self {
         Self {
             hosted,
@@ -455,7 +454,7 @@ impl Insert {
         match self.plugin {
             Some(id) => crate::plugins::name(id),
             None if self.hosted != 0 => crate::hosted_plugins::name(self.hosted).to_string(),
-            None => self.kind.name().to_string(),
+            None => crate::fx_ui::effect_name(self.kind).to_string(),
         }
     }
 }

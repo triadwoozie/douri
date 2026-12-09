@@ -237,9 +237,9 @@ fn insert_doc(s: &crate::model::Insert) -> prowave_project::InsertDoc {
     }
 }
 
-/// Whether a plug-in in a file is a CLAP, VST3 or Audio Unit one (not a LADSPA one).
+/// Legacy LADSPA inserts store a library and label instead of a hosted format id.
 fn is_hosted_doc(d: &prowave_project::PluginDoc) -> bool {
-    !d.format.eq_ignore_ascii_case("ladspa")
+    !d.format.eq_ignore_ascii_case("ladspa") || !d.id.is_empty()
 }
 
 /// A hosted plug-in from a file, put in the session's rack with its state. The plug-in is
@@ -396,7 +396,20 @@ fn automation_from_doc(t: &prowave_project::TrackDoc) -> crate::model::Automatio
             param: l.param,
         };
         if known && a.lane(target).is_empty() {
-            let points = points_from_doc(target, &l.points);
+            let mut points = points_from_doc(target, &l.points);
+            if l.param == 0
+                && t.fx.get(usize::from(l.slot)).is_some_and(|fx| {
+                    fx.params.len() < 10
+                        && prowave_engine::FxKind::from_name(&fx.kind)
+                            == Some(prowave_engine::FxKind::Amp)
+                })
+            {
+                // Legacy automation stored the model in a normalized five-voice range.
+                let new_max = prowave_engine::FxKind::Amp.params()[0].max;
+                for point in &mut points {
+                    point.value *= 4.0 / new_max;
+                }
+            }
             if !points.is_empty() {
                 a.fx.push(crate::model::FxLane {
                     slot: l.slot,
@@ -1812,6 +1825,38 @@ pub(crate) fn open_project_with_links(
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 pub(crate) mod tests {
+    #[test]
+    fn legacy_amp_automation_keeps_the_original_model() {
+        use crate::model::AutoTarget;
+        use prowave_engine::FxKind;
+        use prowave_project::{AutoFxDoc, InsertDoc, TrackDoc};
+
+        let mut track = TrackDoc {
+            fx: vec![InsertDoc {
+                kind: FxKind::Amp.name().into(),
+                params: FxKind::Amp.defaults()[..9].to_vec(),
+                ..Default::default()
+            }],
+            auto_fx: vec![AutoFxDoc {
+                slot: 0,
+                param: 0,
+                points: vec![[2.0, 0.75, 0.0]],
+            }],
+            ..Default::default()
+        };
+        let model = &FxKind::Amp.params()[0];
+        let target = AutoTarget::Fx { slot: 0, param: 0 };
+        assert_eq!(
+            model.from_norm(super::automation_from_doc(&track).lane(target)[0].value),
+            3.0
+        );
+
+        track.fx[0].params.push(0.0);
+        assert_eq!(
+            super::automation_from_doc(&track).lane(target)[0].value,
+            0.75
+        );
+    }
     use super::*;
 
     /// 0.5 s, mono, 16-bit, 44.1 kHz silence.
@@ -2190,6 +2235,34 @@ pub(crate) mod tests {
         doc.tracks[0].fx[1].plugin = to_doc(&p).0.tracks[0].fx[0].plugin.clone();
         let (r, _) = from_doc(&doc, Path::new("."), &egui::Context::default());
         assert!(r.tracks[0].inserts.is_empty());
+    }
+
+    #[test]
+    fn lv2_and_hosted_ladspa_keep_their_ids_and_parameter_state_on_restore() {
+        use crate::hosted_plugins::{self, Format, PluginCategory, PluginInfo};
+        for (format, id, path) in [
+            (Format::Lv2, "urn:test:gain", "/nonexistent/test.lv2"),
+            (Format::Ladspa, "1234567:gain", "/nonexistent/test.so"),
+        ] {
+            let info = PluginInfo {
+                format,
+                id: id.into(),
+                name: "Gain".into(),
+                vendor: "Test".into(),
+                path: path.into(),
+                category: PluginCategory::Effect,
+            };
+            let state = b"PN01\x00\x00\x00\x3f".to_vec();
+            let old =
+                crate::model::Insert::new_hosted(hosted_plugins::add(&info, Some(state.clone())));
+            let restored = inserts_from_fx_docs(&[insert_doc(&old)]);
+            let [slot] = restored.as_slice() else {
+                panic!("the insert should be restored")
+            };
+            assert!(slot.plugin.is_none(), "not a legacy LADSPA insert");
+            assert_eq!(hosted_plugins::info(slot.hosted), Some(info));
+            assert_eq!(hosted_plugins::state(slot.hosted), Some(state));
+        }
     }
 
     #[test]

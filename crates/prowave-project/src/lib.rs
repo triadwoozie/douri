@@ -493,10 +493,9 @@ pub struct InsertDoc {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 #[serde(default)]
 pub struct PluginDoc {
-    /// "LADSPA", "CLAP", "VST3" or "Audio Unit".
+    /// "LADSPA", "LV2", "CLAP", "VST3" or "Audio Unit".
     pub format: String,
-    /// What names the plug-in in its format: a CLAP id, a VST3 class id, an Audio Unit's codes
-    /// (empty for LADSPA, which uses `label` and `unique_id`).
+    /// The plug-in's format-specific id. Legacy LADSPA inserts instead use `label` and `unique_id`.
     pub id: String,
     pub name: String,
     pub vendor: String,

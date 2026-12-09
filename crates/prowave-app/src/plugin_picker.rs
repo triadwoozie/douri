@@ -3,10 +3,11 @@
 //!
 //! The categories are Logic's, in its order, so the menu reads the same as a Logic channel
 //! strip's. Categories with no effect yet are shown disabled rather than hidden, which keeps
-//! the list stable as effects are added. Installed third-party plug-ins (CLAP, VST3, Audio Units)
-//! follow in a submenu for each format, from the catalog in `crate::plugins`.
+//! the list stable as effects are added. Installed third-party plug-ins follow in a submenu
+//! for each format, from the catalog in `crate::hosted_plugins`.
 use crate::hosted_plugins::{Format, PluginInfo, Scan};
 use crate::i18n::tr;
+use crate::theme;
 use egui::Ui;
 use prowave_engine::FxKind;
 
@@ -32,20 +33,24 @@ pub const CATEGORIES: [&str; 14] = [
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Pick {
     Effect(FxKind),
-    /// A LADSPA plug-in found on this computer.
-    Plugin(crate::plugins::PluginId),
-    /// An installed CLAP, VST3 or Audio Unit plug-in.
+    /// An installed third-party audio effect.
     Hosted(crate::hosted_plugins::PluginInfo),
 }
 
 /// The formats of hosted plug-ins, in the order of the picker's submenus (Logic has one,
 /// "Audio Units").
-const FORMATS: [Format; 4] = [Format::AudioUnit, Format::Clap, Format::Vst3, Format::Lv2];
+const FORMATS: [Format; 5] = [
+    Format::AudioUnit,
+    Format::Clap,
+    Format::Vst3,
+    Format::Lv2,
+    Format::Ladspa,
+];
 
 /// The category Logic files `kind` under.
 pub fn category(kind: FxKind) -> &'static str {
     match kind {
-        FxKind::Amp => "Amps and Pedals",
+        FxKind::Amp | FxKind::GuitarBoard => "Amps and Pedals",
         FxKind::Delay | FxKind::LemonDelay => "Delay",
         FxKind::Overdrive | FxKind::LemonDist | FxKind::Decimator | FxKind::LoFi => "Distortion",
         FxKind::Compressor
@@ -56,7 +61,8 @@ pub fn category(kind: FxKind) -> &'static str {
         | FxKind::LemonClip
         | FxKind::LemonTransient
         | FxKind::FetComp
-        | FxKind::VortexPulse => "Dynamics",
+        | FxKind::VortexPulse
+        | FxKind::MasteringAssistant => "Dynamics",
         FxKind::ChannelEq | FxKind::MultiEq | FxKind::PultEq | FxKind::KestrelEq => "EQ",
         FxKind::Filter => "Filter",
         FxKind::Chorus | FxKind::Phaser | FxKind::FreqShifter => "Modulation",
@@ -84,7 +90,11 @@ pub fn category(kind: FxKind) -> &'static str {
 /// search matches everything.
 pub fn matches(kind: FxKind, query: &str) -> bool {
     let query = query.trim().to_lowercase();
-    query.is_empty() || kind.name().to_lowercase().contains(&query)
+    query.is_empty()
+        || kind.name().to_lowercase().contains(&query)
+        || crate::fx_ui::effect_name(kind)
+            .to_lowercase()
+            .contains(&query)
 }
 
 /// The tallest a list in a menu may be: about as tall as the main menu (the categories), and
@@ -102,13 +112,13 @@ fn list_height(ui: &Ui) -> f32 {
 /// the usual 6-point margin its first row sat 7 points lower than the name it belongs to.
 pub fn popup_style(style: &mut egui::Style) {
     egui::containers::menu::menu_style(style);
-    style.visuals.window_fill = egui::Color32::from_rgb(0x28, 0x28, 0x2b);
-    style.visuals.panel_fill = egui::Color32::from_rgb(0x28, 0x28, 0x2b);
-    style.visuals.window_stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(0x3a, 0x3a, 0x40));
+    style.visuals.window_fill = theme::CARD_BG;
+    style.visuals.panel_fill = theme::CARD_BG;
+    style.visuals.window_stroke = theme::BORDER_STROKE;
     style.visuals.window_corner_radius = egui::CornerRadius::same(6);
-    style.visuals.selection.bg_fill = egui::Color32::from_rgb(0x12, 0x69, 0xcc);
-    style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(0x12, 0x69, 0xcc);
-    style.visuals.widgets.active.bg_fill = egui::Color32::from_rgb(0x12, 0x69, 0xcc);
+    style.visuals.selection.bg_fill = theme::ACCENT_BLUE;
+    style.visuals.widgets.hovered.bg_fill = theme::ACCENT_BLUE;
+    style.visuals.widgets.active.bg_fill = theme::ACCENT_BLUE;
     style.spacing.menu_margin = egui::Margin::same(4);
     style.spacing.item_spacing = egui::vec2(0.0, 1.0);
     // Overlap submenu by 2px so diagonal pointer movement never hits a dead gap.
@@ -138,10 +148,10 @@ fn scrolled<R>(ui: &mut Ui, add_rows: impl FnOnce(&mut Ui) -> R) -> R {
 
 /// Draws the picker into `ui` and returns the choice, if the user made one. `search` is kept
 /// by the caller so the field survives the frames the menu is open.
-pub fn show(ui: &mut Ui, search: &mut String) -> Option<Pick> {
+pub fn show(ui: &mut Ui, search: &mut String, master: bool) -> Option<Pick> {
     // The first time a picker opens, the installed plug-ins are listed in the background.
     crate::hosted_plugins::scan(false);
-    let catalog = crate::hosted_plugins::catalog_visible();
+    let catalog = crate::hosted_plugins::catalog_effects();
     ui.set_min_width(196.0);
     ui.set_max_width(210.0);
     ui.add_sized(
@@ -154,18 +164,20 @@ pub fn show(ui: &mut Ui, search: &mut String) -> Option<Pick> {
     );
     ui.add_space(3.0);
     let mut picked = None;
+    let kinds = FxKind::ALL
+        .into_iter()
+        .filter(|&k| master || k != FxKind::MasteringAssistant);
     if search.trim().is_empty() {
         for name in CATEGORIES {
-            let kinds: Vec<FxKind> = FxKind::ALL
-                .iter()
-                .copied()
+            let kinds: Vec<FxKind> = kinds
+                .clone()
                 .filter(|kind| category(*kind) == name)
                 .collect();
             ui.add_enabled_ui(!kinds.is_empty(), |ui| {
                 ui.menu_button(tr(name), |ui| {
                     scrolled(ui, |ui| {
                         for kind in kinds {
-                            if ui.button(kind.name()).clicked() {
+                            if ui.button(crate::fx_ui::effect_name(kind)).clicked() {
                                 picked = Some(Pick::Effect(kind));
                             }
                         }
@@ -173,30 +185,20 @@ pub fn show(ui: &mut Ui, search: &mut String) -> Option<Pick> {
                 });
             });
         }
-        picked = picked.or(plugin_menu(ui));
         hosted_menus(ui, &catalog, &mut picked);
     } else {
         let mut any = false;
-        let query = search.trim().to_lowercase();
         let hidden = crate::plugins::hidden();
         let ratings = crate::plugin_ratings::ratings();
         // Every match is listed, in a list that scrolls: a bundle of hundreds of plug-ins
         // must not hide the ones past the first few.
         scrolled(ui, |ui| {
-            for info in crate::plugins::catalog().effects() {
-                if info.name.to_lowercase().contains(&query) {
-                    any = true;
-                    if ui.button(&info.name).clicked() {
-                        picked = Some(Pick::Plugin(crate::plugins::intern(&info.plugin_ref())));
-                    }
-                }
-            }
-            for kind in FxKind::ALL {
+            for kind in kinds {
                 if !hidden.hides(&crate::plugins::builtin_fx_id(kind), "Dori")
                     && matches(kind, search)
                 {
                     any = true;
-                    if ui.button(kind.name()).clicked() {
+                    if ui.button(crate::fx_ui::effect_name(kind)).clicked() {
                         picked = Some(Pick::Effect(kind));
                     }
                 }
@@ -227,37 +229,6 @@ pub fn show(ui: &mut Ui, search: &mut String) -> Option<Pick> {
             ui.weak(tr("No plug-ins match"));
         }
     }
-    picked
-}
-
-/// The "LADSPA Plug-ins" submenu: the effects the scan found, by name. The first time it is
-/// drawn it starts the scan, which runs in the background.
-fn plugin_menu(ui: &mut Ui) -> Option<Pick> {
-    crate::plugins::ensure_scanned();
-    let mut picked = None;
-    ui.menu_button(tr("LADSPA Plug-ins"), |ui| {
-        let catalog = crate::plugins::catalog();
-        let mut any = false;
-        scrolled(ui, |ui| {
-            for info in catalog.effects() {
-                any = true;
-                if ui.button(&info.name).clicked() {
-                    picked = Some(Pick::Plugin(crate::plugins::intern(&info.plugin_ref())));
-                    ui.close();
-                }
-            }
-        });
-        if !any {
-            ui.add_enabled(
-                false,
-                egui::Label::new(if catalog.scanning || !catalog.scanned {
-                    tr("Scanning for plug-ins…")
-                } else {
-                    tr("No LADSPA plug-ins found")
-                }),
-            );
-        }
-    });
     picked
 }
 
@@ -343,7 +314,7 @@ mod tests {
         let mut search = String::new();
         let mut picked = None;
         let keep = |ui: &mut Ui, search: &mut String, picked: &mut Option<Pick>| {
-            if let Some(found) = show(ui, search) {
+            if let Some(found) = show(ui, search, false) {
                 *picked = Some(found);
             }
         };

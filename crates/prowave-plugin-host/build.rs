@@ -10,6 +10,7 @@ use std::process::Command;
 
 fn main() {
     println!("cargo:rerun-if-changed=tests/fixture.c");
+    println!("cargo:rerun-if-changed=tests/fixtures/lv2");
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
     let host = std::env::var("HOST").unwrap_or_default();
     let target = std::env::var("TARGET").unwrap_or_default();
@@ -62,6 +63,33 @@ fn main() {
             println!(
                 "cargo:warning=no C compiler for the CLAP test fixture; ABI tests are skipped"
             );
+        }
+        Err(error) => panic!("cannot run the C compiler: {error}"),
+    }
+    if os == "linux" && std::env::var_os("CARGO_FEATURE_LV2").is_some() {
+        build_lv2(&out);
+    }
+}
+
+fn build_lv2(out: &Path) {
+    let bundle = out.join("Douri LV2 Fixture.lv2");
+    let source = Path::new("tests/fixtures/lv2");
+    std::fs::create_dir_all(&bundle).expect("LV2 bundle folder");
+    let status = Command::new(std::env::var_os("CC").unwrap_or_else(|| "cc".into()))
+        .args(["-shared", "-fPIC", "-O2", "-o"])
+        .arg(bundle.join("fixture.so"))
+        .arg(source.join("fixture.c"))
+        .status();
+    match status {
+        Ok(status) if status.success() => {
+            for name in ["manifest.ttl", "fixture.ttl"] {
+                std::fs::copy(source.join(name), bundle.join(name)).expect("LV2 metadata");
+            }
+            println!("cargo:rustc-env=LV2_FIXTURE={}", bundle.display());
+        }
+        Ok(status) => panic!("the LV2 fixture did not build: {status}"),
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            println!("cargo:warning=no C compiler for the LV2 test fixture");
         }
         Err(error) => panic!("cannot run the C compiler: {error}"),
     }

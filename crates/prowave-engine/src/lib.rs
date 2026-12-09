@@ -45,6 +45,8 @@ pub mod marbble_guard;
 pub mod marbble_inst;
 pub mod melody;
 pub use marbble_dsp;
+pub mod guitar_board;
+pub mod master_assist;
 pub mod meter;
 pub mod modal_voice;
 pub mod modulators;

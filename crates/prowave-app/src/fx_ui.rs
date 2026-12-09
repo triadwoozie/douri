@@ -22,9 +22,16 @@ use prowave_engine::{
 /// Sample rate the curve of the EQs is drawn for.
 const CURVE_RATE: f32 = 48_000.0;
 
-/// Width and height of the Amp Designer's faceplate.
+pub(crate) fn effect_name(kind: FxKind) -> &'static str {
+    match kind {
+        FxKind::GuitarBoard => tr("Guitar Board"),
+        FxKind::MasteringAssistant => tr("Mastering Assistant"),
+        _ => kind.name(),
+    }
+}
+
+/// Width of the amp faceplate.
 const AMP_W: f32 = 470.0;
-const AMP_H: f32 = 146.0;
 
 // The window palette: a warm charcoal rack, one signal accent per effect family.
 const WIN_BG: Color32 = Color32::from_rgb(0x1a, 0x1b, 0x1e);
@@ -76,11 +83,15 @@ fn family(kind: FxKind) -> (Family, &'static str, Color32) {
         | FxKind::LemonTransient
         | FxKind::FetComp
         | FxKind::VortexPulse => (Family::Dynamics, "Dynamics", DYN_AMBER),
+        FxKind::MasteringAssistant => (Family::Dynamics, tr("Dynamics"), theme::ACCENT_CYAN),
         FxKind::Reverb | FxKind::LemonReverb => (Family::Space, "Space", SPACE_VIOLET),
         FxKind::Delay => (Family::Time, "Time", theme::ACCENT_BLUE),
         FxKind::Chorus | FxKind::Phaser | FxKind::LemonDelay => (Family::Time, "Time", TIME_BLUE),
-        FxKind::Overdrive | FxKind::Amp | FxKind::LemonDist | FxKind::Decimator | FxKind::LoFi => {
+        FxKind::Overdrive | FxKind::LemonDist | FxKind::Decimator | FxKind::LoFi => {
             (Family::Drive, "Drive", DRIVE_RUST)
+        }
+        FxKind::Amp | FxKind::GuitarBoard => {
+            (Family::Drive, tr("Amps and Pedals"), theme::ACCENT_AMBER)
         }
         FxKind::MarbbleChannelEq | FxKind::MarbbleLinearPhaseEq => (Family::Eq, "EQ", EQ_BLUE),
         FxKind::MarbbleCompressor
@@ -111,6 +122,8 @@ fn window_width(kind: FxKind) -> f32 {
         FxKind::ChannelEq => 780.0,
         FxKind::MultiEq | FxKind::PultEq | FxKind::KestrelEq => 632.0,
         FxKind::Amp => AMP_W + 28.0,
+        FxKind::GuitarBoard => 640.0,
+        FxKind::MasteringAssistant => 514.0,
         FxKind::MultiComp => 604.0,
         FxKind::Plumbline => 872.0,
         _ => 560.0,
@@ -243,6 +256,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState, meters: &Mete
     let beat = p.position_beats;
     let mut edited = insert;
     let mut edits: Vec<Edit> = Vec::new();
+    let mut analyze_master = false;
     let (_, family_name, accent) = family(edited.kind);
     let (fill, stroke) = if uses_obsidian(edited.kind) {
         (theme::CHROME_BG, theme::BORDER_STROKE)
@@ -289,6 +303,28 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState, meters: &Mete
                         );
                     } else if let Some((_, hist)) = &plumbline {
                         crate::plumbline_ui::face(ui, &edited, track, slot, beat, hist, &mut edits);
+                    } else if matches!(
+                        edited.kind,
+                        FxKind::Amp | FxKind::GuitarBoard | FxKind::MasteringAssistant
+                    ) {
+                        let mut face = RigFace {
+                            insert: &edited,
+                            track,
+                            slot,
+                            beat,
+                            edits: &mut edits,
+                        };
+                        match edited.kind {
+                            FxKind::Amp => amp_faceplate(ui, &mut face),
+                            FxKind::GuitarBoard => guitar_board_face(ui, &mut face),
+                            FxKind::MasteringAssistant => {
+                                mastering_face(ui, &mut face, reduction);
+                                if master {
+                                    analyze_master = s.mastering.controls(ui);
+                                }
+                            }
+                            _ => (),
+                        }
                     } else {
                         let mut displayed = edited;
                         if edited.kind == FxKind::Delay {
@@ -304,9 +340,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState, meters: &Mete
                         }
                         visual(ui, &displayed, reduction, beat, accent);
                         ui.add_space(10.0);
-                        if edited.kind == FxKind::Amp {
-                            amp_faceplate(ui, &mut edited, track, slot, beat, &mut edits);
-                        } else if edited.kind == FxKind::Plugin {
+                        if edited.kind == FxKind::Plugin {
                             plugin_rack(ui, &edited, track, slot, beat, accent, &mut edits);
                         } else {
                             knob_rack(ui, &mut edited, track, slot, beat, accent, &mut edits);
@@ -315,6 +349,12 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState, meters: &Mete
                 });
         });
     finish(p, s, ti, slot, insert, edited, edits, open);
+    if analyze_master {
+        if let Some(error) = s.mastering.analyze(p, slot) {
+            s.status = Some(error);
+        }
+        ctx.request_repaint();
+    }
 }
 
 /// Logic's blue of a plug-in that is on (its power button, its slot in the Mixer).
@@ -904,7 +944,15 @@ fn plugin_controls(
 }
 
 fn uses_obsidian(kind: FxKind) -> bool {
-    matches!(kind, FxKind::ChannelEq | FxKind::Plumbline | FxKind::Delay)
+    matches!(
+        kind,
+        FxKind::ChannelEq
+            | FxKind::Plumbline
+            | FxKind::Delay
+            | FxKind::Amp
+            | FxKind::GuitarBoard
+            | FxKind::MasteringAssistant
+    )
 }
 
 /// The title strip: the effect's family, Bypass, Reset and any presets.
@@ -1021,6 +1069,8 @@ fn visual(ui: &mut Ui, insert: &Insert, reduction: f32, beat: f64, accent: Color
         FxKind::Plumbline
         | FxKind::PitchCorrection
         | FxKind::Amp
+        | FxKind::GuitarBoard
+        | FxKind::MasteringAssistant
         | FxKind::Reverb
         | FxKind::Plugin
         | FxKind::Decimator
@@ -1338,9 +1388,7 @@ fn param_knob(
         FxKind::PultEq | FxKind::KestrelEq | FxKind::Reverb | FxKind::LemonReverb => {
             crate::daw_knob::DawKnobFinish::VintageFluted
         }
-        FxKind::Overdrive | FxKind::Amp | FxKind::Filter => {
-            crate::daw_knob::DawKnobFinish::MiniMoog
-        }
+        FxKind::Overdrive | FxKind::Filter => crate::daw_knob::DawKnobFinish::MiniMoog,
         FxKind::LemonDist
         | FxKind::LemonClip
         | FxKind::LemonTransient
@@ -1362,7 +1410,7 @@ fn param_knob(
             default: info.default,
             log: info.log && info.min > 0.0,
             bipolar: info.min < 0.0 && info.max > 0.0,
-            accent: accent == Color32::from_rgb(0x51, 0xee, 0xfc),
+            accent: accent == theme::ALLOY_CYAN || accent == theme::ACCENT_CYAN,
             unit: info.unit,
             diameter: 40.0,
         },
@@ -1635,216 +1683,288 @@ fn knob_text(info: &ParamInfo, v: f32) -> String {
     }
 }
 
-/// The Amp Designer's window: the faceplate with its six knobs, the amplifier and cabinet
-/// choices and the microphone position. All of it is automatable, like the sliders of the
-/// other effects.
-fn amp_faceplate(
-    ui: &mut Ui,
-    insert: &mut Insert,
-    track: &Track,
+struct RigFace<'a> {
+    insert: &'a Insert,
+    track: &'a Track,
     slot: usize,
     beat: f64,
-    edits: &mut Vec<Edit>,
-) {
-    let model = shown(insert, track, slot, 0, beat).round().clamp(0.0, 4.0) as usize;
-    let cab = shown(insert, track, slot, 7, beat).round().clamp(0.0, 3.0) as usize;
+    edits: &'a mut Vec<Edit>,
+}
 
-    // The amplifier itself: dark tolex, a cream piping and a speaker grille on the right.
-    let (rect, _) = ui.allocate_exact_size(vec2(AMP_W, AMP_H), Sense::hover());
-    let g = ui.painter_at(rect);
-    g.rect_filled(rect, 7.0, Color32::from_rgb(0x23, 0x21, 0x1e));
-    g.rect_stroke(
-        rect,
-        7.0,
-        Stroke::new(1.0, Color32::from_gray(0x0c)),
-        StrokeKind::Inside,
-    );
-    g.rect_stroke(
-        rect.shrink(4.0),
-        5.0,
-        Stroke::new(1.0, Color32::from_rgb(0x6d, 0x5f, 0x43)),
-        StrokeKind::Inside,
-    );
-    let cream = Color32::from_rgb(0xf1, 0xe7, 0xcd);
-    let dim = Color32::from_rgb(0x9c, 0x8f, 0x74);
-    g.text(
-        pos2(rect.left() + 18.0, rect.top() + 17.0),
-        Align2::LEFT_CENTER,
-        "PRO WAVE",
-        FontId::proportional(10.0),
-        Color32::from_rgb(0xc8, 0xb6, 0x8c),
-    );
-    g.text(
-        pos2(rect.left() + 18.0, rect.top() + 39.0),
-        Align2::LEFT_CENTER,
-        AMP_MODELS[model],
-        FontId::proportional(19.0),
-        cream,
-    );
-    g.text(
-        pos2(rect.left() + 18.0, rect.top() + 57.0),
-        Align2::LEFT_CENTER,
-        AMP_CABS[cab],
-        FontId::proportional(10.5),
-        dim,
-    );
-
-    let grille = Rect::from_min_max(
-        pos2(rect.right() - 130.0, rect.top() + 12.0),
-        pos2(rect.right() - 12.0, rect.bottom() - 12.0),
-    );
-    let cloth = g.with_clip_rect(grille);
-    cloth.rect_filled(grille, 4.0, Color32::from_rgb(0x3a, 0x32, 0x25));
-    let mut x = grille.left() - grille.height();
-    while x < grille.right() {
-        cloth.line_segment(
-            [
-                pos2(x, grille.bottom()),
-                pos2(x + grille.height(), grille.top()),
-            ],
-            Stroke::new(1.0, Color32::from_rgb(0x47, 0x3d, 0x2d)),
-        );
-        x += 5.0;
+impl RigFace<'_> {
+    fn value(&self, param: usize) -> f32 {
+        shown(self.insert, self.track, self.slot, param, self.beat)
     }
-    let c = grille.center();
-    g.circle_filled(c, 40.0, Color32::from_rgb(0x1b, 0x18, 0x13));
-    g.circle_stroke(
-        c,
-        40.0,
-        Stroke::new(2.0, Color32::from_rgb(0x5c, 0x50, 0x3a)),
-    );
-    g.circle_stroke(
-        c,
-        27.0,
-        Stroke::new(1.0, Color32::from_rgb(0x35, 0x2f, 0x24)),
-    );
-    g.circle_filled(c, 11.0, Color32::from_rgb(0x2a, 0x25, 0x1d));
 
-    // The six knobs: Gain, Bass, Mid, Treble, Presence, Master.
-    const KNOBS: [(usize, &str); 6] = [
-        (1, "Gain"),
-        (2, "Bass"),
-        (3, "Mid"),
-        (4, "Treble"),
-        (5, "Presence"),
-        (6, "Master"),
-    ];
-    for (i, (param, label)) in KNOBS.iter().enumerate() {
-        let info = &insert.kind.params()[*param];
-        let target = AutoTarget::Fx {
-            slot: slot as u8,
-            param: *param as u8,
-        };
-        let played = track.auto.played(target, beat);
-        let v = shown(insert, track, slot, *param, beat);
-        let kc = pos2(rect.left() + 42.0 + i as f32 * 54.0, rect.top() + 104.0);
-        g.text(
-            pos2(kc.x, rect.top() + 76.0),
-            Align2::CENTER_CENTER,
-            *label,
-            FontId::proportional(9.5),
-            dim,
-        );
-        g.text(
-            pos2(kc.x, rect.top() + 130.0),
-            Align2::CENTER_CENTER,
-            knob_text(info, v),
-            FontId::proportional(9.5),
-            cream,
-        );
-        crate::widgets::draw_knob(&g, kc, 13.0, info.to_norm(v) * 2.0 - 1.0);
-        if played.is_none() && automation::editable(track, target) {
-            let r = Rect::from_center_size(kc, vec2(32.0, 32.0));
-            let resp = ui.interact(
-                r,
-                ui.scope_id().with(("amp_knob", slot, param)),
-                Sense::click_and_drag(),
-            );
-            if resp.dragged() {
-                let n = info.to_norm(v) - resp.drag_delta().y * 0.006;
-                edits.push(Edit {
-                    param: *param,
-                    value: info.from_norm(n),
-                    ended: false,
-                });
-            }
-            if resp.drag_stopped() {
-                edits.push(Edit {
-                    param: *param,
-                    value: v,
-                    ended: true,
-                });
-            }
-            if resp.double_clicked() {
-                edits.push(Edit {
-                    param: *param,
-                    value: info.default,
-                    ended: true,
-                });
-            }
+    fn target(&self, param: usize) -> AutoTarget {
+        AutoTarget::Fx {
+            slot: self.slot as u8,
+            param: param as u8,
         }
     }
 
-    // The amplifier and cabinet choices, and where the microphone stands.
-    ui.add_space(4.0);
+    fn editable(&self, param: usize) -> bool {
+        automation::editable(self.track, self.target(param))
+    }
+
+    fn edit(&mut self, param: usize, value: f32, ended: bool) {
+        self.edits.push(Edit {
+            param,
+            value,
+            ended,
+        });
+    }
+
+    fn knob(&mut self, ui: &mut Ui, param: usize, label: &'static str) {
+        let info = ParamInfo {
+            name: label,
+            ..self.insert.kind.params()[param]
+        };
+        let automated = !self.track.auto.lane(self.target(param)).is_empty();
+        if let Some((v, ended)) = ui
+            .push_id(param, |ui| {
+                param_knob(
+                    ui,
+                    &info,
+                    self.value(param),
+                    !self.editable(param),
+                    automated,
+                    theme::ACCENT_CYAN,
+                    self.insert.kind,
+                    None,
+                )
+            })
+            .inner
+        {
+            self.edit(param, v, ended);
+        }
+    }
+
+    fn choose(&mut self, ui: &mut Ui, param: usize, names: &[&str], width: f32) {
+        let active = (self.value(param).round() as usize).min(names.len() - 1);
+        ui.add_enabled_ui(self.editable(param), |ui| {
+            egui::ComboBox::from_id_salt(("rig", self.slot, param))
+                .width(width)
+                .selected_text(names[active])
+                .show_ui(ui, |ui| {
+                    for (i, name) in names.iter().enumerate() {
+                        if ui.selectable_label(i == active, *name).clicked() && i != active {
+                            self.edit(param, i as f32, true);
+                        }
+                    }
+                });
+        });
+    }
+}
+
+fn rig_card() -> egui::Frame {
+    egui::Frame::new()
+        .fill(theme::CARD_BG)
+        .stroke(theme::BORDER_STROKE)
+        .corner_radius(6)
+        .inner_margin(egui::Margin::same(8))
+}
+
+fn amp_faceplate(ui: &mut Ui, face: &mut RigFace<'_>) {
+    let amps = AMP_MODELS.map(tr);
+    let cabs = AMP_CABS.map(tr);
     ui.horizontal(|ui| {
-        let choices = |ui: &mut Ui,
-                       param: usize,
-                       label: &str,
-                       names: &[&'static str],
-                       current: usize,
-                       edits: &mut Vec<Edit>| {
-            ui.label(label);
-            let target = AutoTarget::Fx {
-                slot: slot as u8,
-                param: param as u8,
-            };
-            ui.add_enabled_ui(automation::editable(track, target), |ui| {
-                egui::ComboBox::from_id_salt(("amp_choice", slot, param))
-                    .width(140.0)
-                    .selected_text(names[current])
-                    .show_ui(ui, |ui| {
-                        for (i, name) in names.iter().enumerate() {
-                            if ui.selectable_label(i == current, *name).clicked() && i != current {
-                                edits.push(Edit {
-                                    param,
-                                    value: i as f32,
-                                    ended: true,
-                                });
-                            }
+        ui.label(tr("Amp"));
+        face.choose(ui, 0, &amps, 145.0);
+        ui.label(tr("Cabinet"));
+        face.choose(ui, 7, &cabs, 145.0);
+    });
+    ui.add_space(6.0);
+    rig_card().show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                for row in [
+                    [(1, tr("Gain")), (2, tr("Bass")), (3, tr("Mid"))],
+                    [(4, tr("Treble")), (5, tr("Presence")), (6, tr("Master"))],
+                ] {
+                    ui.horizontal(|ui| {
+                        for (idx, name) in row {
+                            face.knob(ui, idx, name);
                         }
                     });
+                }
             });
-        };
-        choices(ui, 0, tr("Amp"), &AMP_MODELS, model, edits);
-        ui.add_space(10.0);
-        choices(ui, 7, tr("Cabinet"), &AMP_CABS, cab, edits);
-        ui.add_space(10.0);
-        ui.label(tr("Mic"));
-        let target = AutoTarget::Fx {
-            slot: slot as u8,
-            param: 8,
-        };
-        let mut mic = shown(insert, track, slot, 8, beat);
-        let resp = ui.add_enabled(
-            automation::editable(track, target),
-            egui::Slider::new(&mut mic, 0.0..=1.0)
-                .custom_formatter(|v, _| format!("{:.0} %", v * 100.0)),
+            ui.separator();
+            ui.vertical(|ui| {
+                ui.scope(|ui| face.knob(ui, 8, tr("Mic")))
+                    .response
+                    .on_hover_text(tr("From the edge of the cone to its centre"));
+                face.knob(ui, 9, tr("Mic Distance"));
+            });
+            let (rect, _) = ui.allocate_exact_size(vec2(72.0, 160.0), Sense::hover());
+            let g = ui.painter_at(rect);
+            g.rect_filled(rect, 4, theme::CANVAS_BG);
+            if face.value(7).round() < 3.0 {
+                for dy in [-41.0, 25.0] {
+                    let centre = rect.center() + vec2(0.0, dy);
+                    for r in [29.0, 23.0, 9.0] {
+                        g.circle_stroke(centre, r, theme::BORDER_STROKE);
+                    }
+                }
+                let pos = rect.center()
+                    + vec2(
+                        29.0 * (1.0 - face.value(8)),
+                        -41.0 + 50.0 * face.value(9) / 100.0,
+                    );
+                g.circle_filled(pos, 4.0, theme::ACCENT_CYAN);
+            }
+        });
+    });
+}
+
+fn guitar_board_face(ui: &mut Ui, face: &mut RigFace<'_>) {
+    use prowave_engine::guitar_board::{pedal_order, CONFIG, ORDER, PEDALS, ROUTE, STRIDE};
+
+    let mode = face.value(0).round() as usize;
+    rig_card().show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(tr("Routing"));
+            face.choose(
+                ui,
+                0,
+                &[tr("Serial"), tr("Parallel"), tr("Crossover")],
+                102.0,
+            );
+            if mode > 0 {
+                ui.add_enabled_ui(mode == 2, |ui| face.knob(ui, 1, tr("Crossover")));
+                face.knob(ui, 2, tr("Mix"));
+                face.knob(ui, 3, tr("Bus A"));
+                face.knob(ui, 4, tr("Bus B"));
+            }
+        });
+    });
+    ui.add_space(8.0);
+    let mut displayed = face.insert.params;
+    for (i, _) in PEDALS.iter().enumerate() {
+        let p = CONFIG + i * STRIDE + ORDER;
+        displayed[p] = face.value(p);
+    }
+    let order = pedal_order(&displayed);
+    let label = [
+        tr("Fuzz"),
+        tr("Overdrive"),
+        tr("Wah"),
+        tr("Chorus"),
+        tr("Phaser"),
+        tr("Delay"),
+    ];
+    for (line, row) in order.chunks_exact(3).enumerate() {
+        ui.horizontal(|ui| {
+            for (j, &n) in row.iter().enumerate() {
+                let j = line * 3 + j;
+                let base = CONFIG + n * STRIDE;
+                ui.push_id(n, |ui| {
+                    rig_card().show(ui, |ui| {
+                        ui.set_min_width(178.0);
+                        ui.horizontal(|ui| {
+                            for (delta, icon) in [(-1, "<"), (1, ">")] {
+                                let swap = j
+                                    .checked_add_signed(delta)
+                                    .and_then(|index| order.get(index))
+                                    .map(|i| CONFIG + i * STRIDE + ORDER);
+                                let enabled = swap.is_some_and(|i| face.editable(i))
+                                    && face.editable(base + ORDER);
+                                if ui.add_enabled(enabled, egui::Button::new(icon)).clicked() {
+                                    if let Some(other) = swap {
+                                        face.edit(base + ORDER, face.value(other), true);
+                                        face.edit(other, face.value(base + ORDER), true);
+                                    }
+                                }
+                            }
+                            if mode == 0 {
+                                let enabled = face.value(base + ROUTE) > 0.0;
+                                if ui
+                                    .add_enabled(
+                                        face.editable(base + ROUTE),
+                                        egui::Button::selectable(
+                                            enabled,
+                                            if enabled { tr("On") } else { tr("Off") },
+                                        ),
+                                    )
+                                    .clicked()
+                                {
+                                    face.edit(base + ROUTE, f32::from(!enabled), true);
+                                }
+                            } else {
+                                face.choose(
+                                    ui,
+                                    base + ROUTE,
+                                    &[tr("Off"), tr("Bus A"), tr("Bus B")],
+                                    68.0,
+                                );
+                            }
+                        });
+                        ui.vertical_centered(|ui| face.knob(ui, base, label[n]));
+                    });
+                });
+            }
+        });
+    }
+}
+
+fn mastering_face(ui: &mut Ui, face: &mut RigFace<'_>, reduction: f32) {
+    use prowave_engine::master_assist::{BANDS, BAND_START, LEVEL};
+    let (rect, _) = ui.allocate_exact_size(vec2(502.0, 118.0), Sense::hover());
+    let g = ui.painter_at(rect);
+    g.rect_filled(rect, 5.0, theme::CANVAS_BG);
+    g.rect_stroke(rect, 5.0, theme::BORDER_STROKE, StrokeKind::Inside);
+    let plot = rect.shrink2(vec2(14.0, 25.0));
+    let y = plot.center().y;
+    g.line_segment(
+        [pos2(plot.left(), y), pos2(plot.right(), y)],
+        theme::BORDER_STROKE,
+    );
+    let points: Vec<_> = (0..BANDS.len())
+        .map(|i| {
+            pos2(
+                egui::lerp(plot.x_range(), i as f32 / (BANDS.len() - 1) as f32),
+                y - face.value(BAND_START + i) * face.value(3) * plot.height() / 800.0,
+            )
+        })
+        .collect();
+    g.add(Shape::line(points, Stroke::new(1.5, theme::ACCENT_CYAN)));
+    g.text(
+        rect.left_top() + vec2(12.0, 11.0),
+        Align2::LEFT_TOP,
+        tr("Auto EQ"),
+        FontId::proportional(11.0),
+        theme::TEXT_MUTED,
+    );
+    g.text(
+        rect.right_top() + vec2(-12.0, 11.0),
+        Align2::RIGHT_TOP,
+        format!("-{reduction:.1} dB"),
+        FontId::monospace(11.0),
+        theme::TEXT,
+    );
+    let level = face.value(LEVEL);
+    if level > -80.0 {
+        g.text(
+            rect.left_bottom() + vec2(12.0, -8.0),
+            Align2::LEFT_BOTTOM,
+            format!("{}: {level:.1}", tr("Measured LUFS")),
+            FontId::proportional(11.0),
+            theme::TEXT_MUTED,
         );
-        if resp.changed() {
-            edits.push(Edit {
-                param: 8,
-                value: mic,
-                ended: !resp.dragged(),
-            });
-        } else if resp.drag_stopped() {
-            edits.push(Edit {
-                param: 8,
-                value: mic,
-                ended: true,
-            });
+    }
+    ui.columns(4, |columns| {
+        for (i, (ui, title)) in columns
+            .iter_mut()
+            .zip([
+                tr("Target LUFS"),
+                tr("Stereo Width"),
+                tr("Ceiling"),
+                tr("Auto EQ"),
+            ])
+            .enumerate()
+        {
+            ui.vertical_centered(|ui| face.knob(ui, i, title));
         }
-        resp.on_hover_text(tr("From the edge of the cone to its centre"));
     });
 }
 

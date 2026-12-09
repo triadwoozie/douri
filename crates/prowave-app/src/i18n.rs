@@ -579,6 +579,12 @@ pub(crate) mod tests {
         for t in crate::mixer::FILTERS {
             add(t);
         }
+        for t in prowave_engine::AMP_MODELS
+            .into_iter()
+            .chain(prowave_engine::AMP_CABS)
+        {
+            add(t);
+        }
         for t in crate::plumbline_ui::text_keys() {
             add(t);
         }

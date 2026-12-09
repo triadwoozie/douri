@@ -14,7 +14,7 @@ Dōri is a music studio for recording performances, arranging samples and MIDI, 
 | Write notes, program drums, or load an instrument | [Piano Roll, Step Sequencer, and instruments](midi-and-instruments.md) |
 | Write lyrics, shape a sung phrase, or add a harmony | [Creating vocals with Aria](aria-vocals.md) |
 | Balance tracks, route sends, or use the built-in effects | [Mixing, routing, and effects](mixing-and-effects.md) |
-| Load a VST3 or CLAP instrument or effect | [Using plugins](plugins.md) |
+| Load a third-party instrument or effect | [Using plugins](plugins.md) |
 | Find samples or recover a project | [File Browser, projects, and audio export](file-browser-and-export.md) |
 | Deliver a mix or individual tracks | [Bounce a mix to WAV](file-browser-and-export.md#bounce-a-mix-to-wav) or [export tracks and stems](file-browser-and-export.md#export-tracks-and-stems) |
 

@@ -109,6 +109,8 @@ pub enum FxKind {
     VortexPulse,
     /// Plumbline: live pitch correction for a voice (see [`crate::plumbline`]).
     Plumbline,
+    GuitarBoard,
+    MasteringAssistant,
 }
 
 /// One parameter of an effect.
@@ -523,8 +525,8 @@ const PLUMBLINE_PARAMS: [ParamInfo; crate::plumbline::MIXER_PARAMS] = [
     p("Mix", 0.0, 100.0, 100.0, "%"),
     p("Output Gain", -24.0, 12.0, 0.0, "dB"),
 ];
-const AMP_PARAMS: [ParamInfo; 9] = [
-    p("Amp", 0.0, 4.0, 0.0, ""),
+const AMP_PARAMS: [ParamInfo; 10] = [
+    p("Amp", 0.0, AMP_MODELS.len() as f32 - 1.0, 0.0, ""),
     p("Gain", 0.0, 40.0, 12.0, "dB"),
     p("Bass", -12.0, 12.0, 0.0, "dB"),
     p("Mid", -12.0, 12.0, 0.0, "dB"),
@@ -533,6 +535,49 @@ const AMP_PARAMS: [ParamInfo; 9] = [
     p("Master", -24.0, 6.0, -6.0, "dB"),
     p("Cabinet", 0.0, 3.0, 0.0, ""),
     p("Mic", 0.0, 1.0, 0.5, ""),
+    p("Mic Distance", 0.0, 100.0, 0.0, "%"),
+];
+const BOARD_PARAMS: [ParamInfo; 23] = [
+    p("Routing", 0.0, 2.0, 0.0, ""),
+    pl("Crossover", 80.0, 8_000.0, 800.0, "Hz"),
+    p("Mix", 0.0, 1.0, 0.5, ""),
+    p("Bus A", -1.0, 1.0, 0.0, ""),
+    p("Bus B", -1.0, 1.0, 0.0, ""),
+    p("Fuzz", 0.0, 36.0, 24.0, "dB"),
+    p("Routing", 0.0, 2.0, 0.0, ""),
+    p("Order", 0.0, 5.0, 0.0, ""),
+    p("Overdrive", 0.0, 36.0, 14.0, "dB"),
+    p("Routing", 0.0, 2.0, 1.0, ""),
+    p("Order", 0.0, 5.0, 1.0, ""),
+    p("Wah", 0.0, 1.0, 0.4, ""),
+    p("Routing", 0.0, 2.0, 0.0, ""),
+    p("Order", 0.0, 5.0, 2.0, ""),
+    p("Chorus", 0.0, 1.0, 0.45, ""),
+    p("Routing", 0.0, 2.0, 0.0, ""),
+    p("Order", 0.0, 5.0, 3.0, ""),
+    p("Phaser", 0.0, 1.0, 0.55, ""),
+    p("Routing", 0.0, 2.0, 0.0, ""),
+    p("Order", 0.0, 5.0, 4.0, ""),
+    pl("Delay", 30.0, 900.0, 255.0, "ms"),
+    p("Routing", 0.0, 2.0, 0.0, ""),
+    p("Order", 0.0, 5.0, 5.0, ""),
+];
+const MASTER_ASSIST_PARAMS: [ParamInfo; 15] = [
+    p("Target LUFS", -24.0, -7.0, -14.0, "LUFS"),
+    p("Stereo Width", 0.0, 175.0, 100.0, "%"),
+    p("Ceiling", -6.0, -0.1, -1.0, "dBTP"),
+    p("Auto EQ", 0.0, 100.0, 100.0, "%"),
+    p("Measured LUFS", -90.0, 12.0, -90.0, "LUFS"),
+    p("32 Hz", -4.0, 4.0, 0.0, "dB"),
+    p("63 Hz", -4.0, 4.0, 0.0, "dB"),
+    p("125 Hz", -4.0, 4.0, 0.0, "dB"),
+    p("250 Hz", -4.0, 4.0, 0.0, "dB"),
+    p("500 Hz", -4.0, 4.0, 0.0, "dB"),
+    p("1 kHz", -4.0, 4.0, 0.0, "dB"),
+    p("2 kHz", -4.0, 4.0, 0.0, "dB"),
+    p("4 kHz", -4.0, 4.0, 0.0, "dB"),
+    p("8 kHz", -4.0, 4.0, 0.0, "dB"),
+    p("16 kHz", -4.0, 4.0, 0.0, "dB"),
 ];
 const LEMON_LIMITER_PARAMS: [ParamInfo; 6] = [
     p("Gain", -24.0, 24.0, 0.0, "dB"),
@@ -602,14 +647,16 @@ const PITCH_CORRECTION_PARAMS: [ParamInfo; 13] = [
     p("Show Pitch", 0.0, 1.0, 0.0, ""),
 ];
 
-/// The amp models, in the order of the "Amp" parameter (Logic's Amp Designer has a list of
-/// amplifier models; these are Pro Wave's own).
-pub const AMP_MODELS: [&str; 5] = [
+/// Amp models in saved parameter order. The last two voicings were adapted from
+/// bramble-apps/echoes-pro-studio (GPL-3.0).
+pub const AMP_MODELS: [&str; 7] = [
     "Clean Combo",
     "Tweed",
     "British Crunch",
     "Plexi Lead",
     "Bass Amp",
+    "Glass Combo",
+    "Heavy Stack",
 ];
 
 /// The speaker cabinets, in the order of the "Cabinet" parameter ("Off" is a direct signal).
@@ -641,7 +688,7 @@ struct AmpModel {
     level_db: f32,
 }
 
-static AMP_VOICES: [AmpModel; 5] = [
+static AMP_VOICES: [AmpModel; AMP_MODELS.len()] = [
     AmpModel {
         input: 1.0,
         stages: [1.0, 0.9, 0.8, 0.7],
@@ -716,6 +763,36 @@ static AMP_VOICES: [AmpModel; 5] = [
         presence_hz: 3_000.0,
         presence_amt: 0.4,
         level_db: 5.0,
+    },
+    AmpModel {
+        input: 0.64,
+        stages: [0.91, 0.9, 0.81, 0.69],
+        bias: 0.037,
+        input_hp: 66.0,
+        pre_lp: 10_000.0,
+        coupling_hz: 90.0,
+        bass_hz: 108.0,
+        mid_hz: 460.0,
+        mid_q: 0.6,
+        treble_hz: 3_900.0,
+        presence_hz: 5_400.0,
+        presence_amt: 0.55,
+        level_db: 8.0,
+    },
+    AmpModel {
+        input: 3.4,
+        stages: [1.1, 0.77, 0.58, 0.67],
+        bias: 0.095,
+        input_hp: 89.0,
+        pre_lp: 6_350.0,
+        coupling_hz: 108.0,
+        bass_hz: 96.0,
+        mid_hz: 725.0,
+        mid_q: 1.1,
+        treble_hz: 2_900.0,
+        presence_hz: 4_980.0,
+        presence_amt: 1.4,
+        level_db: 4.0,
     },
 ];
 
@@ -800,7 +877,7 @@ fn limiter_len(sr: f32) -> usize {
 }
 
 impl FxKind {
-    pub const ALL: [FxKind; 46] = [
+    pub const ALL: [FxKind; 48] = [
         FxKind::ChannelEq,
         FxKind::Compressor,
         FxKind::MultiComp,
@@ -814,6 +891,8 @@ impl FxKind {
         FxKind::Limiter,
         FxKind::MultiEq,
         FxKind::Amp,
+        FxKind::GuitarBoard,
+        FxKind::MasteringAssistant,
         FxKind::PultEq,
         FxKind::KestrelEq,
         FxKind::Decimator,
@@ -889,6 +968,8 @@ impl FxKind {
             FxKind::Limiter => "Limiter",
             FxKind::MultiEq => "Multi-Band EQ",
             FxKind::Amp => "Amp Designer",
+            FxKind::GuitarBoard => "Guitar Board",
+            FxKind::MasteringAssistant => "Mastering Assistant",
             FxKind::Plugin => "Plug-in",
             FxKind::PultEq => "Pult EQ",
             FxKind::KestrelEq => "Kestrel EQ",
@@ -938,6 +1019,7 @@ impl FxKind {
                 * f64::from(sample_rate.clamp(8_000.0, 384_000.0)))
             .round() as usize,
             FxKind::Amp => AMP_LATENCY,
+            FxKind::MasteringAssistant => crate::master_assist::latency(sample_rate),
             FxKind::Plugin => PLUGIN_BLOCK,
             FxKind::Plumbline => crate::plumbline::latency_for(sample_rate),
             FxKind::Reverb => crate::convolver::BLOCK,
@@ -966,6 +1048,8 @@ impl FxKind {
             "limiter" | "adaptive limiter" => FxKind::Limiter,
             "multi-band eq" | "multiband eq" | "multi band eq" => FxKind::MultiEq,
             "amp designer" | "amp" | "guitar amp" => FxKind::Amp,
+            "guitar board" | "pedalboard" => FxKind::GuitarBoard,
+            "mastering assistant" => FxKind::MasteringAssistant,
             "plug-in" | "plugin" | "ladspa" => FxKind::Plugin,
             "pult eq" | "pulteq" | "pultec eq" | "tube eq" => FxKind::PultEq,
             "kestrel eq" | "kestreleq" | "console eq" | "vintage console eq" => FxKind::KestrelEq,
@@ -1030,6 +1114,8 @@ impl FxKind {
             FxKind::Limiter => &LIMIT_PARAMS,
             FxKind::MultiEq => &MULTI_PARAMS,
             FxKind::Amp => &AMP_PARAMS,
+            FxKind::GuitarBoard => &BOARD_PARAMS,
+            FxKind::MasteringAssistant => &MASTER_ASSIST_PARAMS,
             FxKind::Plugin => &PLUGIN_PARAMS,
             FxKind::PultEq => &PULT_PARAMS,
             FxKind::KestrelEq => &KESTREL_PARAMS,
@@ -1696,6 +1782,7 @@ struct AmpState {
     tone: [[Biquad; 4]; 2],
     cab: [[Biquad; 5]; 2],
     mic: [Biquad; 2],
+    proximity: [Biquad; 2],
     up: [Halfband; 2],
     down: [Halfband; 2],
     dc_in: [f32; 2],
@@ -1716,6 +1803,7 @@ impl AmpState {
             tone: [[Biquad::unity(); 4]; 2],
             cab: [[Biquad::unity(); 5]; 2],
             mic: [Biquad::unity(); 2],
+            proximity: [Biquad::unity(); 2],
             up: [Halfband::default(); 2],
             down: [Halfband::default(); 2],
             dc_in: [0.0; 2],
@@ -2098,6 +2186,8 @@ enum State {
     Drive(DriveState),
     Filter([Biquad; 2]),
     Amp(Box<AmpState>),
+    GuitarBoard(Box<crate::guitar_board::GuitarBoard>),
+    Mastering(Box<crate::master_assist::Mastering>),
     Plugin(Box<PluginSlot>),
     PultEq(Box<PultState>),
     KestrelEq(Box<KestrelState>),
@@ -2319,6 +2409,12 @@ impl Fx {
             FxKind::Limiter => State::Limiter(Box::new(LimiterState::new(sr))),
             FxKind::MultiEq => State::MultiEq(Box::new([[Biquad::unity(); 6]; 2])),
             FxKind::Amp => State::Amp(Box::new(AmpState::new())),
+            FxKind::GuitarBoard => {
+                State::GuitarBoard(Box::new(crate::guitar_board::GuitarBoard::new(sr)))
+            }
+            FxKind::MasteringAssistant => {
+                State::Mastering(Box::new(crate::master_assist::Mastering::new(sr)))
+            }
             FxKind::Plugin => State::Plugin(Box::new(PluginSlot::empty())),
             FxKind::PultEq => State::PultEq(Box::new(PultState::new())),
             FxKind::KestrelEq => State::KestrelEq(Box::new(KestrelState::new())),
@@ -2555,8 +2651,10 @@ impl Fx {
             State::Hornet(s) => s.retune(&pr, sr),
             State::Vortex(s) => s.retune(&pr, sr),
             State::Plumb(s) => s.retune_mixer(&pr),
+            State::GuitarBoard(s) => s.retune(&pr, sr),
+            State::Mastering(s) => s.retune(&pr, sr),
             State::Amp(s) => {
-                let model = &AMP_VOICES[pr[0].round().clamp(0.0, 4.0) as usize];
+                let model = &AMP_VOICES[pr[0].round() as usize];
                 // The Gain knob is spread over the four valves, so each one clips in turn.
                 let drive = (10f32.powf(pr[1] / 20.0) * model.input).max(1e-6);
                 for (stage, trim) in s.stage_gain.iter_mut().zip(model.stages) {
@@ -2600,7 +2698,15 @@ impl Fx {
                         Biquad::make(Shape::Low, c.lp2 * edge, 0.6, 0.0, sr),
                     ]
                 };
-                let mic_shelf = Biquad::make(Shape::HighShelf, 3_500.0, 0.7, -4.0 + 6.0 * mic, sr);
+                let distance = if cab_index == 3 { 0.0 } else { pr[9] * 0.01 };
+                let mic_shelf = Biquad::make(
+                    Shape::HighShelf,
+                    3_500.0,
+                    0.7,
+                    -4.0 + 6.0 * mic - 2.0 * distance,
+                    sr,
+                );
+                let proximity = Biquad::make(Shape::LowShelf, 250.0, 0.7, -5.0 * distance, sr);
                 for ch in 0..2 {
                     // Keep each filter's memory so a moving knob does not click.
                     s.input_hp[ch] = s.input_hp[ch].retuned(input_hp);
@@ -2615,6 +2721,7 @@ impl Fx {
                         *old = old.retuned(n);
                     }
                     s.mic[ch] = s.mic[ch].retuned(mic_shelf);
+                    s.proximity[ch] = s.proximity[ch].retuned(proximity);
                 }
             }
             State::LemonClip(s) => {
@@ -2669,6 +2776,7 @@ impl Fx {
             State::MultiComp(c) if !self.bypass => c.reduction.iter().fold(0.0, |m, r| m.max(*r)),
             State::Gate(g) if !self.bypass => db(g.gain),
             State::Limiter(l) if !self.bypass => db(l.gain),
+            State::Mastering(s) if !self.bypass => db(s.gain()),
             State::LemonLimiter(l) if !self.bypass => l.reduction,
             State::Marbble(m) if !self.bypass => m.node.meters()[0].max(0.0),
             State::Hornet(h) if !self.bypass => h.reduction_db(),
@@ -2911,6 +3019,8 @@ impl Fx {
             State::Hornet(s) => s.process(l, r),
             State::Vortex(s) => s.process(l, r),
             State::Plumb(s) => s.process_frame(l, r),
+            State::GuitarBoard(s) => s.process(l, r),
+            State::Mastering(s) => s.process(l, r),
             State::Amp(s) => {
                 let input = [l, r];
                 let mut out = [0f32; 2];
@@ -2932,6 +3042,7 @@ impl Fx {
                         y = f.tick(y);
                     }
                     y = s.mic[ch].tick(y);
+                    y = s.proximity[ch].tick(y);
                     // The output coupling capacitor: no DC leaves the amplifier.
                     let dc = y - s.dc_in[ch] + 0.995 * s.dc_out[ch];
                     s.dc_in[ch] = y;
@@ -3084,6 +3195,8 @@ impl Fx {
             State::Hornet(s) => s.reset(),
             State::Vortex(s) => s.reset(),
             State::Plumb(s) => s.reset(),
+            State::GuitarBoard(s) => s.reset(),
+            State::Mastering(s) => s.reset(),
             State::Amp(s) => {
                 s.input_hp.iter_mut().for_each(|b| *b = b.cleared());
                 s.pre_lp.iter_mut().for_each(|b| *b = b.cleared());
@@ -3094,6 +3207,7 @@ impl Fx {
                 s.tone.iter_mut().flatten().for_each(|b| *b = b.cleared());
                 s.cab.iter_mut().flatten().for_each(|b| *b = b.cleared());
                 s.mic.iter_mut().for_each(|b| *b = b.cleared());
+                s.proximity.iter_mut().for_each(|b| *b = b.cleared());
                 s.up.iter_mut().for_each(Halfband::clear);
                 s.down.iter_mut().for_each(Halfband::clear);
                 s.dc_in = [0.0; 2];
@@ -3802,7 +3916,7 @@ mod tests {
             let mut fx = with(FxKind::Amp, &[(0, model), (1, 24.0), (7, 3.0)]);
             run(&mut fx, &input)[12_000..].to_vec()
         };
-        let all: Vec<Vec<f32>> = (0..5).map(|m| sound(m as f32)).collect();
+        let all: Vec<Vec<f32>> = (0..AMP_MODELS.len()).map(|m| sound(m as f32)).collect();
         for (a, x) in all.iter().enumerate() {
             for (b, y) in all.iter().enumerate().skip(a + 1) {
                 let different = x.iter().zip(y).any(|(p, q)| (p - q).abs() > 1e-3);
@@ -3837,6 +3951,14 @@ mod tests {
             rms(&run(&mut fx, &high)[12_000..])
         };
         assert!(edge < centre * 0.7, "edge {edge}, centre {centre}");
+
+        let low = sine(110.0, 0.4, 0.05);
+        let mic = |cab: f32, distance: f32| {
+            let mut fx = with(FxKind::Amp, &[(1, 0.0), (7, cab), (9, distance)]);
+            rms(&run(&mut fx, &low)[12_000..])
+        };
+        assert!(mic(0.0, 100.0) < mic(0.0, 0.0) * 0.8);
+        assert_eq!(mic(3.0, 100.0), mic(3.0, 0.0));
     }
 
     #[test]
