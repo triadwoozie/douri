@@ -93,13 +93,14 @@ To move both locators without changing the length of the Cycle range, choose **N
 | Material | Formats | Where to use them |
 | --- | --- | --- |
 | Dōri projects | `.douri`; older `.prowave` projects can open | **File > Open…**; save work as `.douri`. |
-| Other project bundles | `.logicx`, `.band` | **File > Import > Other Projects…** or open the bundle from the Media Browser. See [project import limits](file-browser-and-export.md#open-save-and-recover-projects). |
+| Other project bundles | `.logicx`, `.band` | **File > Open…** to edit and save the bundle, or **File > Import > Other Projects…** to add its material to your session. See [bundle saving and sidecars](file-browser-and-export.md#open-save-and-recover-projects). |
 | Audio imports | WAV (`.wav`, `.wave`), AIFF (`.aif`, `.aiff`, `.aifc`), `.flac`, `.mp3`, `.caf`, Ogg (`.ogg`, `.oga`), `.opus`, `.m4a`, and audio in `.mp4` | **File > Import > Audio File…** or drag into the Tracks Area. If a file won't open, try an uncompressed WAV copy. |
-| Audio loops | REX (`.rx2`, `.rex`) | **File > Import > REX Loop…**. Use WAV if the loop won't open. |
-| Audio exports | `.wav` for mixes and stems; `.flac` for a mix | **File > Bounce** for the mix or **File > Export** for individual tracks. |
+| Audio loops and packs | Tagged CAF/AIFF, `.zip`, REX (`.rx2`, `.rex`) | [Place Apple Loops with Smart Tempo](file-browser-and-export.md#use-apple-loops-with-smart-tempo), [import a ZIP pack](file-browser-and-export.md#import-sample-packs), or use **File > Import > REX Loop…**. |
+| Audio exports | `.wav`, `.flac`, `.aaf` | **File > Bounce** for the mix, or **File > Export** for individual tracks or a [linked AAF arrangement](file-browser-and-export.md#export-an-arrangement-or-score). |
 | MIDI | `.mid`, `.midi`, `.smf` in; `.mid` out | **File > Import > MIDI File…** or **File > Export > Selection as MIDI File…**. |
 | Notation | `.musicxml`, `.xml`, `.mxl` in; MusicXML out | **File > Import > MusicXML Score…** or **File > Export > Score as MusicXML…**. |
 | Software instruments | `.sfz`, `.exs`, SoundFont (`.sf2`) | [Load a sampler instrument or SoundFont](midi-and-instruments.md#choose-an-instrument). Keep required samples with their library. The Media Browser also accepts `.sf3`; use `.sf2` if the bank won't load. |
 | Vocal sequences | `.ust`, `.ustx` in and out | **Window > Aria**. Import a phrase or export the selected part in the [Voicebank & Sequence Manager](aria-vocals.md#import-or-export-a-vocal-sequence). |
 | Voicebanks | Sample-based voicebank folders with `oto.ini`, `.zip` or `.uar` archives; model-only banks are recognized but do not sing | [Install and select a voicebank](aria-vocals.md#install-and-select-a-voicebank). |
-| Plugins | `.vst3`, `.clap` | Install the right version for your computer and scan it in the [Plugin Manager](plugins.md#add-a-scan-folder). |
+| Drum songs and kits | `.h2song`, `.h2drumkit` | [Import a Hydrogen song or kit](file-browser-and-export.md#open-save-and-recover-projects). |
+| Plugins | `.vst3`, `.clap`, `.lv2`, LADSPA | See platform requirements and scan paths in the [Plugin Manager guide](plugins.md#add-a-scan-folder). |

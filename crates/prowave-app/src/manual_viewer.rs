@@ -818,11 +818,9 @@ mod tests {
 
         viewer.open_location(location(SUPPORTED_FORMATS));
         let formats_offset = settle(&mut harness, &mut viewer);
-        viewer.open_location(location(
-            "file-browser-and-export.md#open-save-and-recover-projects",
-        ));
+        viewer.open_location(location(FIRST_SESSION));
         let projects_offset = settle(&mut harness, &mut viewer);
-        assert!(formats_offset > projects_offset + 1000.0);
+        assert!(projects_offset > 0.0 && formats_offset > projects_offset);
 
         viewer.step_history(-1);
         assert_eq!(settle(&mut harness, &mut viewer), formats_offset);
@@ -885,6 +883,18 @@ mod tests {
             WORKSPACE_TOUR,
             SMART_TEMPO,
             COMMAND_FINDER,
+            "recording-and-arrangement.md#comp-takes-in-a-take-folder",
+            "recording-and-arrangement.md#chord-track-and-session-players",
+            "recording-and-arrangement.md#launch-live-loops-cells",
+            "midi-and-instruments.md#built-in-synths-and-studio-instruments",
+            "midi-and-instruments.md#inspect-midi-events-or-read-a-score",
+            "mixing-and-effects.md#write-automation-during-playback",
+            "mixing-and-effects.md#mastering-assistant",
+            "file-browser-and-export.md#use-apple-loops-with-smart-tempo",
+            "file-browser-and-export.md#import-sample-packs",
+            "file-browser-and-export.md#export-an-arrangement-or-score",
+            "file-browser-and-export.md#osc",
+            "file-browser-and-export.md#midi-controller-profiles",
         ] {
             assert!(location(jump).heading.is_some(), "{jump}");
         }

@@ -4,7 +4,7 @@
 //! patch faceplate with grouped section cards and vector DAW rotary knobs.
 use crate::daw_knob::{self, DawKnobConfig, DawKnobStyle};
 use crate::i18n::tr;
-use crate::model::{Insert, Project, SendSlot, TrackKind};
+use crate::model::{AutoTarget, Insert, Project, SendSlot, Track, TrackKind};
 use crate::widgets::{BLUE, TEXT, TEXT_DIM};
 use crate::UiState;
 use egui::{
@@ -580,6 +580,82 @@ fn ensure_target_insert(p: &mut Project, ti: usize, master: bool, kind: FxKind) 
 
 fn find_insert(inserts: &[Insert], kind: FxKind) -> Option<usize> {
     inserts.iter().position(|x| x.kind == kind)
+}
+
+fn macro_target(t: &Track, kind: MacroParamKind) -> Option<AutoTarget> {
+    let (fx, param) = match kind {
+        MacroParamKind::EqLpfFreq => (FxKind::ChannelEq, eq_idx::LPF_FREQ),
+        MacroParamKind::EqLpfQ => (FxKind::ChannelEq, eq_idx::LPF_Q),
+        MacroParamKind::EqLowGain => (FxKind::ChannelEq, eq_idx::LOW_SHELF_GAIN),
+        MacroParamKind::EqMidGain => (FxKind::ChannelEq, eq_idx::MID_GAIN),
+        MacroParamKind::EqHighGain => (FxKind::ChannelEq, eq_idx::HIGH_SHELF_GAIN),
+        MacroParamKind::EqAirGain => (FxKind::ChannelEq, eq_idx::UPPER_MID_GAIN),
+        MacroParamKind::CompAttack => (FxKind::Compressor, 2),
+        MacroParamKind::CompRelease => (FxKind::Compressor, 3),
+        MacroParamKind::CompThreshold => (FxKind::Compressor, 0),
+        MacroParamKind::Drive => (FxKind::Overdrive, 0),
+        MacroParamKind::DelayWet => (FxKind::Delay, 3),
+        MacroParamKind::ReverbWet | MacroParamKind::Send1 => {
+            return (!t.sends.is_empty()).then_some(AutoTarget::Send { slot: 0 });
+        }
+        MacroParamKind::OutputDb => return Some(AutoTarget::Volume),
+    };
+    Some(AutoTarget::Fx {
+        slot: find_insert(&t.inserts, fx)? as u8,
+        param: param as u8,
+    })
+}
+
+fn surface_spec(p: &Project, track: usize, knob: u8) -> Option<MacroSpec> {
+    p.tracks.get(track)?;
+    patch_layout(detect_patch_kind(p, track, false))
+        .2
+        .get(usize::from(knob))
+        .copied()
+}
+
+pub(crate) fn surface_value(p: &Project, track: usize, knob: u8) -> Option<f32> {
+    let spec = surface_spec(p, track, knob)?;
+    let t = &p.tracks[track];
+    let val = macro_target(t, spec.kind)
+        .and_then(|target| t.auto.played(target, p.position_beats).map(|v| (target, v)))
+        .map_or_else(
+            || read_param(p, track, false, spec.kind),
+            |(target, v)| {
+                let v = crate::automation::natural(t, target, v);
+                match spec.kind {
+                    MacroParamKind::DelayWet
+                    | MacroParamKind::Send1
+                    | MacroParamKind::ReverbWet => v * 100.0,
+                    _ => v,
+                }
+            },
+        );
+    Some(daw_knob::to_norm(spec.min, spec.max, spec.log, val))
+}
+
+pub(crate) fn surface_move(
+    p: &mut Project,
+    track: usize,
+    knob: u8,
+    norm: f32,
+) -> Option<AutoTarget> {
+    let spec = surface_spec(p, track, knob)?;
+    let existing = macro_target(&p.tracks[track], spec.kind);
+    if existing.is_some_and(|target| !crate::automation::editable(&p.tracks[track], target)) {
+        return None;
+    }
+    write_param(
+        p,
+        track,
+        false,
+        spec.kind,
+        daw_knob::from_norm(spec.min, spec.max, spec.log, norm),
+    );
+    let t = &mut p.tracks[track];
+    let target = macro_target(t, spec.kind)?;
+    crate::automation::arm_gesture(t, target);
+    Some(target)
 }
 
 fn read_param(p: &Project, ti: usize, master: bool, kind: MacroParamKind) -> f32 {

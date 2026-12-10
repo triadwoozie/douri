@@ -21,6 +21,9 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
+#[path = "disk_caf.rs"]
+mod caf;
+
 pub const BLOCK_FRAMES: usize = 1024;
 /// Fewest prefetch blocks per clip: ~170 ms at 48 kHz (~64 KiB of stereo samples).
 pub const RING_BLOCKS: usize = 8;
@@ -314,7 +317,7 @@ impl Source {
     /// Opens the decoder. `frames` is 0 when the file does not state its length.
     fn probe(path: &Path) -> Result<Self, AudioError> {
         let file = File::open(path)?;
-        let mss = MediaSourceStream::new(Box::new(file), Default::default());
+        let mss = MediaSourceStream::new(caf::source(file)?, Default::default());
         let mut hint = Hint::new();
         if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
             hint.with_extension(ext);

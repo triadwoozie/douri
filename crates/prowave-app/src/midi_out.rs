@@ -576,7 +576,7 @@ impl Sender {
     }
 }
 
-fn open_port(port: &str) -> Option<MidiOutputConnection> {
+pub(crate) fn open_port(port: &str) -> Option<MidiOutputConnection> {
     let out = MidiOutput::new("Dōri").ok()?;
     let found = out
         .ports()

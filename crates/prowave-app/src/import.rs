@@ -1,4 +1,4 @@
-//! Import audio files as new audio tracks (Logic Pro: File > Import > Audio File, or drag-and-drop).
+//! Import audio files into the arrangement or onto a new track.
 use crate::model::{AudioRegion, Project, Region, RegionParams, Track, TrackKind, TrackParams};
 use prowave_engine::{AudioError, AudioFile};
 use std::path::Path;
@@ -58,6 +58,37 @@ pub fn import_audio_at(
     beat: Option<f64>,
     ctx: &egui::Context,
 ) -> Result<(), AudioError> {
+    import_with_library(
+        p,
+        path,
+        track_idx,
+        beat,
+        ctx,
+        Some(&crate::user_loops::user_loops_dir()),
+        true,
+    )
+}
+
+pub(crate) fn import_library_audio_at(
+    p: &mut Project,
+    path: &Path,
+    track_idx: Option<usize>,
+    beat: f64,
+    ctx: &egui::Context,
+    fit_tempo: bool,
+) -> Result<(), AudioError> {
+    import_with_library(p, path, track_idx, Some(beat), ctx, None, fit_tempo)
+}
+
+fn import_with_library(
+    p: &mut Project,
+    path: &Path,
+    track_idx: Option<usize>,
+    beat: Option<f64>,
+    ctx: &egui::Context,
+    library: Option<&Path>,
+    fit_tempo: bool,
+) -> Result<(), AudioError> {
     let file = AudioFile::open(path)?;
     let anchor_beats = beat.unwrap_or(p.position_beats).max(0.0);
     let start_bar = if beat.is_some() {
@@ -66,16 +97,26 @@ pub fn import_audio_at(
         p.beats_to_bar(anchor_beats).floor() + 1.0
     };
     // The region's length follows the Tempo track from where it starts.
-    let map = p.tempo_map();
     let start = p.bar_to_beats(start_bar - 1.0);
-    let end = map.advance(start, file.duration_secs());
+    let tags = crate::apple_loops::read_file(path);
+    let (end, flex) = tags
+        .as_ref()
+        .filter(|_| fit_tempo)
+        .and_then(|tags| crate::smart_tempo::imported_loop(p, start, &file, tags))
+        .unwrap_or_else(|| (p.tempo_map().advance(start, file.duration_secs()), None));
     let len_bars = p.beats_to_bar(end) - (start_bar - 1.0);
     let name = path
         .file_stem()
         .and_then(|s| s.to_str())
-        .unwrap_or("Audio")
+        .unwrap_or_else(|| crate::i18n::tr("Audio"))
         .to_string();
-
+    if let (Some(library), Some(tags)) = (library, tags) {
+        if let Err(err) = crate::user_loops::register_tagged_loop(library, path, &name, tags) {
+            tracing::warn!("could not tag {}: {err}", path.display());
+        }
+    }
+    let mut audio = audio_region(file, ctx);
+    audio.flex = flex;
     let region = Region {
         name: name.clone(),
         start_bar: start_bar as f32,
@@ -85,7 +126,7 @@ pub fn import_audio_at(
         folder: None,
         generated: None,
         aria: None,
-        audio: Some(audio_region(file, ctx)),
+        audio: Some(audio),
         missing: None,
         params: RegionParams::default(),
     };
@@ -105,7 +146,7 @@ pub fn import_audio_at(
         bundle_id: 0,
         name,
         kind: TrackKind::Audio,
-        color: egui::Color32::from_rgb(0x3f, 0x5f, 0xc0),
+        color: crate::theme::ACCENT_BLUE,
         mute: false,
         solo: false,
         rec: false,
@@ -160,6 +201,88 @@ pub fn import_audio_at(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tagged_loop_modes_place_exact_beats_and_persist_tags_and_warp() {
+        use prowave_project::LoopTempoMode::{Adapt, Auto, Keep};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Groove.caf");
+        let library = dir.path().join("user-loops");
+        std::fs::write(&path, crate::apple_loops::tests::pcm_loop(3, true)).unwrap();
+        let ctx = egui::Context::default();
+        for (mode, established, expected_bpm, warp) in [
+            (Keep, false, 120.0, true),
+            (Adapt, true, 90.0, false),
+            (Auto, false, 90.0, false),
+            (Auto, true, 120.0, true),
+        ] {
+            let mut p = Project::empty();
+            p.loop_tempo_mode = mode;
+            if established {
+                p.tracks[0].regions.push(Region::new_midi("Part", 1.0, 1.0));
+                p.add_tempo_change(16.0, 110.0);
+            }
+            let ti = p.add_track(TrackKind::Audio);
+            import_with_library(
+                &mut p,
+                &path,
+                Some(ti),
+                Some(8.0),
+                &ctx,
+                Some(&library),
+                true,
+            )
+            .unwrap();
+            let r = &p.tracks[ti].regions[0];
+            assert_eq!(p.tempo_at(8.0), expected_bpm);
+            assert_eq!((p.region_start_beats(r), p.region_len_beats(r)), (8.0, 3.0));
+            if established {
+                assert_eq!((p.tempo, p.tempo_at(16.0)), (120.0, 110.0));
+            }
+            let flex = r.audio.as_ref().unwrap().flex.as_ref();
+            assert_eq!(flex.is_some(), warp);
+            if let Some(flex) = flex {
+                assert_eq!(
+                    flex.markers.last().map(|m| (m.src, m.dst)),
+                    Some((2.0, 1.5))
+                );
+            }
+            let saved =
+                crate::project_io::save_project(&p, &dir.path().join("Groove.douri")).unwrap();
+            let (reopened, warnings) = crate::project_io::open_project(&saved, &ctx).unwrap();
+            assert!(warnings.is_empty(), "{warnings:?}");
+            assert_eq!(reopened.loop_tempo_mode, mode);
+            assert_eq!(
+                reopened.region_len_beats(&reopened.tracks[ti].regions[0]),
+                3.0
+            );
+            let audio = reopened.tracks[ti].regions[0].audio.as_ref().unwrap();
+            assert_eq!(audio.flex.is_some(), warp);
+        }
+        let entries: Vec<_> = std::fs::read_dir(&library)
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(entries.len(), 1);
+        let entry = crate::user_loops::read_entry(&entries[0].path()).unwrap();
+        assert_eq!(entry.characters, ["Grooving", "Dry"]);
+        assert_eq!(entry.apple_tags.unwrap().key_text(), "Am");
+    }
+
+    #[test]
+    fn one_shot_duration_does_not_change_project_tempo() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Hit.caf");
+        std::fs::write(&path, crate::apple_loops::tests::pcm_loop(0, false)).unwrap();
+        let mut p = Project::empty();
+        p.loop_tempo_mode = prowave_project::LoopTempoMode::Adapt;
+        import_library_audio_at(&mut p, &path, None, 0.0, &egui::Context::default(), true).unwrap();
+        let r = &p.tracks[p.selected_track].regions[0];
+        assert_eq!(p.tempo, 120.0);
+        assert_eq!(p.region_len_beats(r), 4.0);
+        assert!(r.audio.as_ref().unwrap().flex.is_none());
+    }
 
     #[test]
     fn import_audio_at_places_region_on_audio_track_at_target_beat() {

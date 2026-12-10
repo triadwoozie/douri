@@ -220,6 +220,87 @@ fn analyze_together(files: &[(AudioFile, f64)]) -> Result<Analysis, String> {
 /// How sure the analysis has to be before its tempo is offered.
 const MIN_CONFIDENCE: f64 = 0.2;
 
+/// Fits the stored loop beats exactly at the drop point. The normal Flex worker renders the
+/// markers; this step reads no samples and never asks the detector to guess the beat count.
+pub(crate) fn imported_loop(
+    p: &mut Project,
+    start: f64,
+    file: &AudioFile,
+    tags: &crate::apple_loops::LoopTags,
+) -> Option<(f64, Option<crate::flex_edit::FlexEdit>)> {
+    use crate::flex_edit::{markers_from, FlexEdit};
+    use prowave_project::LoopTempoMode;
+    let beats = tags.quarter_beats()?;
+    let bpm = tags.tempo?;
+    let duration = file.duration_secs();
+    if !(0.002..=600.0).contains(&duration) || beats <= 0.0 {
+        tracing::warn!(
+            ?duration,
+            "tagged loop is outside the Flex render duration limits"
+        );
+        return None;
+    }
+    let empty = p.tempo_changes.is_empty()
+        && p.tracks
+            .iter()
+            .all(|t| t.regions.is_empty() && t.live_cells.iter().next().is_none());
+    let adapt = match p.loop_tempo_mode {
+        LoopTempoMode::Keep => false,
+        LoopTempoMode::Adapt => true,
+        LoopTempoMode::Auto => empty,
+    };
+    let previous = adapt.then(|| (p.tempo, p.tempo_ramp, p.tempo_changes.clone()));
+    if adapt {
+        let index = p.add_tempo_change(if empty { 0.0 } else { start }, bpm);
+        if let Some(point) = p.tempo_changes.get_mut(index) {
+            point.ramp = false;
+        } else {
+            p.tempo_ramp = false;
+        }
+    }
+    let map = p.tempo_map();
+    let origin = map.seconds_at(start);
+    let end = start + beats;
+    let target_duration = map.seconds_at(end) - origin;
+    if !(0.002..=600.0).contains(&target_duration) {
+        if let Some((bpm, ramp, changes)) = previous {
+            (p.tempo, p.tempo_ramp, p.tempo_changes) = (bpm, ramp, changes);
+        }
+        tracing::warn!(
+            ?target_duration,
+            "tagged loop would exceed the Flex render duration limits"
+        );
+        return None;
+    }
+    let segments = beats
+        .ceil()
+        .min(duration.min(target_duration) / 0.004)
+        .clamp(1.0, 256.0) as usize;
+    let markers = markers_from((1..=segments).map(|i| {
+        let fraction = i as f64 / segments as f64;
+        (
+            duration * fraction,
+            map.seconds_at(start + beats * fraction) - origin,
+        )
+    }));
+    let flex = markers
+        .iter()
+        .any(|m| (m.src - m.dst).abs() >= 1.0 / f64::from(file.sample_rate))
+        .then(|| {
+            let mut edit = FlexEdit::new(
+                file.clone(),
+                if tags.key.is_empty() {
+                    prowave_engine::FlexMode::Rhythmic
+                } else {
+                    prowave_engine::FlexMode::Polyphonic
+                },
+            );
+            edit.markers = markers;
+            edit
+        });
+    Some((end, flex))
+}
+
 /// Makes the project's tempo follow `beats` (seconds from the start of the song): the first
 /// beat lands on the nearest bar line, each bar after it gets the tempo of its beats, and the
 /// audio regions stay where they are in time. Returns the tempo of the first bar.

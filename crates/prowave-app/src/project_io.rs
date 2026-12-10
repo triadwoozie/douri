@@ -783,6 +783,8 @@ pub fn to_doc(p: &Project) -> (ProjectDoc, Vec<MediaFile>) {
     let doc = ProjectDoc {
         name: p.name.clone(),
         tempo: p.tempo,
+        loop_tempo_mode: p.loop_tempo_mode,
+        osc_bindings: p.osc_bindings.clone(),
         sig: p.sig,
         key: p.key.to_string(),
         key_root: Some(p.key_root),
@@ -1257,6 +1259,23 @@ pub fn from_doc(doc: &ProjectDoc, media_dir: &Path, ctx: &egui::Context) -> (Pro
     let mut p = Project::empty();
     p.name = doc.name.clone();
     p.tempo = doc.tempo.clamp(5.0, 990.0);
+    p.loop_tempo_mode = doc.loop_tempo_mode;
+    p.osc_bindings = doc
+        .osc_bindings
+        .iter()
+        .filter(|(path, target)| {
+            use prowave_project::OscTarget;
+            crate::osc::learnable(path)
+                && match **target {
+                    OscTarget::Macro { track, knob } => track < tracks.len() && knob < 8,
+                    OscTarget::Fx { track, slot, .. } => tracks
+                        .get(track)
+                        .is_some_and(|t| usize::from(slot) < t.inserts.len()),
+                }
+        })
+        .take(crate::osc::MAX_BINDINGS)
+        .map(|(path, target)| (path.clone(), *target))
+        .collect();
     p.tempo_changes = doc
         .tempo_changes
         .iter()

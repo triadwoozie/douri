@@ -78,6 +78,13 @@ impl FlexEdit {
             mix(m.src.to_bits());
             mix(m.dst.to_bits());
         }
+        if self
+            .markers
+            .last()
+            .is_some_and(|m| m.src == self.original.duration_secs())
+        {
+            mix(0x656f_66); // Invalidate renders made before the final marker was honored.
+        }
         mix(0xfeed);
         for p in &self.pitch {
             mix(p.start.to_bits());
@@ -744,6 +751,7 @@ fn midi_track_from(
     let made = region.notes.len();
     track.regions.push(region);
     p.tracks.insert(t + 1, track);
+    p.track_index_inserted(t + 1);
     made
 }
 
@@ -1189,6 +1197,35 @@ pub(crate) mod tests {
         let a = p.tracks[t].regions[0].audio.as_ref().unwrap();
         assert!(a.flex.is_none());
         assert_eq!(a.file.path, original);
+    }
+
+    #[test]
+    fn tagged_loop_import_bakes_audio_for_the_project_tempo_map() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Swing.aiff");
+        std::fs::write(&path, crate::apple_loops::tests::legacy_loop(0)).unwrap();
+        let mut p = Project::empty();
+        p.add_tempo_change(5.0, 60.0);
+        let t = p.add_track(TrackKind::Audio);
+        crate::import::import_library_audio_at(
+            &mut p,
+            &path,
+            Some(t),
+            4.0,
+            &egui::Context::default(),
+            true,
+        )
+        .unwrap();
+        settle(&mut p, &mut UiState::new());
+
+        let region = &p.tracks[t].regions[0];
+        let a = region.audio.as_ref().unwrap();
+        let f = a.flex.as_ref().unwrap();
+        assert_eq!(p.region_len_beats(region), 3.0);
+        assert_eq!(f.rendered, f.fingerprint());
+        assert_eq!(f.original.frames, 16_000);
+        assert_eq!(a.file.frames, 20_000, "one beat at 120 BPM and two at 60");
+        assert!(a.file.read_stereo().unwrap().iter().any(|s| s.abs() > 0.01));
     }
 
     #[test]

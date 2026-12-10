@@ -212,7 +212,7 @@ fn import_zip(path: &Path, library: &Path, work: &Work) -> io::Result<Imported> 
         let is_loop = match parsed.kind {
             Some(packname::Kind::Loop) => true,
             Some(packname::Kind::OneShot) => false,
-            None => bpm.is_some() || wav_tags.as_ref().is_some_and(|tags| tags.beats.is_some()),
+            None => wav_tags.as_ref().map_or(bpm.is_some(), |tags| tags.looped),
         };
         let (folder, loop_type) = if is_loop {
             imported.loops += 1;
@@ -238,13 +238,19 @@ fn import_zip(path: &Path, library: &Path, work: &Work) -> io::Result<Imported> 
             }
         };
         let mut descriptors: Vec<_> = parsed.tags.into_iter().map(str::to_owned).collect();
-        let (key, genre) = if let Some(tags) = wav_tags {
-            for tag in std::iter::once(tags.category).chain(tags.descriptors) {
-                if !tag.is_empty() && !descriptors.iter().any(|d| d.eq_ignore_ascii_case(&tag)) {
-                    descriptors.push(tag);
+        let (key, genre) = if let Some(tags) = &wav_tags {
+            for tag in [&tags.category, &tags.subcategory]
+                .into_iter()
+                .chain(&tags.descriptors)
+            {
+                if !tag.is_empty() && !descriptors.iter().any(|d| d.eq_ignore_ascii_case(tag)) {
+                    descriptors.push(tag.clone());
                 }
             }
-            (parsed.key.unwrap_or(tags.key), tags.genre)
+            (
+                parsed.key.unwrap_or_else(|| tags.key.clone()),
+                tags.genre.clone(),
+            )
         } else {
             (parsed.key.unwrap_or_default(), String::new())
         };
@@ -258,11 +264,16 @@ fn import_zip(path: &Path, library: &Path, work: &Work) -> io::Result<Imported> 
             tempo: bpm.unwrap_or(0.0),
             descriptors,
             characters: vec![],
-            length_beats: bpm.map_or(0.0, |bpm| (seconds * f64::from(bpm) / 60.0) as f32),
+            length_beats: wav_tags
+                .as_ref()
+                .and_then(crate::apple_loops::LoopTags::quarter_beats)
+                .or_else(|| bpm.map(|bpm| seconds * f64::from(bpm) / 60.0))
+                .unwrap_or_default() as f32,
             notes: vec![],
             source_audio: Some(dest.join(sample)),
             slice_frames: vec![],
             pack: Some(name.clone()),
+            apple_tags: wav_tags,
         };
         serde_json::to_writer(
             File::create_new(stage.path().join(folder).join(format!("{id}.json")))?,

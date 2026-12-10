@@ -18,6 +18,7 @@ pub struct MidiIn {
     /// A port another input uses (MIDI Time Code): this one leaves it alone, since some systems
     /// let only one program or connection open a port.
     avoided: Option<String>,
+    controller: Option<String>,
     /// The port the project asks for (Project Settings > MIDI), used when it is there.
     preferred: Option<String>,
     tx: SyncSender<LiveNote>,
@@ -30,8 +31,8 @@ pub struct MidiIn {
 
 /// Which of the ports to open: the one the project asks for if it is there, else the first
 /// that is not a system "Through" port. A port another input uses (`avoided`) is never taken.
-fn pick_port(names: &[String], preferred: Option<&str>, avoided: Option<&str>) -> Option<usize> {
-    let usable = |name: &str| !name.is_empty() && avoided != Some(name);
+fn pick_port(names: &[String], preferred: Option<&str>, avoided: &[Option<&str>]) -> Option<usize> {
+    let usable = |name: &str| !name.is_empty() && !avoided.contains(&Some(name));
     preferred
         .and_then(|want| names.iter().position(|n| n == want && usable(n)))
         .or_else(|| {
@@ -135,7 +136,7 @@ pub fn parse_live_midi(msg: &[u8]) -> Option<prowave_engine::LiveMidiEvent> {
 }
 
 impl MidiIn {
-    pub fn new() -> Self {
+    pub fn new(controller: Option<&str>) -> Self {
         // Bounded: a device that floods the port cannot fill the memory.
         let (tx, rx) = sync_channel(4096);
         let (hotplug_tx, hotplug_rx) = std::sync::mpsc::channel();
@@ -163,6 +164,7 @@ impl MidiIn {
             connection: None,
             port: None,
             avoided: None,
+            controller: controller.map(str::to_owned),
             preferred: None,
             tx,
             rx,
@@ -209,6 +211,19 @@ impl MidiIn {
         self.last_try = None;
     }
 
+    pub fn avoid_controller(&mut self, name: Option<&str>) {
+        if self.controller.as_deref() == name {
+            return;
+        }
+        self.controller = name.map(str::to_owned);
+        if self.port.is_some() && self.port == self.controller {
+            self.connection = None;
+            self.port = None;
+            while self.rx.try_recv().is_ok() {}
+        }
+        self.last_try = None;
+    }
+
     /// Asks for the port named `name` (or any keyboard again with `None`): a connection to
     /// another port is closed, and the wanted one is opened as soon as it is there.
     pub fn prefer(&mut self, name: Option<&str>) {
@@ -233,8 +248,11 @@ impl MidiIn {
             .iter()
             .map(|p| input.port_name(p).unwrap_or_default())
             .collect();
-        let Some(index) = pick_port(&names, self.preferred.as_deref(), self.avoided.as_deref())
-        else {
+        let Some(index) = pick_port(
+            &names,
+            self.preferred.as_deref(),
+            &[self.avoided.as_deref(), self.controller.as_deref()],
+        ) else {
             return;
         };
         let (port, name) = (&ports[index], names[index].clone());
@@ -371,9 +389,12 @@ mod tests {
             println!("the virtual port is not listed: skipped");
             return;
         };
-        let mut midi = MidiIn::new();
+        let mut midi = MidiIn::new(Some(&listed));
         midi.prefer(Some(&listed));
         let mut heard = Vec::new();
+        midi.poll(&mut heard);
+        assert_ne!(midi.active_port(), Some(listed.as_str()));
+        midi.avoid_controller(None);
         let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
         while midi.active_port() != Some(listed.as_str()) && std::time::Instant::now() < until {
             midi.poll(&mut heard);
@@ -418,14 +439,21 @@ mod tests {
             .map(String::from)
             .to_vec();
         // Nothing asked for: the first one that is not the system's Through port.
-        assert_eq!(pick_port(&names, None, None), Some(1));
-        assert_eq!(pick_port(&names, Some("Keys B"), None), Some(2));
+        assert_eq!(pick_port(&names, None, &[]), Some(1));
+        assert_eq!(pick_port(&names, Some("Keys B"), &[]), Some(2));
         // The wanted port is gone: any keyboard does.
-        assert_eq!(pick_port(&names, Some("Keys C"), None), Some(1));
+        assert_eq!(pick_port(&names, Some("Keys C"), &[]), Some(1));
         // A port another input uses is left alone, even when it is the wanted one.
-        assert_eq!(pick_port(&names, Some("Keys B"), Some("Keys B")), Some(1));
-        assert_eq!(pick_port(&names, None, Some("Keys A")), Some(2));
-        assert_eq!(pick_port(&[], Some("Keys A"), None), None);
+        assert_eq!(
+            pick_port(&names, Some("Keys B"), &[Some("Keys B")]),
+            Some(1)
+        );
+        assert_eq!(pick_port(&names, None, &[Some("Keys A")]), Some(2));
+        assert_eq!(
+            pick_port(&names, Some("Keys A"), &[Some("Keys A"), Some("Keys B")]),
+            None
+        );
+        assert_eq!(pick_port(&[], Some("Keys A"), &[]), None);
     }
 
     #[test]

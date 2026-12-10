@@ -4523,6 +4523,12 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
     let has_region_payload = !v.group_drag.is_empty() || s.dragged_region.is_some();
     let browser_drag = s.browser.is_dragging();
     s.browser_drop_track = None;
+    s.audio_drop_track = ptr_pos.filter(|pos| lanes.contains(*pos)).and_then(|pos| {
+        rows.iter().enumerate().position(|(i, &(top, height))| {
+            let y = lanes.top() + top - scroll_y;
+            height > 0.0 && (y..y + height).contains(&pos.y) && p.tracks[i].kind == TrackKind::Audio
+        })
+    });
     if let Some(pos) = ptr_pos {
         if headers.contains(pos) && (os_hover || has_region_payload || browser_drag) {
             let hl = ui.painter_at(headers);
@@ -4544,12 +4550,16 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
                 FontId::proportional(11.0),
                 crate::theme::TEXT,
             );
-        } else if lanes.contains(pos) && (s.dragged_user_loop.is_some() || browser_drag) {
+        } else if lanes.contains(pos) && (s.dragged_user_loop.is_some() || browser_drag || os_hover)
+        {
             let hl = ui.painter_at(lanes);
             let mut target_row = None;
-            if browser_drag {
+            if browser_drag || os_hover {
                 for (i, &(top, row_h)) in rows.iter().enumerate() {
-                    if row_h <= 0.0 || !s.browser.accepts_drop_on(p.tracks[i].kind) {
+                    if row_h <= 0.0
+                        || !(browser_drag && s.browser.accepts_drop_on(p.tracks[i].kind)
+                            || os_hover && Some(i) == s.audio_drop_track)
+                    {
                         continue;
                     }
                     let y = lanes.top() + top - scroll_y;

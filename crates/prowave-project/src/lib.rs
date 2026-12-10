@@ -724,6 +724,9 @@ pub struct ProjectDoc {
     pub bundle_tracks: Vec<BundleTrackDoc>,
     pub name: String,
     pub tempo: f32,
+    pub loop_tempo_mode: LoopTempoMode,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub osc_bindings: std::collections::BTreeMap<String, OscTarget>,
     pub sig: (u8, u8),
     pub key: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -783,6 +786,23 @@ pub struct ProjectDoc {
     pub show_master_track: bool,
     /// Names of the track-header parts that are hidden (Track > Configure Track Header).
     pub header_hidden: Vec<String>,
+}
+
+/// How an imported tagged audio loop relates to the project tempo.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LoopTempoMode {
+    #[default]
+    Keep,
+    Adapt,
+    Auto,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum OscTarget {
+    Macro { track: usize, knob: u8 },
+    Fx { track: usize, slot: u8, param: u8 },
 }
 
 /// A time-signature change: `num/den` from the start of the 1-based `bar` on.
@@ -859,6 +879,8 @@ impl Default for ProjectDoc {
             bundle_tracks: Vec::new(),
             name: "Untitled".into(),
             tempo: 120.0,
+            loop_tempo_mode: LoopTempoMode::default(),
+            osc_bindings: Default::default(),
             sig: (4, 4),
             key: "Cmaj".into(),
             key_root: None,

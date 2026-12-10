@@ -5,8 +5,11 @@ use crate::model::{Note, Project, Region};
 use crate::track_drop_slice::{slice_sample_to_drum_kit_stack, DropAudioSource};
 use egui::{vec2, Align2, Color32, Margin, RichText, Stroke};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+
+static LIBRARY_REVISION: AtomicU64 = AtomicU64::new(0);
 
 const INSTRUMENT_DESCRIPTORS: &[&str] = &[
     "All Drums",
@@ -87,6 +90,8 @@ pub struct UserLoopEntry {
     pub slice_frames: Vec<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pack: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apple_tags: Option<crate::apple_loops::LoopTags>,
 }
 
 #[derive(Default)]
@@ -158,6 +163,7 @@ impl AddLoopModal {
 pub struct UserLoopsCatalog {
     pub entries: Vec<UserLoopEntry>,
     loaded: bool,
+    revision: u64,
 }
 
 impl UserLoopsCatalog {
@@ -166,10 +172,12 @@ impl UserLoopsCatalog {
     }
 
     pub fn ensure_loaded(&mut self) {
-        if self.loaded {
+        let revision = library_revision();
+        if self.loaded && self.revision == revision {
             return;
         }
         self.loaded = true;
+        self.revision = revision;
         self.entries = load_all_user_loops();
     }
 
@@ -184,6 +192,70 @@ pub fn user_loops_dir() -> PathBuf {
     crate::recent_files::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("user_loops")
+}
+
+pub(crate) fn library_revision() -> u64 {
+    LIBRARY_REVISION.load(Ordering::Relaxed)
+}
+
+pub(crate) fn register_tagged_loop(
+    library: &Path,
+    path: &Path,
+    name: &str,
+    tags: crate::apple_loops::LoopTags,
+) -> std::io::Result<()> {
+    use sha2::{Digest, Sha256};
+
+    let path = path.canonicalize()?;
+    let id = format!(
+        "tagged-{:x}",
+        Sha256::digest(path.as_os_str().as_encoded_bytes())
+    );
+    let destination = library.join(format!("{id}.json"));
+    if read_entry(&destination).is_some_and(|entry| {
+        entry.source_audio.as_deref() == Some(&path) && entry.apple_tags.as_ref() == Some(&tags)
+    }) {
+        return Ok(());
+    }
+    let entry = UserLoopEntry {
+        id,
+        name: if tags.title.is_empty() {
+            name.to_owned()
+        } else {
+            tags.title.clone()
+        },
+        loop_type: if tags.looped {
+            LoopKind::Loop
+        } else {
+            LoopKind::OneShot
+        },
+        scale: match tags.key_type.as_str() {
+            "major" => ScaleKind::Major,
+            "minor" => ScaleKind::Minor,
+            _ => ScaleKind::Any,
+        },
+        genre: tags.genre.clone(),
+        key: tags.key.clone(),
+        tempo: tags.tempo.unwrap_or_default(),
+        descriptors: [&tags.category, &tags.subcategory]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .cloned()
+            .collect(),
+        characters: tags.descriptors.clone(),
+        length_beats: tags.quarter_beats().unwrap_or_default() as f32,
+        notes: Vec::new(),
+        source_audio: Some(path),
+        slice_frames: Vec::new(),
+        pack: None,
+        apple_tags: Some(tags),
+    };
+    std::fs::create_dir_all(library)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(library)?;
+    serde_json::to_writer(tmp.as_file_mut(), &entry).map_err(std::io::Error::other)?;
+    tmp.persist(destination).map_err(|err| err.error)?;
+    LIBRARY_REVISION.fetch_add(1, Ordering::Relaxed);
+    Ok(())
 }
 
 pub fn save_user_loop(entry: &UserLoopEntry) -> Result<PathBuf, String> {
@@ -244,11 +316,11 @@ pub fn instantiate_user_loop_at_beat(
     start_beat: f64,
     ctx: &egui::Context,
 ) -> Result<usize, String> {
-    if entry.pack.is_some() {
+    if entry.pack.is_some() || entry.apple_tags.is_some() {
         let file = entry
             .source_audio
             .as_deref()
-            .ok_or_else(|| tr("Sample pack entry has no audio file").to_owned())?;
+            .ok_or_else(|| tr("This loop entry has no audio file").to_owned())?;
         let track = track.filter(|&i| {
             p.tracks
                 .get(i)
@@ -257,8 +329,15 @@ pub fn instantiate_user_loop_at_beat(
         if track.is_none() && p.tracks.len() >= prowave_engine::MAX_TRACKS {
             return Err(tr("Track limit reached").to_owned());
         }
-        crate::import::import_audio_at(p, file, track, Some(start_beat), ctx)
-            .map_err(|e| e.to_string())?;
+        crate::import::import_library_audio_at(
+            p,
+            file,
+            track,
+            start_beat,
+            ctx,
+            entry.loop_type == LoopKind::Loop,
+        )
+        .map_err(|e| e.to_string())?;
         let ti = p.selected_track;
         if track.is_none() {
             p.tracks[ti].name.clone_from(&entry.name);
@@ -524,6 +603,7 @@ pub fn show_add_modal(
             source_audio: modal.source_audio.clone(),
             slice_frames: modal.slice_frames.clone(),
             pack: None,
+            apple_tags: None,
         };
         catalog.add_and_save(entry);
         modal.open = false;
@@ -558,6 +638,7 @@ mod tests {
             source_audio: None,
             slice_frames: Vec::new(),
             pack: None,
+            apple_tags: None,
         };
         let json = serde_json::to_string(&entry).unwrap();
         let back: UserLoopEntry = serde_json::from_str(&json).unwrap();

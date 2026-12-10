@@ -34,6 +34,8 @@ mod collaborate_panel;
 mod command_finder;
 pub mod command_palette;
 mod control;
+mod control_surface;
+mod controller_profiles;
 mod count_in;
 mod crash_log;
 mod crest;
@@ -106,6 +108,7 @@ mod musical_typing;
 mod native_menu;
 mod new_track_dialog;
 mod note_edit;
+mod osc;
 mod patches;
 mod pattern;
 mod piano_roll;
@@ -159,6 +162,7 @@ pub mod stems_ui;
 mod step_editor;
 mod studio_playback;
 mod studio_ui;
+mod surface_settings;
 mod sync_menu;
 mod sysex;
 mod take_pack;
@@ -301,6 +305,10 @@ pub struct UiState {
     pub settings_tab: Option<project_settings::SettingsTab>,
     /// Global application and project preferences matching Logic Pro settings.
     pub app_settings: project_settings::AppSettings,
+    pub(crate) osc: osc::State,
+    pub(crate) controllers: controller_profiles::State,
+    pub(crate) surface_settings: surface_settings::View,
+    external_gestures: control_surface::Gestures,
     /// A Track menu window (rename, colour, icon, header), when one is open.
     pub track_dialog: Option<track_dialogs::TrackDialog>,
     /// Logic's Create New Track dialog (the + above the track headers).
@@ -482,6 +490,7 @@ pub struct UiState {
     pub tracks_drop_beat: Option<f64>,
     /// Track index under the pointer when dragging a file from the browser.
     pub browser_drop_track: Option<usize>,
+    pub audio_drop_track: Option<usize>,
     /// Last rendered Sound Library / Loops panel rect for drop detection.
     pub library_panel_rect: Option<egui::Rect>,
     /// Active cross-panel region drag payload mirrored alongside egui DragAndDrop.
@@ -580,6 +589,7 @@ impl UiState {
             tracks_timeline_rect: None,
             tracks_drop_beat: None,
             browser_drop_track: None,
+            audio_drop_track: None,
             library_panel_rect: None,
             dragged_region: None,
             dragged_user_loop: None,
@@ -684,6 +694,10 @@ impl UiState {
             chooser: None,
             chooser_details: start_screen::ChooserDetails::default(),
             app_settings: project_settings::AppSettings::load(),
+            osc: osc::State::default(),
+            controllers: controller_profiles::State::default(),
+            surface_settings: surface_settings::View::default(),
+            external_gestures: control_surface::Gestures::default(),
             shot_top_menu: None,
             missing_audio: Vec::new(),
             arrange: track_commands::ArrangeView::default(),
@@ -716,6 +730,9 @@ impl UiState {
         self.piano_area = None;
         self.audition.clear();
         self.browser.reset_project(&mut self.audition);
+        self.osc.reset_project();
+        self.controllers.reset_project();
+        self.external_gestures = control_surface::Gestures::default();
     }
 
     fn refresh_note_editor_focus(&mut self, ctx: &egui::Context) {
@@ -1965,6 +1982,7 @@ impl eframe::App for App {
         let drop_pos = ctx.input(|i| i.pointer.hover_pos().or(i.pointer.interact_pos()));
         let over_headers = drop_pos
             .is_some_and(|pos| self.ui.tracks_headers_rect.is_some_and(|r| r.contains(pos)));
+        let mut audio_drops = Vec::new();
         for path in sound_packs::take_zips(&ctx, &mut self.ui, dropped) {
             if aria_track::accept_drop(&ctx, drop_pos, &path, &mut self.ui) {
                 continue;
@@ -1986,7 +2004,11 @@ impl eframe::App for App {
                     .open(track_drop_slice::DropAudioSource::File { path, name });
                 continue;
             }
-            self.import(&path, &ctx);
+            if is_audio {
+                audio_drops.push(path);
+            } else {
+                self.import(&path, &ctx);
+            }
         }
         let panic = std::mem::take(&mut self.ui.midi_panic);
         if let Some(out) = self.midi_out.as_mut() {
@@ -1997,6 +2019,27 @@ impl eframe::App for App {
         }
         self.follow_time_code(&ctx);
         self.follow_clock(&ctx);
+        let now = std::time::Instant::now();
+        for msg in self.ui.osc.poll(&ctx, &self.ui.app_settings.osc) {
+            if let Some((target, input)) = self.ui.osc.target(&mut self.project, msg) {
+                self.apply_surface_control(target, input, now);
+            }
+        }
+        if let Some(midi) = self.midi.as_mut() {
+            midi.avoid_controller(self.ui.app_settings.controllers.controller_input());
+        }
+        for event in
+            self.ui
+                .controllers
+                .poll(&ctx, &self.project, &self.ui.app_settings.controllers)
+        {
+            if let Some((target, input)) = self.ui.controllers.target(&self.project, event) {
+                self.apply_surface_control(target, input, now);
+            }
+        }
+        self.ui
+            .external_gestures
+            .release(&mut self.project, &ctx, now);
         // Pattern and Drummer regions follow their length and the bars under them.
         self.project.refresh_generated();
         if self.project.is_playhead_dragging && !ctx.input(|i| i.pointer.primary_down()) {
@@ -2004,8 +2047,6 @@ impl eframe::App for App {
         }
         if let Some(sync) = self.sync.as_mut() {
             sync.sync(&mut self.project);
-            automation::tick(&mut self.project);
-            groups::propagate(&mut self.project, &mut self.ui.group_watch);
             if sync.needs_retry() {
                 ctx.request_repaint();
             }
@@ -2027,6 +2068,8 @@ impl eframe::App for App {
             let map = self.project.tempo_map();
             self.project.position_beats = map.advance(self.project.position_beats, dt);
         }
+        automation::tick(&mut self.project);
+        groups::propagate(&mut self.project, &mut self.ui.group_watch);
         if let Some(status) = self
             .ui
             .live_grid
@@ -2502,9 +2545,33 @@ impl eframe::App for App {
             self.import(&path, &ctx);
         }
         self.handle_browser_actions(&ctx, ptr);
+        for path in audio_drops {
+            if let Some(beat) = drop_pos
+                .filter(|pos| {
+                    self.ui
+                        .tracks_timeline_rect
+                        .is_some_and(|r| r.contains(*pos))
+                })
+                .and(self.ui.tracks_drop_beat)
+            {
+                self.ui.status = import::import_audio_at(
+                    &mut self.project,
+                    &path,
+                    self.ui.audio_drop_track,
+                    Some(beat),
+                    &ctx,
+                )
+                .err()
+                .map(|e| i18n::trf("cannot import {}: {}", &[&path.display(), &e]));
+            } else {
+                self.import(&path, &ctx);
+            }
+        }
         self.record_audio(&ctx);
         self.run_bounce(&ctx);
         self.play_and_record_midi(&ctx);
+        self.ui.osc.feedback(&ctx, &self.project);
+        self.ui.controllers.feedback(&ctx, &self.project);
         if std::mem::take(&mut self.ui.update_check) {
             self.updater.start_check(true);
         }
@@ -3683,15 +3750,18 @@ fn main() -> eframe::Result {
                         }
                     },
                 );
+            let ui = UiState {
+                audio_prefs: prefs,
+                keymap_prefs,
+                ..UiState::new()
+            };
+            let midi = (!measuring)
+                .then(|| midi_in::MidiIn::new(ui.app_settings.controllers.controller_input()));
             let mut app = App {
                 saved: file_commands::content(&project),
                 history: undo::History::new(&project),
                 project,
-                ui: UiState {
-                    audio_prefs: prefs,
-                    keymap_prefs,
-                    ..UiState::new()
-                },
+                ui,
                 sync,
                 bounce: None,
                 region_bounce: None,
@@ -3703,7 +3773,7 @@ fn main() -> eframe::Result {
                 shot: shot_out.clone().map(bench::Screenshot::new),
                 shot_exit: shot_exit.clone(),
                 frames_since_record: 0,
-                midi: (!measuring).then(midi_in::MidiIn::new),
+                midi,
                 midi_out,
                 mtc_in: (!measuring).then(|| mtc_in::MtcIn::new(cc.egui_ctx.clone())),
                 clock_in: clock_in::ClockIn::default(),
@@ -3763,12 +3833,12 @@ fn main() -> eframe::Result {
                     use model::{Track, TrackKind};
                     let pr = &mut app.project;
                     pr.tracks.insert(1, Track::new("VCA 1", TrackKind::Vca));
-                    pr.vca_inserted(1);
+                    pr.track_index_inserted(1);
                     let mut ext = Track::new("External MIDI 1", TrackKind::ExternalMidi);
                     ext.midi_port = Some("USB MIDI Interface".into());
                     ext.midi_channel = 3;
                     pr.tracks.insert(2, ext);
-                    pr.vca_inserted(2);
+                    pr.track_index_inserted(2);
                     pr.assign_vca(0, Some(1));
                     pr.assign_vca(3, Some(1));
                     pr.tracks[1].volume_db = -4.0;
@@ -4464,6 +4534,25 @@ pub(crate) fn start_or_toggle_playback(p: &mut model::Project, s: &UiState) {
     );
 }
 
+impl App {
+    fn apply_surface_control(
+        &mut self,
+        target: control_surface::Target,
+        input: control_surface::Input,
+        now: std::time::Instant,
+    ) {
+        let mut gestures = std::mem::take(&mut self.ui.external_gestures);
+        gestures.apply(&mut self.project, target, input, now, |p, action| {
+            if action == control_surface::Target::Record {
+                menus::trigger_record(p, &mut self.ui);
+            } else {
+                start_or_toggle_playback(p, &self.ui);
+            }
+        });
+        self.ui.external_gestures = gestures;
+    }
+}
+
 fn toggle_playback_with_options(
     p: &mut model::Project,
     marquee_start: Option<f64>,
@@ -4618,6 +4707,7 @@ mod tests {
             source_audio: None,
             slice_frames: Vec::new(),
             pack: None,
+            apple_tags: None,
         });
         let ctx = egui::Context::default();
         super::resolve_pending_drops(&ctx, &mut p, &mut s, Some(egui::pos2(500.0, 300.0)));

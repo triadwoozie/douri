@@ -8,7 +8,7 @@
 
 1. Choose **View > Show Media Browser**. Select **All Files** to browse folders or **Project** to see the files the current song uses.
 2. In **All Files**, use **Computer / Drives**, **Home**, or **Current Project Folder** to get to a folder. **Current Project Folder** is available once the project has a location. Use the back and forward buttons or click a breadcrumb to move between folders.
-3. In **List View**, double-click a folder to open it. Click **Name**, **Path**, **Date**, or **Size** to sort, or drag a column boundary to resize it. In **Miller Column View**, click a folder once to show its contents in the next column. Clear the search and remove active conditions before switching to columns.
+3. In **List View**, double-click a folder to open it. Click a heading such as **Name** or **Date** to sort, or drag a column boundary to resize it. When tagged loops are in the list, you can also sort by **BPM**, **Key**, **Beats**, or **Tags**. In **Miller Column View**, click a folder once to show its contents in the next column. Clear the search and remove active conditions before switching to columns.
 
 To find kick samples anywhere under the current folder, type `kick` in **Search**. Click **Show Search Conditions**, the plus beside the search box. Use **Add Condition** to make two **Extension** rules, `wav` and `flac`, and choose **any**. The file still has to match `kick`; **any** means it can match either rule. Choose **all** when a file must match every rule. Other conditions include **Kind**, **Name**, **Path**, **Size**, and **Modified Date**. Hiding the rows leaves the conditions active.
 
@@ -34,10 +34,31 @@ To reuse a beat or riff across songs:
 
 To save a folder on disk, browse to it and choose **Browser Actions > Bookmark Current Folder**. Jump back from **Bookmarks**. Use **Browser Actions > Manage Bookmarks…** to change the order or remove a bookmark. Removing a bookmark leaves its folder and files in place.
 
+## Use Apple Loops with Smart Tempo
+
+In the Media Browser, browse to Apple Loops in `.caf`, `.aiff`, or `.aif` files. The browser reads tags without decoding the audio. Search by key, tempo, instrument, genre, or a descriptor such as `Grooving`. Preview a file from the footer as you would a WAV. A plain CAF or AIFF without loop tags still imports as audio when its encoding is supported.
+
+Before importing or dropping a loop on an Audio track, open **Settings > General > Smart Tempo** and set **Tagged loop import**:
+
+| Mode | What happens on import |
+| --- | --- |
+| Keep Tempo | The project tempo stays put. Dōri fits the loop's tagged beat count to the tempo map and renders any stretch in the background. |
+| Adapt Tempo | An empty project takes the loop's BPM. In an existing arrangement, Dōri sets the source tempo at the drop point and keeps later tempo points. |
+| Auto | The first loop sets the tempo in an empty project. In a project that already has material or tempo changes, the loop fits the existing tempo. |
+
+Tagged one-shots keep their original duration and never set the project BPM. Dōri adds imported Apple Loops to **All Files > User Loops** with their tags. These entries refer to the source files, so keep those files where Dōri can find them.
+
+## Import sample packs
+
+Choose **Dōri > Sound Library > Open Sound Library Manager…**. Drop a `.zip` pack into the window, or click **Import ZIP…**. Dōri sorts supported audio into loops and one-shots, using embedded tags when available and the filenames for hints such as BPM and key. Browse the results under **All Files > User Loops**.
+
+Click **Download recordings (2.2 GB)** in the manager to install the optional studio recordings. The download and extraction run in the background. You can use Dōri and its built-in instruments without installing this archive.
+
 ## Open, save, and recover projects
 
 - **File > Save** writes the current `.douri` project. Use **File > Save As…** to switch to a new copy, or **File > Save A Copy As…** to make a copy and keep working on the original. Keep copies of the source recordings and any libraries the song uses when you move it to another computer.
-- In **All Files**, select a `.logicx` or `.band` project bundle and click **Open** to start a new Dōri project from it. To bring the material into the song you're already working on, choose **File > Import > Other Projects…** and select the bundle's folder. A `.logicx` import is a preview: read the import report and check tracks, plugins, and mix settings by ear. A `.band` import brings in audio files as tracks; it doesn't rebuild the original arrangement. Save the result as a new `.douri`.
+- Use **File > Open…** or the **Open** button in **All Files** to edit a supported `.logicx` or `.band` bundle. **Save** writes compatible changes back into the bundle. Dōri keeps edits the native arrangement cannot represent in the `Douri/` sidecar inside the bundle and reports those limits on save. Keep the whole bundle, including the sidecar. Use **Save As…** to work in a separate `.douri` project. Check the open report for missing plugins or unsupported content before saving over an original.
+- To add material from a bundle to an existing project instead, use **File > Import > Other Projects…**. This does not link the current project to the source bundle. Use **File > Import > Hydrogen Song…** to add a `.h2song` as a Drummer track. On a Drummer track, choose **Choose Hydrogen Drum Kit…** in the Inspector to load an `.h2drumkit` or its unpacked `drumkit.xml`.
 - If Dōri offers an autosave copy at startup, read the project name and time and click **Recover**. Check the edits and recordings, then use **Save As…** if you want to keep your earlier save too. **Discard** deletes the recovery copy and its recordings. An autosave is a recovery point, not a replacement for saving as you work.
 
 ## Bounce a mix to WAV
@@ -55,5 +76,57 @@ To save a folder on disk, browse to it and choose **Browser Actions > Bookmark C
 | All track stems | Choose **File > Export > All Tracks as Audio Files…** and select an output folder. Dōri writes individual 24-bit WAV files for tracks with regions. Use a fresh folder to keep different exports apart. |
 
 Track exports use the song's span so the files line up from the start when you bring them into another session. A group of stems can sound different from the full mix if effects react to several tracks together. Deliver the full mix alongside the stems when the recipient needs a reference.
+
+### Export an arrangement or score
+
+Choose **File > Export > Project as AAF…** for an audio edit. Dōri renders clips and writes an AAF with links to the generated WAV media. Keep the media directory alongside the AAF. This does not transfer editable instrument or effect instances.
+
+Choose **File > Export > Score as MusicXML…** to share editable notation. Use [the Score Editor](midi-and-instruments.md#inspect-midi-events-or-read-a-score) to check the notes before exporting.
+
+## Set up external controllers
+
+Open **Settings > Synchronization**. OSC and MIDI controllers have separate **Apply** buttons. For note input from a performance keyboard, use [Settings > MIDI](recording-and-arrangement.md#record-midi) instead of the controller panel.
+
+### OSC
+
+Turn on **Enable OSC**. The default listen endpoint is `127.0.0.1:9000`. Set the feedback endpoint to your controller's receive host and port (`127.0.0.1:9001` by default), or set the port to `0` for input only. Click **Apply** and check the listening status before sending controls. OSC uses UDP without authentication. Keep it on loopback or a trusted local network; do not expose it to the internet.
+
+| Address | Argument |
+| --- | --- |
+| `/transport/play`, `/transport/stop` | A trigger or a positive value. |
+| `/transport/record`, `/transport/cycle` | A trigger toggles the state; `0` or `1` sets it. |
+| `/transport/bpm`, `/transport/seek` | BPM or position in quarter-note beats from the start. |
+| `/track/{n}/volume`, `/master/volume` | Fader position from `0` to `1`. |
+| `/track/{n}/pan` | `-1` for left, `0` for center, `1` for right. |
+| `/track/{n}/mute`, `/track/{n}/solo`, `/track/{n}/arm` | A trigger toggles the state; `0` or `1` sets it. |
+
+Track `1` is the first track. Feedback uses the same addresses and sends the initial state and subsequent changes as floats. Seek feedback is sent on a seek or while stopped, not at every playback tick. OSC bundles apply on arrival.
+
+For a custom control, select the track and macro or effect parameter under **OSC Learn**, click **Learn**, then send a float from `0` to `1` on an unused address such as `/desk/brightness`. Dōri saves the binding in the project. Effect bindings refer to the insert slot and parameter; review them if you rearrange effects. Use **Remove** to unbind a control. To record a move, put the track in [Touch, Latch, or Write](mixing-and-effects.md#write-automation-during-playback) and start playback.
+
+### MIDI controller profiles
+
+Turn on **Enable MIDI controller**, select the controller's **MIDI Input** and **MIDI Output**, then click **Apply**. Leave either port **Off** if you only need one direction. A port selected as the controller input is reserved for the profile and won't also play instrument notes.
+
+The built-in **Eight-channel surface** uses MIDI channel 1. Faders are CC 16–23, pan is CC 24–31, and mute, solo, and arm are notes 40–47, 48–55, and 56–63. Notes 64 and 65 move one eight-track bank back or forward. Notes 66–69 are Play, Stop, Record, and Cycle. CC 70–77 adjust the selected track's macros, and CC 78 is master volume. Dōri sends changed values back to the surface: switches use `0` and `127`, and pan centers at `64`.
+
+To use a different device map, select a `.toml` or `.json` file with **Choose Profile…**. Click **Apply** again when you edit that file. For example, this TOML maps one fader and a mute button. The button's LED receives a different CC from the note used for input:
+
+```toml
+name = "Small desk"
+
+[[bindings]]
+input = { kind = "cc", channel = 1, number = 16 }
+target = "volume"
+strip = 1
+
+[[bindings]]
+input = { kind = "note", channel = 1, number = 40 }
+output = { kind = "cc", channel = 1, number = 40 }
+target = "mute"
+strip = 1
+```
+
+Use `cc` or `note` with channels `1` to `16` and numbers `0` to `127`. `volume`, `pan`, `mute`, `solo`, and `arm` use a `strip` from `1` to `8` in the current bank. `macro` also takes a `knob` from `1` to `8`; omit its `strip` to follow the selected track. Add `bank_next` and `bank_previous` bindings to move between banks. The other targets are `play`, `stop`, `record`, `cycle`, and `master_volume`. Switches toggle on press by default. Set `button = "momentary"` for mute, solo, arm, record, or cycle to release the state on button-up. Feedback defaults to the input address; use `output` to override it or `feedback = false` to turn it off for that binding.
 
 See [supported formats](shortcuts-and-formats.md#supported-formats) for other ways to bring material in or share it.

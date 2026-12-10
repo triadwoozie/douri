@@ -9,12 +9,14 @@ Dōri builds upon and incorporates open-source software, artwork, and resources 
 - **Authors**: Pro-Wave contributors
 - **License**: GNU General Public License v3.0 or later (GPL-3.0-or-later)
 - **Description**: Real-time lock-free audio engine, egui user interface, mixer, and DSP effects. Includes adaptations of Eddy region looping, Chartroom command search, and Tidegauge K-System metering by Fabio and the Pro-Wave contributors.
+- **Loop metadata**: The streaming parser extends the existing Pro-Wave CAF reader. The upstream `apple-loops-tags` branch was also consulted.
 
 - **Project**: Echoes Pro Studio ([bramble-apps/echoes-pro-studio](https://github.com/bramble-apps/echoes-pro-studio))
 - **Authors**: Bramble Office
 - **License**: GNU General Public License v3.0 (GPL-3.0)
 - **Description**: Plug-in Manager hiding/filtering, runtime Lilv bindings (`lv2_abi.rs`), project-bundle parameter curves (`logicmap.rs`), dual-bus guitar routing and pedal/amp voicings (`split_routing.rs`, `guitar_board.rs`, `fx.rs`), master-bus tonal analysis (`master_assist.rs`), gesture-targeted automation, audio take folders, Hydrogen pattern columns, native bundle writeback, the chord lane and Live Loops grid, and linked AAF export. The format adapters use `lg-core` from pinned source with its embedded project templates disabled.
 - **Studio instruments and sample packs**: The real-time instrument adapter uses `lg-synth`, `lg-dsp`, and `lg-sounds` from revision [`55d5f86d`](https://github.com/bramble-apps/echoes-pro-studio/tree/55d5f86d6c2c4f797e05e252fdf323df81599dd4), including the synth models, SFZ maps, and saved Alchemist parameter and route mapping. The pack importer uses `lg-core` filename tagging; the downloader adapts the upstream split-archive installation.
+- **Loop and OSC references**: The same revision's AIFF loop fields and OSC transport/mixer workflow were consulted for Dōri's streaming reader and control surface.
 - **Optional recording data**: No recordings are distributed in the Dōri binary. The optional release archive retains the [source credits, conversion notes, and sample licenses](https://github.com/bramble-apps/echoes-pro-studio/blob/55d5f86d6c2c4f797e05e252fdf323df81599dd4/crates/lg-sounds/LICENSES.md). In particular, Alexander Holm's Salamander Grand Piano V3 is CC BY 3.0, the VS Chamber Orchestra 2 Community Edition recordings are CC0 1.0, and Karoryfer Samples' Fashionbass is CC0 1.0.
 
 - **Project**: Yuri's Version ([yuribeats/prowave](https://github.com/yuribeats/prowave))
@@ -30,7 +32,16 @@ Dōri builds upon and incorporates open-source software, artwork, and resources 
 - **Project**: Ardour ([Ardour](https://github.com/Ardour/ardour))
 - **Authors**: Ardour contributors
 - **License**: GNU General Public License v2.0 or later (GPL-2.0-or-later)
-- **Description**: Hardware MIDI patch definition library (.midnam) and Scala microtonal tuning references.
+- **Description**: Hardware MIDI patch definition library (.midnam) and Scala microtonal tuning references. The OSC address conventions and generic MIDI surface banking/feedback were also consulted; Dōri implements its own transport and device-profile code.
+
+- **Project**: Apple Loops Scripts ([geoffmyers/apple-loops-scripts](https://github.com/geoffmyers/apple-loops-scripts/tree/d5336bd0c34c3421c6f25b9f9f409fc609879e55))
+- **Authors**: Geoff Myers and contributors
+- **License**: GNU General Public License v3.0 (GPL-3.0)
+- **Description**: The CAF UUID metadata, key/value encodings, and AIFF metadata notes served as format references. Dōri does not ship the Python tools.
+
+- **Project**: libsndfile ([libsndfile/libsndfile](https://github.com/libsndfile/libsndfile))
+- **License**: GNU Lesser General Public License v2.1 or later (LGPL-2.1-or-later)
+- **Description**: Reference for the legacy AIFF `basc` field layout only. The Rust reader does not link or copy libsndfile code.
 
 - **Project**: Transit ([transit-audio/transit](https://github.com/transit-audio/transit))
 - **Authors**: Transit audio contributors

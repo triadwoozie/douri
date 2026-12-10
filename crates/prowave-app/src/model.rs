@@ -1262,6 +1262,8 @@ pub struct Project {
     pub name: String,
     /// Tempo at the start of the song (the first point of the Tempo track).
     pub tempo: f32,
+    pub loop_tempo_mode: prowave_project::LoopTempoMode,
+    pub osc_bindings: std::collections::BTreeMap<String, prowave_project::OscTarget>,
     /// Whether the start tempo ramps to the first of `tempo_changes` (a tempo curve).
     pub tempo_ramp: bool,
     /// The hits of an audio Groove Track, in beats (found in the background, not saved).
@@ -1651,6 +1653,8 @@ impl Project {
         Self {
             name: "Untitled".into(),
             tempo: 120.0,
+            loop_tempo_mode: prowave_project::LoopTempoMode::default(),
+            osc_bindings: Default::default(),
             sig: (4, 4),
             key: "Cmaj",
             key_root: 0,
@@ -2983,6 +2987,7 @@ impl Project {
             }
         }
         self.tracks = tracks;
+        self.remap_osc_tracks(|track| new_index.get(track).copied());
         self.selected_track = at;
         self.normalize_nesting();
         self.song_rev += 1;
@@ -3018,7 +3023,7 @@ impl Project {
             }
         }
         self.tracks.remove(i);
-        self.vca_removed(i);
+        self.track_index_removed(i);
         if self.selected_track > i {
             self.selected_track -= 1;
         }
@@ -3027,8 +3032,8 @@ impl Project {
         true
     }
 
-    /// Keeps VCA assignments pointing at the right tracks after a track was inserted at `at`.
-    pub fn vca_inserted(&mut self, at: usize) {
+    /// Keeps indexed references pointing at the same tracks after inserting a track.
+    pub fn track_index_inserted(&mut self, at: usize) {
         for t in &mut self.tracks {
             if let Some(v) = t.vca.as_mut() {
                 if *v >= at {
@@ -3036,11 +3041,11 @@ impl Project {
                 }
             }
         }
+        self.remap_osc_tracks(|track| track.checked_add(usize::from(track >= at)));
     }
 
-    /// Keeps VCA assignments right after track `removed` was taken out: tracks that were
-    /// assigned to it have no VCA any more.
-    pub fn vca_removed(&mut self, removed: usize) {
+    /// Drops references to a removed track and shifts references to later tracks.
+    pub fn track_index_removed(&mut self, removed: usize) {
         for t in &mut self.tracks {
             t.vca = match t.vca {
                 Some(v) if v == removed => None,
@@ -3048,6 +3053,22 @@ impl Project {
                 other => other,
             };
         }
+        self.remap_osc_tracks(|track| {
+            (track != removed).then(|| track - usize::from(track > removed))
+        });
+    }
+
+    pub(crate) fn remap_osc_tracks(&mut self, index: impl Fn(usize) -> Option<usize>) {
+        use prowave_project::OscTarget;
+        self.osc_bindings.retain(|_, binding| {
+            let (OscTarget::Macro { track, .. } | OscTarget::Fx { track, .. }) = binding;
+            if let Some(next) = index(*track) {
+                *track = next;
+                true
+            } else {
+                false
+            }
+        });
     }
 
     /// The VCA track that controls track `i`, if it has one.
@@ -3255,7 +3276,7 @@ impl Project {
             return self.release_track_stack(i);
         }
         self.tracks.remove(i);
-        self.vca_removed(i);
+        self.track_index_removed(i);
         if self.selected_track > i {
             self.selected_track -= 1;
         }

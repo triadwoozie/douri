@@ -443,6 +443,7 @@ pub(crate) fn create_stack_in(p: &mut Project, v: &mut TracksView) -> Option<usi
         }
     }
     p.tracks = tracks;
+    p.remap_osc_tracks(|track| new_of.get(track).copied());
     select(p, v, at, &[at]);
     p.song_rev += 1;
     v.clear_selection();

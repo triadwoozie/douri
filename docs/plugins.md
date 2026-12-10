@@ -4,7 +4,7 @@
 
 Use an instrument plugin to play MIDI notes and an effect plugin to process sound already on a channel. Install the plugin version made for your operating system and for a 64-bit host. Finish any setup or authorization the plugin requires before opening the project that uses it.
 
-On Linux, Dōri also supports LV2 audio effects when the Lilv runtime (`liblilv-0.so.0`) is installed. You don't need Lilv headers or a development package to build Dōri. LADSPA audio effects are supported on Unix. LV2 instruments, worker extensions, and non-control plugin state are not supported.
+VST3 and CLAP can provide instruments or effects. On Linux, LV2 effects require the Lilv runtime (`liblilv-0.so.0`); building Dōri does not require its headers. LADSPA effects are supported on Unix. Dōri does not load LV2 instruments or implement the LV2 worker extension or non-control plugin state.
 
 ## Add a scan folder
 
@@ -25,7 +25,7 @@ The checkbox at the left of each row controls **Show in plug-in menus**. Clear i
 
 To replace an effect, open the filled slot's menu using its arrow at the right. To hear the track without that effect while keeping its settings, use the slot's power button or **Bypass**.
 
-LV2 and LADSPA effects run in separate processes. They add one processing block to the slot's latency; Dōri compensates for this when mixing tracks. If a worker cannot keep up or crashes, the effect passes the delayed dry signal on instead.
+LV2 and LADSPA effects use Dōri's generic parameter controls. They run in separate processes and add one processing block to the slot's latency, which Dōri compensates for when mixing tracks. If a worker cannot keep up or crashes, the slot passes the delayed dry signal instead.
 
 ## Open and use a plugin window
 

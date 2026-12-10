@@ -138,7 +138,7 @@ pub(crate) fn add_tracks_below(p: &mut Project, kind: TrackKind, count: u32) -> 
         };
         t.indent = indent;
         p.tracks.insert(at, t);
-        p.vca_inserted(at);
+        p.track_index_inserted(at);
         at += 1;
     }
     p.selected_track = first;
@@ -303,7 +303,7 @@ pub(crate) fn duplicate_settings_of(p: &mut Project, i: usize) -> Option<usize> 
         slot.uid = crate::plugins::new_uid();
     }
     p.tracks.insert(i + 1, copy);
-    p.vca_inserted(i + 1);
+    p.track_index_inserted(i + 1);
     // The shift above moved the copy's own VCA too; the original's is the right one.
     p.tracks[i + 1].vca = p.tracks[i].vca;
     p.selected_track = i + 1;

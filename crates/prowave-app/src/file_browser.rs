@@ -94,6 +94,7 @@ pub struct BrowserView {
     listing: Listing,
     selected: Option<Key>,
     project_rev: Option<u64>,
+    loop_library_rev: u64,
     project_refresh: Option<Instant>,
     worker: Option<Worker>,
     submit_at: Option<Instant>,
@@ -320,6 +321,13 @@ impl BrowserView {
             self.active = self.open;
             self.sort = Sort::default();
             self.navigation_changed();
+        }
+        let library_rev = crate::user_loops::library_revision();
+        if self.loop_library_rev != library_rev {
+            self.loop_library_rev = library_rev;
+            if !self.is_project() {
+                self.rescan(false, false);
+            }
         }
         if self.is_project()
             && (self.project_rev != Some(project.song_rev)

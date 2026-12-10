@@ -12,6 +12,14 @@ Use the Piano Roll for a melody or a played take. Use the Step Sequencer when yo
 
 The same **Sampler** menu loads `.exs` instruments or opens an audio file in Quick Sampler. To use a SoundFont, choose **Choose SoundFont…** in the instrument menu, load the bank, and select a preset. See [Using plugins](plugins.md#load-an-instrument-or-effect) to use a VST3 or CLAP instrument instead.
 
+### Built-in synths and studio instruments
+
+Choose **Alchemist** in the instrument slot and click the filled slot to open it. It has additive, spectral, granular, and virtual-analog sources. Drag the X/Y performance pads while playing to hear the patch's assigned modulation. Use the modulation matrix to route sources to parameters. **Import .logicx Patch…** reads supported Alchemist settings and routes from a project bundle. Check the import report and audition the patch, especially if it depends on external samples.
+
+**Sculptor** models a vibrating string. Change the material and how the string is excited to move from plucked to sustained sounds. **Retro Poly** switches between analog, sync, wavetable, and FM modes. The dedicated models include **Mono One**, **Trio Synth**, **Ensemble Synth**, **Bass Mono**, **Poly Six**, and **FM Two**.
+
+For keys, try **Vintage Electric Keys**, **Pickup Clav**, **Tonewheel Organ**, or **Tape Keys**. **Studio Piano**, **Studio Strings**, **Studio Horns**, and **Studio Bass** can play multisampled SFZ recordings. Install the optional recordings from the [Sound Library Manager](file-browser-and-export.md#import-sample-packs) if you want the recorded instruments; the built-in sounds work without the download.
+
 ## Write and edit notes in the Piano Roll
 
 ![Piano Roll with the note grid, quantize controls, and velocity lane](screenshots/piano-roll.webp)
@@ -23,6 +31,12 @@ The same **Sampler** menu loads `.exs` instruments or opens an audio file in Qui
 5. Set **Time Quantize (classic)** to the smallest note value you want to line up. Select the notes and press `Q` with the pointer over the Piano Roll. Use **Swing** to loosen straight subdivisions, or **Scale Quantize** if you want to move pitches into a key and scale.
 
 Play the result with the rest of your tracks. Undo or quantize fewer notes if straightening the timing takes away the groove.
+
+## Inspect MIDI events or read a score
+
+Select a MIDI region and choose **View > Show List Editors** (`D`). Use the Event List to inspect exact positions and values, including MIDI controllers and system-exclusive data. Use the Piano Roll when you need to see a phrase's pitches and duration together.
+
+Choose **View > Show Score Editor** to read the selected MIDI part on a staff. The score follows the region's notes. Choose **File > Export > Score as MusicXML…** to continue editing the project's notation in another application. The export carries notes and notation data, not audio.
 
 ## Build a pattern in the Step Sequencer
 

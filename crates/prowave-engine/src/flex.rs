@@ -91,7 +91,7 @@ fn clean_points(points: &[WarpPoint], src_len: f64) -> Vec<WarpPoint> {
         .iter()
         .copied()
         .take(MAX_POINTS * 4)
-        .filter(|p| p.src.is_finite() && p.dst.is_finite() && p.src > 0.0 && p.src < src_len)
+        .filter(|p| p.src.is_finite() && p.dst.is_finite() && p.src > 0.0 && p.src <= src_len)
         .map(|p| WarpPoint {
             src: p.src,
             dst: p.dst.clamp(0.0, MAX_SECONDS),

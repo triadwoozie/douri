@@ -1,4 +1,4 @@
-//! Automation (Logic: the Automation menu of the channel strip and the automation lanes).
+//! Channel strip automation and the automation lane editor.
 //! The fader, the pan knob and every parameter of the effects of a strip can be written while
 //! the project plays (Touch, Latch, Write) and are played back by the engine (Read). This
 //! module records them ([`tick`] and the helpers the Mixer and the effect windows call when a
@@ -64,6 +64,7 @@ pub fn natural(t: &Track, target: AutoTarget, v: f32) -> f32 {
         AutoTarget::Fx { slot, param } => t
             .inserts
             .get(slot as usize)
+            .filter(|i| i.hosted == 0)
             .and_then(|i| i.kind.params().get(param as usize))
             .map_or(v, |info| info.from_norm(v)),
         _ => v,
@@ -115,7 +116,7 @@ pub fn moved(t: &mut Track, target: AutoTarget, value: f32) {
     set_control(t, target, value);
 }
 
-fn arm_gesture(t: &mut Track, target: AutoTarget) {
+pub(crate) fn arm_gesture(t: &mut Track, target: AutoTarget) {
     if matches!(
         t.auto.mode,
         AutoMode::Touch | AutoMode::Latch | AutoMode::Write
@@ -123,6 +124,12 @@ fn arm_gesture(t: &mut Track, target: AutoTarget) {
     {
         t.auto.end_pass();
         t.auto.held = Some(target);
+    }
+}
+
+pub(crate) fn sample_external(t: &mut Track, target: AutoTarget, beat: f64, playing: bool) {
+    if playing && t.auto.held == Some(target) {
+        t.auto.write(target, beat, current(t, target), false);
     }
 }
 

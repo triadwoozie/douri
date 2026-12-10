@@ -514,6 +514,10 @@ pub struct AppSettings {
     pub lcd_mode: LcdMode,
     #[serde(default)]
     pub lcd_custom: LcdCustomOptions,
+    #[serde(default)]
+    pub(crate) osc: crate::osc::Config,
+    #[serde(default)]
+    pub(crate) controllers: crate::controller_profiles::Config,
 }
 
 impl Default for AppSettings {
@@ -570,6 +574,8 @@ impl Default for AppSettings {
 
             lcd_mode: LcdMode::default(),
             lcd_custom: LcdCustomOptions::default(),
+            osc: crate::osc::Config::default(),
+            controllers: crate::controller_profiles::Config::default(),
         }
     }
 }
@@ -592,15 +598,20 @@ impl AppSettings {
     }
 
     pub fn save(&self) {
-        let Some(path) = Self::config_path() else {
-            return;
-        };
+        if let Err(err) = self.persist() {
+            tracing::warn!(%err, "could not save settings");
+        }
+    }
+
+    pub(crate) fn persist(&self) -> std::io::Result<()> {
+        let path = Self::config_path().ok_or(std::io::ErrorKind::NotFound)?;
         if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+            std::fs::create_dir_all(parent)?;
+            let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
+            serde_json::to_writer_pretty(tmp.as_file_mut(), self)?;
+            tmp.persist(path).map_err(|e| e.error)?;
         }
-        if let Ok(json) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(path, json);
-        }
+        Ok(())
     }
 }
 
@@ -699,7 +710,10 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut crate::UiState) {
                         SettingsTab::Recording => recording(ui, p, s),
                         SettingsTab::Midi => midi(ui, p, s),
                         SettingsTab::Appearance => appearance(ui, s, appearance_subtab),
-                        SettingsTab::Synchronization => synchronization(ui, p),
+                        SettingsTab::Synchronization => {
+                            crate::surface_settings::show(ui, p, s);
+                            synchronization(ui, p);
+                        }
                         SettingsTab::Metronome => metronome(ui, p, s),
                         SettingsTab::Tuning => tuning(ui, p, s),
                         SettingsTab::Keymap => keymap_settings(ui, s),
@@ -1226,6 +1240,33 @@ fn general(ui: &mut egui::Ui, p: &mut Project, s: &mut UiState) {
                 });
         },
     );
+
+    section_divider(ui);
+    ui.label(
+        egui::RichText::new(tr("Smart Tempo"))
+            .color(crate::theme::TEXT)
+            .strong(),
+    );
+    let modes = [
+        (prowave_project::LoopTempoMode::Keep, tr("Keep Tempo")),
+        (prowave_project::LoopTempoMode::Adapt, tr("Adapt Tempo")),
+        (prowave_project::LoopTempoMode::Auto, tr("Auto")),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.label(egui::RichText::new(tr("Tagged loop import")).color(crate::theme::TEXT_MUTED));
+        let current = modes
+            .iter()
+            .find(|(mode, _)| *mode == p.loop_tempo_mode)
+            .map(|(_, label)| *label);
+        egui::ComboBox::from_id_salt("tagged_loop_tempo")
+            .selected_text(current.unwrap_or(tr("Keep Tempo")))
+            .show_ui(ui, |ui| {
+                for (mode, label) in modes {
+                    ui.selectable_value(&mut p.loop_tempo_mode, mode, label);
+                }
+            });
+    });
+    section_divider(ui);
 
     card_group(
         ui,

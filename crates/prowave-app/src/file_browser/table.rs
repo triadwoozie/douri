@@ -15,20 +15,31 @@ const PROJECT_COLS: [Column; 6] = [
     Column::Uses,
     Column::Status,
 ];
-const MIN: [f32; 6] = [90.0, 65.0, 73.0, 54.0, 42.0, 56.0];
+const LOOP_COLS: [Column; 8] = [
+    Column::Name,
+    Column::Bpm,
+    Column::Key,
+    Column::Beats,
+    Column::Tags,
+    Column::Path,
+    Column::Date,
+    Column::Size,
+];
 const ROW_H: f32 = 26.0;
 const HEADER_H: f32 = 25.0;
 
 pub(super) struct TableState {
-    files: [f32; 6],
+    files: [f32; 4],
     project: [f32; 6],
+    loops: [f32; 8],
 }
 
 impl Default for TableState {
     fn default() -> Self {
         Self {
-            files: [0.43, 0.40, 0.10, 0.07, 0.0, 0.0],
+            files: [0.43, 0.40, 0.10, 0.07],
             project: [0.33, 0.25, 0.12, 0.06, 0.06, 0.18],
+            loops: [0.36, 0.0, 0.0, 0.0, 0.36, 0.28, 0.0, 0.0],
         }
     }
 }
@@ -47,6 +58,23 @@ fn column_label(col: Column) -> &'static str {
         Column::Size => tr("Size"),
         Column::Uses => tr("Uses"),
         Column::Status => tr("Status"),
+        Column::Bpm => tr("BPM"),
+        Column::Key => tr("Key"),
+        Column::Beats => tr("Beats"),
+        Column::Tags => tr("Tags"),
+    }
+}
+
+fn minimum(col: Column) -> f32 {
+    match col {
+        Column::Name => 100.0,
+        Column::Path => 65.0,
+        Column::Date => 73.0,
+        Column::Size => 54.0,
+        Column::Uses | Column::Key => 50.0,
+        Column::Bpm | Column::Beats => 56.0,
+        Column::Status => 56.0,
+        Column::Tags => 118.0,
     }
 }
 
@@ -67,17 +95,23 @@ pub(super) fn list(
     sort: &mut Sort,
     state: &mut TableState,
 ) -> Option<RowAction> {
-    let (columns, proportions): (&[_], _) = if project {
+    let (columns, proportions): (&[_], &mut [f32]) = if project {
         (&PROJECT_COLS, &mut state.project)
+    } else if loops || rows.iter().any(|row| row.tags.is_some()) {
+        (&LOOP_COLS, &mut state.loops)
     } else {
         (&FILE_COLS, &mut state.files)
     };
+    let show_summary = loops && !columns.contains(&Column::Bpm);
     let count = columns.len();
-    let minimum: f32 = MIN[..count].iter().sum();
-    let width = ui.available_width().max(minimum);
-    let extra = width - minimum;
-    let widths: Vec<_> = (0..count)
-        .map(|i| MIN[i] + extra * proportions[i])
+    let min_width: f32 = columns.iter().copied().map(minimum).sum();
+    let width = ui.available_width().max(min_width);
+    let extra = width - min_width;
+    let widths: Vec<_> = columns
+        .iter()
+        .copied()
+        .zip(proportions.iter())
+        .map(|(col, frac)| minimum(col) + extra * frac)
         .collect();
     let height = ui.available_height();
     egui::ScrollArea::horizontal()
@@ -136,13 +170,13 @@ pub(super) fn list(
                 width,
                 (height - HEADER_H).max(0.0),
                 rows.len(),
-                loops,
+                show_summary,
                 |ui, i, rect| {
                     let row = &rows[i];
                     let selected = selected == Some(&row.key);
                     let response = row_widget(ui, rect, i, row, selected);
                     for (cell, &col) in cells(rect, &widths).zip(columns) {
-                        paint_cell(ui, cell, row, col, loops, selected);
+                        paint_cell(ui, cell, row, col, show_summary, selected);
                     }
                     row_action(response, row, false)
                 },
@@ -410,11 +444,37 @@ fn row_action(response: Response, row: &Row, enter_on_click: bool) -> Option<Row
     } else if response.clicked() {
         Some(RowAction::Select(row.key.clone()))
     } else {
-        response.on_hover_text(
-            row.key
+        response.on_hover_ui(|ui| {
+            let mut text = row
+                .key
                 .path()
-                .map_or_else(|| row.name.clone(), |p| p.display().to_string()),
-        );
+                .map_or_else(|| row.name.clone(), |p| p.display().to_string());
+            if let Some(tags) = &row.tags {
+                let scale = match tags.key_type.as_str() {
+                    "major" => tr("Major").into(),
+                    "minor" => tr("Minor").into(),
+                    "both" => format!("{} / {}", tr("Major"), tr("Minor")),
+                    "neither" => String::new(),
+                    label => label.to_owned(),
+                };
+                for part in [
+                    tags.title.clone(),
+                    tags.summary(),
+                    scale,
+                    tags.beats
+                        .map_or_else(String::new, |beats| format!("{}: {beats}", tr("Beats"))),
+                    tags.category_text(),
+                    tags.time_signature.clone(),
+                    tags.annotation.clone(),
+                ] {
+                    if !part.is_empty() {
+                        text.push('\n');
+                        text.push_str(&part);
+                    }
+                }
+            }
+            ui.label(text);
+        });
         None
     }
 }
@@ -492,6 +552,24 @@ fn paint_cell(ui: &Ui, rect: Rect, row: &Row, col: Column, loops: bool, selected
         Column::Date => row.modified.and_then(date_text),
         Column::Size => row.bytes.map(format_size),
         Column::Uses => row.uses.map(|n| n.to_string()),
+        Column::Bpm => row
+            .tags
+            .as_ref()
+            .and_then(|t| t.tempo)
+            .map(crate::apple_loops::LoopTags::tempo_text),
+        Column::Key => row
+            .tags
+            .as_ref()
+            .map(crate::apple_loops::LoopTags::key_text),
+        Column::Beats => row
+            .tags
+            .as_ref()
+            .and_then(|t| t.beats)
+            .map(|n| n.to_string()),
+        Column::Tags => row
+            .tags
+            .as_ref()
+            .map(crate::apple_loops::LoopTags::category_text),
         Column::Status => {
             let (text, color) = if row.missing {
                 (tr("Missing"), theme::ACCENT_AMBER)
@@ -505,7 +583,10 @@ fn paint_cell(ui: &Ui, rect: Rect, row: &Row, col: Column, loops: bool, selected
         }
     };
     if let Some(text) = text {
-        let align = if col == Column::Size || col == Column::Uses {
+        let align = if matches!(
+            col,
+            Column::Size | Column::Uses | Column::Bpm | Column::Beats
+        ) {
             Align::Max
         } else {
             Align::Min

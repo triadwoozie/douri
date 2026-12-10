@@ -212,6 +212,10 @@ pub(super) enum Column {
     Size,
     Uses,
     Status,
+    Bpm,
+    Key,
+    Beats,
+    Tags,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -235,6 +239,39 @@ impl Sort {
                 Column::Uses => a.uses.cmp(&b.uses),
                 Column::Status => {
                     (a.missing, a.uses == Some(0)).cmp(&(b.missing, b.uses == Some(0)))
+                }
+                Column::Bpm => match (
+                    a.tags.as_ref().and_then(|t| t.tempo),
+                    b.tags.as_ref().and_then(|t| t.tempo),
+                ) {
+                    (Some(a), Some(b)) => a.total_cmp(&b),
+                    (a, b) => a.is_some().cmp(&b.is_some()),
+                },
+                Column::Key => {
+                    fn key(row: &Row) -> Option<(&str, &str)> {
+                        row.tags
+                            .as_ref()
+                            .map(|t| (t.key.as_str(), t.key_type.as_str()))
+                    }
+                    key(a).cmp(&key(b))
+                }
+                Column::Beats => a
+                    .tags
+                    .as_ref()
+                    .and_then(|t| t.beats)
+                    .cmp(&b.tags.as_ref().and_then(|t| t.beats)),
+                Column::Tags => {
+                    fn key(row: &Row) -> Option<(&str, &str, &str, &[String])> {
+                        row.tags.as_ref().map(|t| {
+                            (
+                                t.category.as_str(),
+                                t.subcategory.as_str(),
+                                t.genre.as_str(),
+                                t.descriptors.as_slice(),
+                            )
+                        })
+                    }
+                    key(a).cmp(&key(b))
                 }
             };
             (if self.descending {
@@ -636,7 +673,12 @@ fn scan(request: Request, cancelled: impl Fn() -> bool) -> Listing {
                     }
                     if let Some(path) = row.key.path() {
                         match fs::metadata(path) {
-                            Ok(meta) => row.metadata(&meta),
+                            Ok(meta) => {
+                                if row.kind == Kind::Audio {
+                                    row.tags = apple_loops::read_file(path);
+                                }
+                                row.metadata(&meta);
+                            }
                             Err(_) => row.missing = true,
                         }
                     }
@@ -764,18 +806,18 @@ fn directory(
         }
         let mut row = Row::file(path, kind);
         row.metadata(&metadata);
-        if kind == Kind::PackedSample {
+        if matches!(kind, Kind::Loop | Kind::PackedSample) {
             let Some(entry) = row.key.path().and_then(crate::user_loops::read_entry) else {
                 listing.incomplete = true;
                 continue;
             };
             row.name = entry.name;
             row.folded = row.name.to_lowercase();
-            row.audition = entry.source_audio;
-            row.tags = Some(apple_loops::LoopTags {
+            let imported = entry.apple_tags.is_some();
+            let mut tags = entry.apple_tags.unwrap_or_else(|| apple_loops::LoopTags {
                 category: entry.descriptors.first().cloned().unwrap_or_default(),
                 genre: entry.genre,
-                subcategory: entry.pack.unwrap_or_default(),
+                subcategory: entry.pack.clone().unwrap_or_default(),
                 descriptors: entry.descriptors,
                 key: entry.key,
                 key_type: match entry.scale {
@@ -787,13 +829,15 @@ fn directory(
                 tempo: (entry.tempo > 0.0).then_some(entry.tempo),
                 ..Default::default()
             });
-        } else if request.loops_only
-            && row
-                .key
-                .path()
-                .and_then(Path::extension)
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("caf"))
-        {
+            if let Some(pack) = entry.pack.filter(|pack| *pack != tags.subcategory) {
+                tags.descriptors.push(pack);
+            }
+            row.tags = Some(tags);
+            row.audition = entry.source_audio;
+            if kind == Kind::Loop && imported && row.audition.is_some() {
+                row.kind = Kind::PackedSample;
+            }
+        } else if kind == Kind::Audio {
             row.tags = row.key.path().and_then(apple_loops::read_file);
         }
         if query.matches(&row) {
@@ -937,6 +981,44 @@ mod tests {
         assert_eq!(shown.columns[0].1.len(), 1);
         assert!(shown.columns[0].1[0].location.ends_with("Drums"));
         assert_eq!(run(true).columns[0].1.len(), 5);
+    }
+
+    #[test]
+    fn scans_caf_and_aiff_tags_and_sorts_matches_by_tempo() {
+        use crate::apple_loops::tests::{legacy_loop, pcm_loop};
+
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("A.caf"), pcm_loop(4, true)).unwrap();
+        fs::write(dir.path().join("Z.aiff"), legacy_loop(0)).unwrap();
+        fs::write(dir.path().join("Hit.wav"), b"untagged").unwrap();
+        let listing = scan(
+            Request {
+                source: Source::Directories(vec![dir.path().into()]),
+                search: Search {
+                    text: "dry".into(),
+                    ..Default::default()
+                },
+                sort: Sort {
+                    column: Column::Bpm,
+                    descending: false,
+                },
+                hidden: false,
+                loops_only: false,
+                loops_dir: PathBuf::new(),
+            },
+            || false,
+        );
+        let rows = &listing.columns[0].1;
+        assert_eq!(
+            rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
+            ["Z.aiff", "A.caf"]
+        );
+        let aiff = rows[0].tags.as_ref().unwrap();
+        assert_eq!(aiff.tempo, Some(90.0));
+        assert_eq!(aiff.beats, Some(3));
+        assert_eq!(aiff.key_text(), "Am");
+        assert_eq!(aiff.genre, "Funk");
+        assert_eq!(rows[1].tags.as_ref().unwrap().tempo, Some(120.0));
     }
 
     #[test]

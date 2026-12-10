@@ -1,4 +1,4 @@
-# Dōri — Technical Roadmap & Architecture Specification
+# Dōri technical roadmap
 
 **Repository:** `triadwoozie/douri` | **Stack:** Pure Rust + `egui` (`wgpu` Vulkan / `glow`) + `cpal` | **Targets:** Linux, Windows, macOS
 
@@ -8,9 +8,7 @@
 
 ## 0. Vision & Goal
 
-Build a fast, lightweight digital audio workstation in pure Rust—combining a lock-free real-time audio engine, 64-bit summing mixer, comprehensive MIDI/audio editing, native CLAP/VST3 plugin hosting, and a GPU-accelerated Liquid Glass interface without Electron or JUCE bloat.
-
-This document serves as the architectural source of truth for Dōri's shipped capabilities (`v0.1.0-alpha.10`) and upcoming development phases, audited against the Logic Pro User Guides (`references/docs/`).
+Build a lightweight digital audio workstation in Rust with a lock-free audio engine, 64-bit summing, MIDI and audio editing, native plugin hosting, and the GPU-accelerated Obsidian interface.
 
 ---
 
@@ -18,7 +16,7 @@ This document serves as the architectural source of truth for Dōri's shipped ca
 
 ### 1.1 Transport, Timeline & Project Management
 - **Transport & Global Tracks:** Sample-accurate Play, Stop, Record, Cycle/Loop, Count-in, Metronome, Varispeed, Tempo Track, Time Signature Track (including odd/compound meters), Arrangement Track, Marker Track, and Beat Mapping.
-- **Smart Tempo & Tuning:** Region tempo detection/alignment, Equal Tempered, Hermode Tuning (HMT), Scala `.tun` user tuning, and variable `A4` pitch (`427–453 Hz`).
+- **Smart Tempo & Tuning:** Region tempo detection/alignment, beat-count placement for tagged CAF/AIFF loops, Equal Tempered, Hermode Tuning (HMT), Scala `.tun` user tuning, and variable `A4` pitch (`427–453 Hz`).
 - **Project Archive (`.douri`):** Self-contained zip container (`project.json`, `media/`, `irs/`) with `.prowave` backward compatibility, Project Alternatives, Autosave & Crash Recovery, up to 1,024 tracks, 44.1–192 kHz sample rates, and 64-bit summing.
 
 ### 1.2 Track Types, Arranging & Audio Editing
@@ -33,7 +31,7 @@ This document serves as the architectural source of truth for Dōri's shipped ca
 
 ### 1.4 Mixing, Hosting, Bounce & Automation
 - **Mixer & Automation:** 64-bit summing channel strips, 15 Audio FX slots, 8 pre/post Sends, VCA/Mix Groups, Track/Region automation (`Read`/`Touch`/`Latch`/`Write`), automatic PDC, and Low Latency Mode.
-- **Hosting & Export:** Native CLAP, VST3, LADSPA, and AU hosting with out-of-process crash isolation and X11/XWayland windows; faster-than-realtime offline bounce (`500×`) with TPDF dithering and multi-track stem export; built-in MCP server (`127.0.0.1:38420` / `--mcp-stdio`).
+- **Hosting & Export:** CLAP, VST3, LV2, LADSPA, and AU hosting; offline bounce with TPDF dithering, multi-track stem export, linked AAF, and MusicXML export; built-in MCP server (`127.0.0.1:38420` / `--mcp-stdio`).
 
 ---
 
@@ -44,27 +42,30 @@ This document serves as the architectural source of truth for Dōri's shipped ca
               ▲                                                       │
               └────────(Triple Buffer & rtrb: State/Meters)───────────┘
                                                                       ▼
-                                                       [ Audio Thread: #![forbid(alloc)] ]
+                                                       [ Audio Thread: no allocations ]
                                                                       │
                                                        cpal (PipeWire/ALSA/WASAPI/CoreAudio)
 ```
 
 ### Real-Time Safety Invariants
-- **Zero Audio-Thread Allocation:** `#![forbid(alloc)]` and `assert_no_alloc` enforced across the entire audio callback path.
+- **Zero Audio-Thread Allocation:** The callback uses preallocated buffers. Debug tests run the processing path under `assert_no_alloc`.
 - **Lock-Free Parameter Smoothing:** Atomic parameter updates paired with 1-pole smoothers (`ParamSmoother`).
 - **Deferred Reclamation:** Old audio graphs, songs, and tempo maps are returned via a bounded credit-based garbage queue to be dropped off the audio thread.
+- **Background I/O:** Network packets, MIDI controller I/O, file metadata and PCM reads, and sound-pack installation stay off the audio callback. Control workers exchange bounded messages with the UI.
 
 ---
 
 ## 3. Release Status & Phased Roadmap
 
-### Shipped in `v0.1.0-alpha.10`
+### Implemented on main
 
 - [x] **Engine & Audio Safety:** Lock-free `rtrb` + triple-buffer engine, 64-bit summing, automatic PDC, memory-mapped PCM streaming (`1,000+` stereo tracks), native Windows ASIO / `IAudioClient3` WASAPI, PipeWire-native JACK discovery, loopback latency calibrator, and `cargo xtask rt-check`.
-- [x] **Arranging & Editing:** Multi-track arranger, Marquee selection, gap-free snap grid, Option/Alt-drag duplication, clip gain, beat-based fades, overlap crossfades, autosave/crash recovery, global tracks, and Per-Note Pitch Editor (PSOLA).
+- [x] **Arranging & Editing:** Multi-track arranger, Marquee selection, gap-free snap grid, Option/Alt-drag duplication, clip gain, beat-based fades, overlap crossfades, take folders and swipe comping, autosave/crash recovery, global tracks, and Per-Note Pitch Editor (PSOLA).
 - [x] **MIDI & Sequencer:** Piano Roll, Step Sequencer, Score Editor + MusicXML export, Event List (with hex SysEx), MIDI Transform, 8-slot MIDI FX chain (including sandboxed Rhai Scripter), and MIDI Clock / MTC sync.
 - [x] **Instruments & DSP:** `.exs`/`.sfz` Multisample Player, Transient-Slicing Sampler with interactive ADSR envelope, Modal Voice, `TriOsc`, `WaveDraw`, `.sf2` SoundFont Player, 808 Bass, Subtractive Synth, Electric Piano, Tonewheel Organ, velocity-metered Drum Machine, Convolution Reverb, Pult EQ, Lemon Studio Dynamics, SoundCraft FX, and MultiMeter (LUFS, True Peak, 45° goniometer, IEC VU/PPM ballistics).
-- [x] **Bounce, Interop, MCP & Packaging:** Faster-than-realtime offline bounce (`500×`), TPDF dithering, stem export, `.logicx`/`.band`/`.h2song`/`.mid` importers, CLAP/VST3/LADSPA/AU hosting, built-in MCP server, Command Palette, Privacy-Redacted Diagnostics, and `egui` installers (`.exe`, `.AppImage`, `.rpm`, portable archives).
+- [x] **Bounce, Interop, MCP & Packaging:** Offline bounce, TPDF dithering, stem and linked AAF export, `.logicx`/`.band` round-trip editing with a Dōri sidecar, Hydrogen song/kit and MIDI import, CLAP/VST3/LV2/LADSPA/AU hosting, built-in MCP server, Command Palette, Privacy-Redacted Diagnostics, and `egui` installers (`.exe`, `.AppImage`, `.rpm`, portable archives).
+- [x] **Apple Loops:** Streaming CAF/AIFF loop metadata, big-endian PCM preview and playback, searchable Browser tags, automatic User Loops entries, and Keep/Adapt/Auto Smart Tempo import.
+- [x] **Live Automation:** Read, Touch, Latch, and Write for mixer and effect automation.
 
 ### Phase 1: Hardware Audio, Menu Parity & Sandboxing (`v0.1.x`)
 
@@ -75,34 +76,39 @@ This document serves as the architectural source of truth for Dōri's shipped ca
 - [x] **Lantern MIDI Monitor (`Window > Lantern`):** Lists ports and their track and clock routing, shows the tempo and steadiness of MIDI Clock in both directions, and logs MIDI messages by name. The log can be paused, and outputs support Send Test Note and All Notes Off. Sending arbitrary messages and saving the log are not supported.
 - [x] **Playback Redraw Throttling (`perf/redraw-rate`):** Caps active playback and meter repaints to ~30 Hz (~15 Hz on software OpenGL) while keeping pointer and keyboard input immediate.
 - [ ] **Audio & Pattern Split / Join:** Sample-accurate split, join, and trim tools for audio, Pattern, Drummer, and take-folder regions (matching MIDI region parity).
-- [ ] **Complete Control Bar & Menu Parity:** Wire remaining disabled menu entries (`Save as Template`, `Project Alternatives`, `Show Chord / Arrangement Track`, `Pre-Fader Metering`, `Low Latency Mode` toggle).
+- [ ] **Complete Control Bar & Menu Parity:** Wire remaining controls for pre-fader metering and low-latency mode.
 - [~] **Native Plugin Windows & Sandboxing:** Out-of-process Unix scanning/hosting, X11/XWayland child windows, Windows (`HWND`) native editor windows, persistent `plugin-cache.json` with failed-plugin tracking, and Obsidian A/B + Studio Matte fallback controls shipped; native Wayland-only surfaces and Windows out-of-process sandboxing remain pending.
 
 ### Phase 2: Advanced Synthesis, Sampling & Effects (`v0.2.0`)
 
 - [x] **Visual Multisample Zone & Keymap Editor:** Three-tab Transient-Slicing Sampler (`Pads`, `Slices`, `Instrument`) with draggable ADSR breakpoint envelope and automatic transient loop slicing.
 - [x] **Vector, Modal & Wavetable Synth Engines:** Modal Voice physical modeling, `TriOsc` 3-oscillator synth, `WaveDraw` wavetable synth, and vector X/Y morphing.
-- [x] **Built-in Studio Instruments & Sample Packs:** Alchemist with four synthesis modes, X/Y performance and modulation routing; physical, analog, FM and wavetable models; vintage and studio instruments with SFZ playback. ZIP imports sort into tagged loops and one-shots, and studio recordings are an optional download.
+- [x] **Built-in Studio Instruments & Sample Packs:** Alchemist with four synthesis modes, X/Y performance, modulation routing, and `.logicx` patch import; Sculptor, analog, FM and wavetable models; vintage and studio instruments with SFZ playback. ZIP imports sort into tagged loops and one-shots, and studio recordings are an optional download.
+- [x] **Guitar Effects:** Amp Designer models amps and cabinets. Guitar Board has switchable pedals and editable signal order.
 - [x] **Full Channel EQ & Multi-Model Compressor:** 8-band Channel EQ with pre/post FFT overlay and selectable VCA/FET/Opto compressor circuit models with external sidechain.
 - [x] **Plumbline (`Audio FX > Pitch`):** Live, monophonic pitch correction with a scale keyboard, pitch graph, retune speed, vibrato, formant controls, and output gain. The mixer compensates for its 8 ms of latency. MIDI-track targets and pitch override automation are not yet wired in the app.
-- [~] **Aria:** The docked editor edits lyrics, aliases, pitch, vibrato, and expression curves. `Window > Aria` installs voicebanks from folders and ZIP/UAR archives, previews them, and imports `.ust` or single-vocal-track `.ustx` sequences. RAR-based UAR files require the system BSD tar reader (`bsdtar` on Linux). Background jobs align and stitch samples using `oto.ini` timing, with native PSOLA or a locally configured resampler. Full OpenUtau project and phonemizer plugin compatibility are pending.
-- [~] **Algorithmic Reverb & Tap Delay Designer:** Multi-model algorithmic reverb (Hall, Room, Plate) and visual multi-tap delay editor (`space_designer_ui.rs` convolution shipped; ChromaVerb/Delay Designer UI in progress).
+- [~] **Aria:** The docked editor edits lyrics, aliases, pitch, vibrato, and expression curves. `Window > Aria` installs voicebanks from folders and ZIP/UAR archives, previews them, and imports `.ust` or single-vocal-track `.ustx` sequences. RAR-based UAR files require the system BSD tar reader (`bsdtar` on Linux). Background jobs align and stitch samples using `oto.ini` timing, with native PSOLA or a locally configured resampler. Full `.ustx` project and phonemizer plugin compatibility are pending.
+- [~] **Algorithmic Reverb & Tap Delay Designer:** Convolution reverb is available. Multi-model algorithmic reverb (Hall, Room, Plate) and a visual multi-tap delay editor remain in progress.
 - [ ] **Two-Handle Bezier Automation & Output Strip Lanes:** Full Bezier curve handles on automation segments and automation lanes for Stereo Out / Master strips.
 
 ### Phase 3: Live Performance, Smart Controls & Scoring (`v0.3.0`)
 
 - [x] **Smart Controls, Macro Mapping & Modulation Drawer:** Auto-mapped macro knobs per patch, MIDI Learn, and dockable Modulation Matrix / LFO / Env drawer.
-- [x] **Chord Track & Arrangement Sections:** Global Chord Track driving Session Players and scale-aware editors, plus Arrangement Track section reordering.
-- [~] **Control Surfaces & Mackie Control:** Hardware MIDI Learn and Mackie Control protocol groundwork (`control.rs`; full MCU fader-bank/scribble-strip parity remaining).
-- [ ] **Live Loops Performance Grid & Remix FX:** Clip/scene launching matrix with quantized triggers, one-shot/loop modes, performance recording into the linear arranger, and X/Y Remix FX.
+- [x] **Chord Track & Arrangement Sections:** Global Chord Track, Drummer, Bass Player, and Keyboard Player, plus Arrangement Track section reordering.
+- [x] **OSC Control:** Configurable UDP listener and feedback for transport and mixer state. Learn binds OSC floats to track macros and FX parameters for live automation.
+- [x] **MIDI Controller Profiles:** A built-in eight-strip profile and user JSON/TOML maps with bank shifts, faders, pans, macro and transport controls, and CC/Note feedback.
+- [x] **Live Loops Grid:** Saved audio and instrument cells, quantized cell/scene launching, and stop controls.
+- [ ] **Extended Hardware Surface Protocols:** Dedicated device protocol coverage and scribble-strip displays.
+- [ ] **Live Performance Recording and Effects:** Capture cell launches into the arranger and add live X/Y effects.
 - [ ] **Full Score Engraving & Video Track:** Beamed multi-voice notation, tablature, and floating Video Track with SMPTE sync and audio-to-movie export.
 
 ### Phase 4: Stem Separation, Mastering & Spatial Audio (`v0.4.0+`)
 
-- [x] **Local AI Stem Separation (`Mix > Stem Splitter…`):** Built-in `stems.rs` STFT + HPSS + Mid/Side Wiener stem splitter with Logic Pro-style `stems_ui.rs` sheet and settings integration.
+- [x] **Local Stem Separation (`Mix > Stem Splitter…`):** Built-in STFT, HPSS, and Mid/Side Wiener stem splitter with a settings sheet.
 - [x] **Command Palette & Privacy-Redacted Diagnostics:** `Cmd/Ctrl+K` Command Palette and `Diagnostics…` / `douri --report` system inspector.
 - [x] **Capstone Reference Mastering (`Mix > Capstone…`):** Matches an audio file's loudness, frequency balance, peak level, and stereo width to a reference off the audio thread. Shows the matching EQ and loudness measurements, and exports a WAV that can be added to the project as a new track.
-- [ ] **Neural ONNX Stem Model & Mastering Assistant:** Optional local ONNX (`ort`/`tract`) neural stem separation backend and automated spectral/loudness Mastering Assistant.
+- [x] **Mastering Assistant:** Master-bus spectral and loudness analysis of the mix or cycle range, with optional reference matching and editable processing.
+- [ ] **Neural ONNX Stem Model:** Optional local ONNX backend for stem separation.
 - [ ] **MPE & MIDI 2.0 Property Exchange:** Full per-note pitch, pressure, and timbre expression lanes inside the Piano Roll.
 - [x] **Eclipsa Audio (7.1.2 / 7.1.4) Spatial Renderer & 3-Pane Panner UI:** Zero-alloc `eclipsa.rs` 3D Object / Surround Panner DSP + Binaural downmixer, `Eclipsa Audio` Master Renderer + `3D Object Panner` + `Surround Panner` UI (`eclipsa_ui.rs`), Startup Screen Surround Format, `Project Settings > Audio`, and `Mix > Eclipsa Audio…`.
 - [ ] **Eclipsa `.iamf` Bitstream Export & Spatial Automation Lanes:** Offline `.iamf` bitstream muxer/export and per-track spatial coordinate automation lanes.
@@ -114,7 +120,7 @@ This document serves as the architectural source of truth for Dōri's shipped ca
 
 | Metric | Target | Verification Gate |
 | --- | --- | --- |
-| Audio-thread heap allocations | `0` per callback | `cargo xtask rt-check` (`#![forbid(alloc)]` + `assert_no_alloc`) |
+| Audio-thread heap allocations | `0` per callback | `cargo xtask rt-check` (`assert_no_alloc`) |
 | Round-trip latency (`128` samples @ `48 kHz`) | `< 8 ms` Linux/macOS, `< 10 ms` Windows | `cargo run -p prowave-engine --example beep` |
 | High-track-count streaming | `1,000` stereo tracks, `0` xruns | `cargo test --release -p prowave-engine --test thousand_tracks` |
 | Plug-in Delay Compensation (PDC) | Sample-accurate (`< -90 dB` null residual) | `prowave-engine` PDC null test suite |

@@ -1808,6 +1808,7 @@ impl McpEngine {
                     return Err(format!("Track index {ti} out of range"));
                 }
                 p.tracks.remove(ti);
+                p.track_index_removed(ti);
                 if p.selected_track >= p.tracks.len() && !p.tracks.is_empty() {
                     p.selected_track = p.tracks.len() - 1;
                 }

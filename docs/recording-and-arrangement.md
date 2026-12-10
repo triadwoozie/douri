@@ -15,6 +15,12 @@ Use an Audio track for a microphone, guitar, or imported recording; a Software I
 
 Arm each Audio track you want to record in the same pass, and choose a different input for each source. If a take is silent, check the input channel, hardware gain, and your operating system's microphone access.
 
+### Comp takes in a Take Folder
+
+In **Settings > Recording**, set overlapping cycle recordings to **Create Take Folder (Default)**. Record several passes over the same Cycle range, then stop. You can also select overlapping takes on one track and choose **Edit > Pack Take Folder**.
+
+Open the folder with the triangle on its header. With **Quick-Swipe Comping** enabled in **Settings > General**, drag across the phrase you want on a take lane. The highlighted spans show which take plays at each point. Swipe on another lane to replace just that span. Close the folder to work with the comp as a region. **Flatten Take Folder** keeps the chosen phrases; **Unpack Take Folder** brings the takes back out for separate editing. Keep an editable copy before flattening if you might want a different performance later.
+
 ## Record MIDI
 
 1. Connect your MIDI keyboard, then select a Software Instrument track. If the track has no sound you want to play, [load an instrument](midi-and-instruments.md#choose-an-instrument) first.
@@ -52,11 +58,25 @@ Select one or more regions in the Tracks Area. Most edits use the Pointer Tool; 
 
 Use **Navigate > Go to Next Marker** or **Go to Previous Marker** during a session. **Set Locators by Marker and Enable Cycle** loops the marked section at the playhead.
 
+## Chord Track and Session Players
+
+Choose **Track > Show Chord Track** to open the global chord lane. Double-click an empty spot to add a chord at the snapped position, or double-click an existing chord to edit it. Set each chord's length so it covers the intended harmony.
+
+Choose **Track > New Tracks…**, select **Session Player**, and pick **Drummer**, **Bass Player**, or **Keyboard Player**. Double-click the generated region to open its editor. Choose a style, then adjust controls such as complexity and intensity while the section plays. Enable **Follow Chords** in the region's editor for bass or keyboard parts that should follow the global progression. The player regenerates the part when you change the region or the chords it follows.
+
+## Launch Live Loops cells
+
+Click **Live Loops Grid** above the Tracks Area. Select a region on an audio or instrument track, then click an empty cell in that row or use **Copy Selected Region to Cell** from the cell menu. A cell is a copy, so editing or deleting the source region leaves the cell intact.
+
+Click a filled cell to launch it, or use **Launch Scene** above a column to launch its filled cells together. During playback, launches are queued for the next bar. Click a playing cell to stop it, or use **Stop All Cells** to hand playback back to the arrangement. The grid and its clips are saved with the project.
+
 ## Fit a recording to the song
 
 ### Smart Tempo
 
 Start with a whole audio region. A region that plays only part of a recording, such as one side of a split, can't be analyzed for Smart Tempo.
+
+For a [tagged Apple Loop](file-browser-and-export.md#use-apple-loops-with-smart-tempo), choose the import tempo behavior before adding it. Dōri uses the recorded beat count when placing the loop.
 
 ![Smart Tempo Editor with detected beats above Adapt Project Tempo and Region Follows Project Tempo](screenshots/smart-tempo.webp)
 

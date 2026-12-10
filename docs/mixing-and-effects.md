@@ -43,6 +43,17 @@ For dual-bus split routing, set up two branches on Aux strips and balance them w
 2. Click in the graph to add points. For a fade, put the first point where the current level should hold and a lower point where the fade should end. Drag a point to adjust its time or value. Drag the diamond between points to bend the change.
 3. Choose **Read** under **Mode** and play through the change. Right-click an unwanted point to remove it. Use **Clear Lane** only if you want to remove every point for that parameter.
 
+### Write automation during playback
+
+| Mode | What happens while the song plays |
+| --- | --- |
+| Read | Existing points play back. Dōri does not write new points. |
+| Touch | Dōri writes while you move a control, then returns to the existing curve when you release it. |
+| Latch | After the first move, Dōri keeps writing the last value until playback stops. |
+| Write | Dōri writes over the selected lane from the start of playback, even before you move the control. |
+
+Choose **Touch** for a short correction. Use **Latch** when the new level should stay put after you release the fader. Switch back to **Read** after the pass, especially after using **Write**. [OSC Learn and MIDI controllers](file-browser-and-export.md#set-up-external-controllers) can write the same automation.
+
 ## Shape the sound with built-in effects
 
 Click an empty **Audio FX** slot and search for the effect by name. Click the middle of an occupied slot to bring up its controls. Compare your settings with **Bypass** at a similar loudness so the louder version doesn't automatically sound better.
@@ -68,5 +79,13 @@ For an individual note that keeps landing wrong, use [Flex Pitch](recording-and-
 ### Tape Delay
 
 Put **Tape Delay** on an Aux for a shared echo, or on a track for repeats that belong only to that part. Set the delay time to leave space between phrases and raise feedback until you hear the number of repeats you want. Keep the repeat level low while you set feedback. On an insert, use the effect's mix control to let the original part through.
+
+### Guitar amp and pedalboard
+
+Put **Guitar Board** before **Amp Designer** in two Audio FX slots on a guitar track. Switch pedals in or out and set their controls on the board. In Amp Designer, choose the amp and cabinet, then adjust gain, tone, and output. Start at a low output level and compare the result with bypass. You can use either insert by itself.
+
+### Mastering Assistant
+
+Choose **Mix > Mastering Assistant** to open its insert on the master bus. Use **Analyze Mix** to measure the arrangement or, with Cycle on, just that range. To match another mix, use **Choose Reference…** before starting analysis. Audition the proposed EQ, dynamics, and level on Stereo Out before exporting. The assistant needs a free master insert slot the first time you open it. For long arrangements, select a shorter Cycle range to analyze.
 
 When the mix is ready, [check the bounce and export WAV](file-browser-and-export.md#bounce-a-mix-to-wav).
