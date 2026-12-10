@@ -287,6 +287,7 @@ pub(crate) fn duplicate_settings_of(p: &mut Project, i: usize) -> Option<usize> 
     let mut copy = t.clone();
     copy.bundle_id = 0;
     copy.regions.clear();
+    copy.live_cells = Default::default();
     copy.auto = crate::automation::Automation::default();
     copy.rec = false;
     // A new track is shown, even when made from a hidden one (Show Hidden Tracks on).
@@ -359,7 +360,12 @@ pub(crate) fn toggle_editor(p: &Project, s: &mut UiState) {
     use crate::Bottom;
     if matches!(
         s.bottom,
-        Bottom::PianoRoll | Bottom::Aria | Bottom::PitchEditor | Bottom::SessionPlayer
+        Bottom::PianoRoll
+            | Bottom::Aria
+            | Bottom::Score
+            | Bottom::Lists
+            | Bottom::PitchEditor
+            | Bottom::SessionPlayer
     ) {
         s.bottom = Bottom::Mixer;
         s.show_mixer = false;

@@ -1478,7 +1478,12 @@ pub fn control_bar(
     let mixer_on = s.show_mixer && s.bottom == Bottom::Mixer;
     let editors_on = matches!(
         s.bottom,
-        Bottom::PianoRoll | Bottom::Aria | Bottom::PitchEditor | Bottom::SessionPlayer
+        Bottom::PianoRoll
+            | Bottom::Aria
+            | Bottom::Score
+            | Bottom::Lists
+            | Bottom::PitchEditor
+            | Bottom::SessionPlayer
     );
     let mid = [
         (icon_smart_controls as IconFn, macro_on),
@@ -1798,7 +1803,7 @@ pub fn control_bar(
 
     // Right panel toggles floating glass pill (zero MCP badges)
     let right_items = [
-        (icon_list_editors as IconFn, s.show_lists),
+        (icon_list_editors as IconFn, s.bottom == Bottom::Lists),
         (icon_note_pad, s.show_notes),
         (icon_loops, s.browser.open == Some(Tab::Loops)),
         (icon_browsers, s.browser.open == Some(Tab::Files)),
@@ -1816,7 +1821,7 @@ pub fn control_bar(
         &right_items,
         s.glass_quality,
     ) {
-        Some(0) => s.show_lists = !s.show_lists,
+        Some(0) => crate::menus::toggle_lists(s),
         Some(1) => s.show_notes = !s.show_notes,
         Some(2) => s.browser.toggle(Tab::Loops),
         Some(3) => s.browser.toggle(Tab::Files),

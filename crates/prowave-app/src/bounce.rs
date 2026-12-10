@@ -506,6 +506,43 @@ pub(crate) fn frames_between(
     (seconds * f64::from(sample_rate)).round().max(0.0) as u64
 }
 
+pub(crate) fn isolated_track(
+    project: &Project,
+    index: usize,
+    regions: Vec<Region>,
+    start: f64,
+) -> Project {
+    let mut work = project.clone();
+    let mut track = project.tracks[index].clone();
+    track.regions = regions;
+    track.mute = false;
+    track.solo = false;
+    track.monitor = false;
+    track.rec = false;
+    track.volume_db = 0.0;
+    track.pan = 0.0;
+    track.auto.volume.clear();
+    track.auto.pan.clear();
+    track.sends.clear();
+    track.output = 0;
+    track.vca = None;
+    track.group = None;
+    work.tracks = vec![track];
+    work.selected_track = 0;
+    work.cycle = false;
+    work.metronome = false;
+    work.playing = false;
+    work.recording = false;
+    work.varispeed = false;
+    work.position_beats = start;
+    work.is_playhead_dragging = false;
+    work.region_solo = None;
+    work.master_vol = 1.0;
+    work.master_inserts.clear();
+    work.master_auto = Default::default();
+    work
+}
+
 /// Renders `project` (a bounce's copy, its transport at the start) for `total` frames and returns
 /// the interleaved stereo frames, or `None` when `cancel` was set. Runs on the bounce's own thread.
 pub(crate) fn render(

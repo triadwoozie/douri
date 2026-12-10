@@ -1,4 +1,4 @@
-//! The Score editor (Logic Pro: Score): the notes of a MIDI region as notation on a grand
+//! The Score editor: the notes of a region as notation on a grand
 //! staff, treble from middle C up and bass below it, with the clefs, the key signature (the
 //! project's key, picked at the top of the editor) and the time signature, accidentals that
 //! hold to the end of the bar, rests, and notes that cross a bar line or have a length that is
@@ -10,6 +10,7 @@
 //! key), right-click a note to delete it.
 use crate::i18n::tr;
 use crate::model::{Note, Project};
+use crate::theme;
 use crate::widgets::TEXT_DIM;
 use crate::UiState;
 use egui::{
@@ -22,9 +23,9 @@ use std::sync::Arc;
 /// Distance between two staff lines, in points.
 const SPACE: f32 = 9.0;
 const HALF: f32 = SPACE / 2.0;
-const INK: Color32 = Color32::from_rgb(0xe8, 0xe8, 0xe8);
-const STAFF_INK: Color32 = Color32::from_rgb(0x9a, 0x9a, 0x9a);
-const PAPER: Color32 = Color32::from_rgb(0x2b, 0x2b, 0x2b);
+const INK: Color32 = theme::TEXT;
+const STAFF_INK: Color32 = theme::TEXT_MUTED;
+const PAPER: Color32 = theme::CARD_BG;
 /// Width reserved at the left for the clefs.
 const CLEF_W: f32 = 50.0;
 /// The height of the strip with the key picker above the staves.
@@ -512,8 +513,37 @@ fn bar_lines(p: &Project, origin: f64, len: f64) -> Vec<f32> {
     v
 }
 
-/// Draws the score of the (not generated) region `ri` of track `ti` in `body`.
-pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: usize, body: Rect) {
+fn target(p: &Project, s: &UiState) -> Option<(usize, usize)> {
+    crate::piano_roll::target_region(p, s)
+}
+
+pub(crate) fn dock(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
+    let tabs = egui::Frame::new()
+        .fill(theme::CHROME_BG)
+        .inner_margin(egui::Margin::symmetric(8, 3));
+    tabs.show(ui, |ui| {
+        ui.horizontal(|ui| {
+            if ui.selectable_label(false, tr("Piano Roll")).clicked() {
+                s.score_tab = false;
+                s.bottom = if crate::aria_track::active_track(p, s).is_some() {
+                    crate::Bottom::Aria
+                } else {
+                    crate::Bottom::PianoRoll
+                };
+            }
+            ui.selectable_label(true, tr("Score"));
+        });
+    });
+    if let Some((ti, ri)) = target(p, s) {
+        let body = ui.available_rect_before_wrap();
+        ui.allocate_rect(body, Sense::hover());
+        show(ui, p, s, ti, ri, body);
+    } else {
+        ui.label(tr("Select a MIDI or Aria region to see its score"));
+    }
+}
+
+fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: usize, body: Rect) {
     let g = ui.painter_at(body);
     g.rect_filled(body, 0.0, PAPER);
     let (origin, len_beats) = {
@@ -717,7 +747,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: usize,
                 pos2(x, lay.treble_bottom - 4.0 * SPACE - 20.0),
                 pos2(x, lay.bass_bottom + 20.0),
             ],
-            Stroke::new(1.0, Color32::from_rgb(0xff, 0xd0, 0x40)),
+            Stroke::new(1.0, theme::ACCENT_AMBER),
         );
     }
     g.text(
@@ -729,6 +759,15 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: usize,
     );
 
     // ---- editing
+    let track = &p.tracks[ti];
+    let region = &track.regions[ri];
+    if track.kind == crate::model::TrackKind::Aria
+        || region.generated.is_some()
+        || region.folder.is_some()
+        || region.params.locked
+    {
+        return;
+    }
     let resp = ui.interact(score, egui::Id::unique(("score", ti, ri)), Sense::click());
     let Some(pt) = resp.interact_pointer_pos() else {
         return;

@@ -4,6 +4,7 @@ use crate::clock::{song_position, tick_index, ClockMessage};
 use crate::disk::{Block, ClipShared};
 use crate::fx::{Chain, Pdc, MAX_FX_PARAMS};
 use crate::gain_smoothing::GainRamp;
+use crate::live_cells::{LiveCell, LiveCellStatus, LiveRow};
 use crate::monitor::{InputFeed, MonitorTrack, MAX_MONITORS};
 use crate::mtc::{MtcGenerator, MtcMessage};
 #[cfg(test)]
@@ -105,6 +106,7 @@ struct ExtNote {
     end_beat: f64,
     /// Played from the keyboard: it ends on Note Off, not at `end_beat`.
     live: bool,
+    grid: bool,
 }
 
 /// External notes that can sound at once.
@@ -396,6 +398,14 @@ impl AudioClip {
 /// payload travels back through the garbage queue so it is freed off the audio thread.
 pub enum Command {
     Play,
+    /// Launch a prepared cell, or stop the row if `cell` is `None`.
+    QueueLiveCell {
+        track: u16,
+        cell: Option<Box<LiveCell>>,
+        quantize: bool,
+    },
+    ClearLiveCells,
+    ClearLiveRow(u16),
     /// Starts recording directly from where the playhead is.
     Record,
     /// Clicks `clicks` times, `beats_per_click` quarter notes apart, then plays or records from where
@@ -641,6 +651,7 @@ impl Command {
         matches!(
             self,
             Self::SetSong(_)
+                | Self::QueueLiveCell { .. }
                 | Self::SetNotes(_)
                 | Self::SetControls(_)
                 | Self::SetTempoMap(_)
@@ -800,6 +811,7 @@ impl AuditionPlayer {
 
 pub enum Garbage {
     Song(Box<Song>),
+    LiveCell(Box<LiveCell>),
     Notes(Vec<NoteEvent>),
     Controls(Vec<ControlEvent>),
     TempoMap(Box<TempoMap>),
@@ -825,6 +837,7 @@ pub struct EngineState {
     pub playing: bool,
     pub recording: bool,
     pub counting_in: bool,
+    pub live_cells: [LiveCellStatus; MAX_TRACKS],
     /// Master output peak (left, right), linear, falling back slowly like a meter.
     pub peaks: (f32, f32),
     /// Post-fader stereo peak per track, linear, for the mixer meters.
@@ -863,6 +876,7 @@ impl Default for EngineState {
             playing: false,
             recording: false,
             counting_in: false,
+            live_cells: [LiveCellStatus::default(); MAX_TRACKS],
             peaks: (0.0, 0.0),
             track_peaks: [(0.0, 0.0); MAX_TRACKS],
             gain_reduction: [0.0; MAX_TRACKS],
@@ -1007,6 +1021,7 @@ struct Voice {
     track: u16,
     /// Live note: ignores the transport and the timeline, ends on `NoteOff`.
     live: bool,
+    grid: bool,
     pitch: u8,
     /// Safety net so a lost `NoteOff` cannot hang a note forever.
     live_left: u32,
@@ -1058,6 +1073,7 @@ struct SfNote {
     /// Timeline notes end at this beat; live notes end on their `NoteOff`.
     end_beat: f64,
     live: bool,
+    grid: bool,
     /// Safety net so a live note whose `NoteOff` never came still ends.
     live_left: u32,
     /// The note's `NoteOff` was sent (or it must end at the next frame).
@@ -1086,6 +1102,9 @@ pub struct EngineCore {
     song: Box<Song>,
     next_note: usize,
     next_control: usize,
+    live_rows: Vec<LiveRow>,
+    live_tracks: Vec<u16>,
+    live_clock: f64,
     /// External tracks whose sustain pedal was last sent down.
     ext_sustain: Vec<bool>,
     beat: f64,
@@ -1271,6 +1290,9 @@ impl EngineCore {
             song: Box::new(Song::default()),
             next_note: 0,
             next_control: 0,
+            live_rows: (0..MAX_TRACKS).map(|_| LiveRow::default()).collect(),
+            live_tracks: Vec::with_capacity(MAX_TRACKS),
+            live_clock: 0.0,
             ext_sustain: vec![false; MAX_TRACKS],
             beat: 0.0,
             start_beat: 0.0,
@@ -1511,7 +1533,7 @@ impl EngineCore {
     }
 
     /// A note for an external instrument starts.
-    fn ext_note_on(&mut self, n: NoteEvent, live: bool) {
+    fn ext_note_on(&mut self, n: NoteEvent, live: bool, grid: bool) {
         // A note that is still sounding is released first, as a keyboard would.
         if let Some(i) = self
             .ext_notes
@@ -1527,6 +1549,7 @@ impl EngineCore {
                 pitch: n.pitch,
                 end_beat: n.end_beat,
                 live,
+                grid,
             });
             self.send_midi(n.track, true, n.pitch, n.vel.max(1));
         }
@@ -1538,7 +1561,8 @@ impl EngineCore {
         let mut i = 0;
         while i < self.ext_notes.len() {
             let e = self.ext_notes[i];
-            let due = all || (!e.live && (self.beat >= e.end_beat || !self.playing));
+            let clock = if e.grid { self.live_clock } else { self.beat };
+            let due = all || (!e.live && (clock >= e.end_beat || !self.playing));
             if due {
                 self.ext_notes.swap_remove(i);
                 self.send_midi(e.track, false, e.pitch, 0);
@@ -1583,7 +1607,9 @@ impl EngineCore {
     /// Lets up the sustain pedal of every external instrument it is down on.
     fn release_ext_sustain(&mut self) {
         for track in 0..self.ext_sustain.len() {
-            if std::mem::replace(&mut self.ext_sustain[track], false) {
+            if self.live_rows[track].since.is_none()
+                && std::mem::replace(&mut self.ext_sustain[track], false)
+            {
                 let _ = self.midi_out.push(MidiOutEvent {
                     track: track as u16,
                     on: false,
@@ -1599,16 +1625,20 @@ impl EngineCore {
     /// Silences timeline voices (seek, pause). Live notes keep playing until `NoteOff`.
     fn kill_voices(&mut self) {
         self.release_ext_sustain();
-        for v in self.voices.iter_mut().filter(|v| !v.live) {
+        for v in self.voices.iter_mut().filter(|v| !v.live && !v.grid) {
             v.active = false;
         }
-        for n in self.sf_notes.iter_mut().filter(|n| n.active && !n.live) {
+        for n in self
+            .sf_notes
+            .iter_mut()
+            .filter(|n| n.active && !n.live && !n.grid)
+        {
             n.released = true;
         }
         // The external instruments' timeline notes stop as well (live ones are kept).
         let mut i = 0;
         while i < self.ext_notes.len() {
-            if self.ext_notes[i].live {
+            if self.ext_notes[i].live || self.ext_notes[i].grid {
                 i += 1;
             } else {
                 let e = self.ext_notes.swap_remove(i);
@@ -1632,6 +1662,177 @@ impl EngineCore {
         self.next_control = self.song.controls.partition_point(|c| c.beat < self.beat);
         self.reposition_clips();
         self.mtc_locate();
+    }
+
+    fn queue_live_cell(&mut self, track: u16, cell: Option<Box<LiveCell>>, quantize: bool) {
+        let Some(row) = self.live_rows.get_mut(usize::from(track)) else {
+            if let Some(cell) = cell {
+                let _ = self.trash.push(Garbage::LiveCell(cell));
+            }
+            return;
+        };
+        if let Some(old) = std::mem::replace(&mut row.queued, cell) {
+            let _ = self.trash.push(Garbage::LiveCell(old));
+        }
+        let mut delta = 0.0;
+        if quantize {
+            let bar = self.tempo_map.position(self.beat).bar;
+            let here = self.tempo_map.beat_of_bar(bar);
+            if (self.beat - here).abs() > 1e-7 {
+                let next = self.tempo_map.beat_of_bar(bar.saturating_add(1));
+                let edge =
+                    self.cycle.map_or(
+                        next,
+                        |(_, end)| {
+                            if end > self.beat {
+                                next.min(end)
+                            } else {
+                                next
+                            }
+                        },
+                    );
+                delta = (edge - self.beat).max(0.0);
+            }
+        }
+        row.at = Some(self.live_clock + delta);
+        if !self.live_tracks.contains(&track) {
+            self.live_tracks.push(track);
+        }
+    }
+
+    fn clear_live_row(&mut self, track: u16) {
+        if let Some(row) = self.live_rows.get_mut(usize::from(track)) {
+            row.at = None;
+            if row.since.take().is_some() {
+                self.release_scheduled_row(track);
+            }
+        }
+    }
+
+    fn clear_live_cells(&mut self) {
+        for i in 0..self.live_tracks.len() {
+            self.clear_live_row(self.live_tracks[i]);
+        }
+    }
+
+    fn release_scheduled_row(&mut self, track: u16) {
+        let t = usize::from(track);
+        if self.ext_sustain[t] {
+            self.send_control(ControlEvent {
+                beat: 0.0,
+                track,
+                number: 64,
+                value: 0,
+            });
+            self.ext_sustain[t] = false;
+        }
+        for v in &mut self.voices {
+            if v.track == track && !v.live {
+                v.active = false;
+            }
+        }
+        for n in self
+            .sf_notes
+            .iter_mut()
+            .filter(|n| n.active && !n.live && n.track == track)
+        {
+            n.active = false;
+            if let Some(player) = self.sf[t].as_mut() {
+                player.note_off(n.pitch);
+            }
+        }
+        let mut i = 0;
+        while i < self.ext_notes.len() {
+            let n = self.ext_notes[i];
+            if n.track == track && !n.live {
+                self.ext_notes.swap_remove(i);
+                self.send_midi(track, false, n.pitch, 0);
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    fn service_live_cells(&mut self) {
+        self.live_tracks.retain(|&track| {
+            let r = &mut self.live_rows[usize::from(track)];
+            for (running, clip) in [(&r.since, &mut r.active), (&r.at, &mut r.queued)] {
+                if running.is_none() && !self.trash.is_full() {
+                    if let Some(old) = clip.take() {
+                        let _ = self.trash.push(Garbage::LiveCell(old));
+                    }
+                }
+            }
+            r.at.is_some() || r.active.is_some() || r.queued.is_some()
+        });
+    }
+
+    fn tick_live_cells(&mut self) {
+        for i in 0..self.live_tracks.len() {
+            let track = self.live_tracks[i];
+            let t = usize::from(track);
+            let row = &mut self.live_rows[t];
+            if let Some(at) = row.at.filter(|at| self.live_clock + 1e-8 >= *at) {
+                if row.active.is_none() || !self.trash.is_full() {
+                    if let Some(old) = row.active.take() {
+                        let _ = self.trash.push(Garbage::LiveCell(old));
+                    }
+                    row.at = None;
+                    row.active = row.queued.take();
+                    row.since = row.active.as_ref().map(|_| at);
+                    (row.note, row.control, row.iteration) = (0, 0, 0);
+                    self.release_scheduled_row(track);
+                }
+            }
+            let row = &mut self.live_rows[t];
+            let Some((since, cell)) = row.since.zip(row.active.as_ref()) else {
+                continue;
+            };
+            let elapsed = (self.live_clock - since).max(0.0);
+            let iteration = ((elapsed + 1e-8) / cell.beats) as u64;
+            let onset = since + iteration as f64 * cell.beats;
+            let offset = (self.live_clock - onset).max(0.0);
+            if iteration != row.iteration {
+                (row.note, row.control, row.iteration) = (0, 0, iteration);
+                self.release_scheduled_row(track);
+            }
+            let row = &self.live_rows[t];
+            if self.track_audible[t] {
+                if let Some((l, r)) = row.active.as_ref().and_then(|cell| cell.frame(offset)) {
+                    self.in_l[t] += f64::from(l);
+                    self.in_r[t] += f64::from(r);
+                    if !self.touched[t] {
+                        self.touched[t] = true;
+                        self.dirty.push(track);
+                    }
+                }
+            }
+            while let Some(c) = self.live_rows[t]
+                .active
+                .as_ref()
+                .and_then(|cell| cell.controls.get(self.live_rows[t].control))
+                .copied()
+                .filter(|c| c.beat <= offset + 1e-8)
+            {
+                self.live_rows[t].control += 1;
+                self.live_control(track, c.number, c.value);
+            }
+            while let Some(mut n) = self.live_rows[t]
+                .active
+                .as_ref()
+                .and_then(|cell| cell.notes.get(self.live_rows[t].note))
+                .copied()
+                .filter(|n| n.start_beat <= offset + 1e-8)
+            {
+                self.live_rows[t].note += 1;
+                if n.end_beat > offset {
+                    n.track = track;
+                    n.start_beat += onset;
+                    n.end_beat += onset;
+                    self.trigger_scheduled(n, true);
+                }
+            }
+        }
     }
 
     fn reposition_clips(&mut self) {
@@ -1952,6 +2153,15 @@ impl EngineCore {
             }
             let Ok(cmd) = self.rx.pop() else { break };
             match cmd {
+                Command::QueueLiveCell {
+                    track,
+                    cell,
+                    quantize,
+                } => {
+                    self.queue_live_cell(track, cell, quantize);
+                }
+                Command::ClearLiveCells => self.clear_live_cells(),
+                Command::ClearLiveRow(track) => self.clear_live_row(track),
                 Command::CountIn {
                     clicks,
                     beats_per_click,
@@ -2016,6 +2226,7 @@ impl EngineCore {
                         self.clock_send(ClockMessage::Stop);
                     }
                     self.playing = false;
+                    self.clear_live_cells();
                     self.kill_voices();
                     self.mtc_locate();
                 }
@@ -2027,6 +2238,7 @@ impl EngineCore {
                         self.clock_send(ClockMessage::Stop);
                     }
                     self.playing = false;
+                    self.clear_live_cells();
                     let b = self.start_beat;
                     self.seek(b);
                 }
@@ -2431,7 +2643,11 @@ impl EngineCore {
         idx
     }
 
-    fn trigger(&mut self, mut n: NoteEvent) -> usize {
+    fn trigger(&mut self, n: NoteEvent) -> usize {
+        self.trigger_scheduled(n, false)
+    }
+
+    fn trigger_scheduled(&mut self, mut n: NoteEvent, grid: bool) -> usize {
         if self.varispeed_active
             && self.varispeed_mode == crate::flex_pitch_dsp::VarispeedMode::VarispeedAndMidi
         {
@@ -2441,12 +2657,12 @@ impl EngineCore {
         }
         if self.plays_elsewhere(n.track) {
             // An external instrument or plug-in instrument makes its own sound.
-            self.ext_note_on(n, false);
+            self.ext_note_on(n, false, grid);
             return 0;
         }
         let sf_track = n.track.min(MAX_TRACKS as u16 - 1);
         if self.sf.get(sf_track as usize).is_some_and(Option::is_some) {
-            self.sf_note_on(sf_track, n.pitch, n.vel, n.end_beat, false);
+            self.sf_note_on(sf_track, n.pitch, n.vel, n.end_beat, false, grid);
             return 0;
         }
         let idx = self.find_voice_slot();
@@ -2469,6 +2685,7 @@ impl EngineCore {
             end_beat: n.end_beat,
             track,
             live: false,
+            grid,
             pitch: n.pitch,
             live_left: 0,
             patch,
@@ -2522,12 +2739,13 @@ impl EngineCore {
                     track,
                 },
                 true,
+                false,
             );
             return;
         }
         let sf_track = track.min(MAX_TRACKS as u16 - 1);
         if self.sf.get(sf_track as usize).is_some_and(Option::is_some) {
-            self.sf_note_on(sf_track, pitch, vel, f64::MAX, true);
+            self.sf_note_on(sf_track, pitch, vel, f64::MAX, true, false);
             return;
         }
         let idx = self.trigger(NoteEvent {
@@ -2670,7 +2888,15 @@ impl EngineCore {
 
     /// Starts a SoundFont note on `track`, which has a player. A note that finds no free slot
     /// is not played.
-    fn sf_note_on(&mut self, track: u16, pitch: u8, vel: u8, end_beat: f64, live: bool) {
+    fn sf_note_on(
+        &mut self,
+        track: u16,
+        pitch: u8,
+        vel: u8,
+        end_beat: f64,
+        live: bool,
+        grid: bool,
+    ) {
         let Some(slot) = self.sf_notes.iter().position(|n| !n.active) else {
             return;
         };
@@ -2683,6 +2909,7 @@ impl EngineCore {
             pitch,
             end_beat,
             live,
+            grid,
             live_left: (4.0 * self.sr) as u32,
             released: false,
         };
@@ -2696,7 +2923,8 @@ impl EngineCore {
                 n.live_left = n.live_left.saturating_sub(1);
                 n.live_left == 0 || n.released
             } else {
-                n.released || !self.playing || self.beat >= n.end_beat
+                let clock = if n.grid { self.live_clock } else { self.beat };
+                n.released || !self.playing || clock >= n.end_beat
             };
             if due {
                 n.active = false;
@@ -2741,6 +2969,7 @@ impl EngineCore {
     pub fn process(&mut self, out: &mut [f32]) {
         flush_denormals();
         self.drain_live_midi();
+        self.service_live_cells();
         self.drain_commands();
         self.tell_plugins_the_song_position();
         let vs_rate = if self.varispeed_active {
@@ -2797,12 +3026,18 @@ impl EngineCore {
             }
             let (mut l, mut r) = (0f64, 0f64);
             if self.playing && !self.is_playhead_dragging {
+                self.tick_live_cells();
                 while let Some(n) = self.song.notes.get(self.next_note).copied() {
                     if n.start_beat > self.beat {
                         break;
                     }
                     self.next_note += 1;
-                    if n.end_beat > self.beat {
+                    if n.end_beat > self.beat
+                        && self
+                            .live_rows
+                            .get(usize::from(n.track))
+                            .is_none_or(|r| r.since.is_none())
+                    {
                         self.trigger(n);
                     }
                 }
@@ -2811,12 +3046,18 @@ impl EngineCore {
                         break;
                     }
                     self.next_control += 1;
-                    self.send_control(c);
+                    if self
+                        .live_rows
+                        .get(usize::from(c.track))
+                        .is_none_or(|r| r.since.is_none())
+                    {
+                        self.send_control(c);
+                    }
                 }
                 for c in self.song.clips.iter_mut() {
                     if let Some((cl, cr)) = c.tick(self.offline) {
                         let t = (c.track as usize).min(MAX_TRACKS - 1);
-                        if self.track_audible[t] {
+                        if self.track_audible[t] && self.live_rows[t].since.is_none() {
                             let edit_gain = c.envelope(sample_beat, c.end_beat);
                             self.in_l[t] += (cl * edit_gain) as f64;
                             self.in_r[t] += (cr * edit_gain) as f64;
@@ -2843,7 +3084,9 @@ impl EngineCore {
                     if v.live_left == 0 {
                         v.releasing = true;
                     }
-                } else if self.beat >= v.end_beat || !self.playing {
+                } else if (if v.grid { self.live_clock } else { self.beat }) >= v.end_beat
+                    || !self.playing
+                {
                     v.releasing = true;
                 }
                 let sr = self.sr;
@@ -3081,6 +3324,7 @@ impl EngineCore {
             if self.playing && !self.is_playhead_dragging {
                 let prev = self.beat;
                 self.beat = self.tempo_map.advance(prev, frame_secs);
+                self.live_clock += self.beat - prev;
                 if self.mtc.is_on() {
                     self.mtc_secs += frame_secs;
                     let frames = self.mtc_frames();
@@ -3157,6 +3401,9 @@ impl EngineCore {
         shown.playing = self.playing;
         shown.recording = self.recording;
         shown.counting_in = self.counting;
+        for (state, row) in shown.live_cells.iter_mut().zip(&self.live_rows) {
+            *state = row.status();
+        }
         // Peak with simple decay so the UI meter does not flicker between callbacks.
         let (ol, or) = shown.peaks;
         shown.peaks = (decayed_peak(pk_l, ol), decayed_peak(pk_r, or));
@@ -4641,6 +4888,7 @@ mod tests {
         for c in cmds {
             assert!(tx.push(c).is_ok());
         }
+
         for i in 0..400 {
             if i == 200 {
                 assert!(tx.push(Command::SetPosition { beat: 2.0 }).is_ok());
@@ -4650,6 +4898,77 @@ mod tests {
         assert!(tx.push(Command::Stop).is_ok());
         assert_no_alloc::assert_no_alloc(|| e.process(&mut buf));
         assert!(buf.iter().all(|x| x.is_finite()));
+    }
+
+    #[test]
+    fn live_cell_wrap_launch_replace_and_stop_does_not_allocate() {
+        let (mut core, mut tx, _) = rig();
+        let cell = |scene, value| {
+            let Some(cell) = LiveCell::new(
+                scene,
+                0.125,
+                vec![note(0.0, 0.1)],
+                vec![],
+                vec![[value, 0.0]; 512],
+            ) else {
+                panic!("invalid live-cell fixture");
+            };
+            Box::new(cell)
+        };
+        for command in [
+            Command::SetSong(Box::new(Song::new(
+                vec![note(1.0, 1.75)],
+                vec![TrackMix::default()],
+            ))),
+            Command::SetMasterGain { linear: 1.0 },
+            Command::SetCycle {
+                on: true,
+                start_beat: 1.0,
+                end_beat: 2.0,
+            },
+            Command::SetPosition { beat: 1.99 },
+            Command::Play,
+            Command::QueueLiveCell {
+                track: 0,
+                cell: Some(cell(0, 0.25)),
+                quantize: true,
+            },
+        ] {
+            assert!(tx.push(command).is_ok());
+        }
+        let mut early = [0.0; 128];
+        assert_no_alloc::assert_no_alloc(|| core.process(&mut early));
+        assert!(early.iter().all(|s| *s == 0.0));
+        assert_eq!(core.shown.live_cells[0].queued, Some(0));
+
+        let mut output = [0.0; 1024];
+        assert_no_alloc::assert_no_alloc(|| core.process(&mut output));
+        assert_eq!(core.shown.live_cells[0].active, Some(0));
+        assert!(core.beat < 1.1);
+        assert!(core.voices.iter().any(|v| v.active && v.grid));
+        assert!(!core.voices.iter().any(|v| v.active && !v.grid));
+        assert!(output.as_chunks::<2>().0.iter().any(|[l, r]| l - r > 0.22));
+
+        assert!(tx
+            .push(Command::QueueLiveCell {
+                track: 0,
+                cell: Some(cell(1, -0.25)),
+                quantize: false,
+            })
+            .is_ok());
+        assert_no_alloc::assert_no_alloc(|| core.process(&mut output));
+        assert_eq!(core.shown.live_cells[0].active, Some(1));
+        assert!(output.as_chunks::<2>().0.iter().any(|[l, r]| l - r < -0.22));
+        assert!(tx
+            .push(Command::QueueLiveCell {
+                track: 0,
+                cell: None,
+                quantize: false
+            })
+            .is_ok());
+        assert_no_alloc::assert_no_alloc(|| core.process(&mut output));
+        assert_eq!(core.shown.live_cells[0], LiveCellStatus::default());
+        assert!(output.iter().all(|s| s.abs() < 1e-6));
     }
 
     #[test]

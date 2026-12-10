@@ -21,6 +21,8 @@ mod capture;
 mod clock;
 mod convolver;
 mod core;
+mod live_cells;
+pub use live_cells::{LiveCell, LiveCellStatus};
 pub mod deepwater;
 mod disk;
 pub mod drum_machine;

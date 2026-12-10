@@ -279,6 +279,8 @@ pub struct SessionPlayerParams {
     pub pattern_idx: usize,
     pub add_notes: AddNotesMode,
     pub follow_rhythm: FollowRhythmMode,
+    #[serde(default = "default_true")]
+    pub follow_chords: bool,
 
     // Bass Main
     pub xy_melody: f32,
@@ -386,6 +388,7 @@ impl Default for SessionPlayerParams {
             pattern_idx: 0,
             add_notes: AddNotesMode::None,
             follow_rhythm: FollowRhythmMode::ChordRhythm,
+            follow_chords: true,
             xy_melody: 0.12,
             xy_octave: 0.25,
             note_range_lo: 36, // C2
@@ -604,22 +607,18 @@ pub fn euclidean_steps(steps: usize, pulses: usize, rotation: usize) -> Vec<bool
     out
 }
 
-/// Parses a chord name (`Cmaj7`, `Am`, `F#m7`, `Bb`) into `(root_pc, intervals)`.
-fn parse_chord_symbol(name: &str, fallback_root: u8) -> (u8, Vec<i8>) {
+pub(crate) fn parse_chord_symbol(name: &str) -> Option<(u8, &'static [i8])> {
     let s = name.trim();
-    if s.is_empty() {
-        return (fallback_root % 12, vec![0, 4, 7]);
-    }
     let bytes = s.as_bytes();
-    let mut pc = match bytes[0].to_ascii_uppercase() {
-        b'C' => 0i8,
+    let mut pc: i8 = match bytes.first()?.to_ascii_uppercase() {
+        b'C' => 0,
         b'D' => 2,
         b'E' => 4,
         b'F' => 5,
         b'G' => 7,
         b'A' => 9,
         b'B' => 11,
-        _ => (fallback_root % 12) as i8,
+        _ => return None,
     };
     let mut rest_idx = 1;
     if bytes.get(1) == Some(&b'#') {
@@ -629,43 +628,41 @@ fn parse_chord_symbol(name: &str, fallback_root: u8) -> (u8, Vec<i8>) {
         pc = (pc - 1).rem_euclid(12);
         rest_idx = 2;
     }
-    let q = s[rest_idx..].to_ascii_lowercase();
-    let intervals = if q.contains("min7") || q.starts_with("m7") {
-        vec![0, 3, 7, 10]
-    } else if q.contains("maj7") {
-        vec![0, 4, 7, 11]
-    } else if q.contains('7') {
-        vec![0, 4, 7, 10]
-    } else if q.starts_with('m') && !q.starts_with("maj") {
-        vec![0, 3, 7]
-    } else if q.contains("sus2") {
-        vec![0, 2, 7]
-    } else if q.contains("sus4") {
-        vec![0, 5, 7]
-    } else if q.contains("dim") {
-        vec![0, 3, 6]
-    } else {
-        vec![0, 4, 7]
+    let intervals: &[i8] = match s[rest_idx..].to_ascii_lowercase().as_str() {
+        "" | "maj" => &[0, 4, 7],
+        "m" | "min" => &[0, 3, 7],
+        "maj7" => &[0, 4, 7, 11],
+        "m7" | "min7" => &[0, 3, 7, 10],
+        "7" => &[0, 4, 7, 10],
+        "sus2" => &[0, 2, 7],
+        "sus4" | "sus" => &[0, 5, 7],
+        "dim" => &[0, 3, 6],
+        "dim7" => &[0, 3, 6, 9],
+        "m7b5" => &[0, 3, 6, 10],
+        "aug" | "+" => &[0, 4, 8],
+        _ => return None,
     };
-    (pc as u8, intervals)
+    Some((pc as u8, intervals))
 }
 
-fn active_chord_at(chords: &[ChordBlock], beat: f64, fallback_root: u8) -> (u8, Vec<i8>) {
-    if chords.is_empty() {
-        return (fallback_root % 12, vec![0, 4, 7]);
-    }
-    for c in chords {
-        if beat >= c.start_beat && beat < c.start_beat + c.len_beats {
-            return parse_chord_symbol(&c.name, fallback_root);
+fn active_chord_at(
+    chords: &[ChordBlock],
+    beat: f64,
+    fallback_root: u8,
+) -> (u8, &'static [i8], f64) {
+    let next = chords.partition_point(|c| c.start_beat <= beat + 1e-7);
+    if let Some(c) = next.checked_sub(1).and_then(|i| chords.get(i)) {
+        let end = c.start_beat + c.len_beats;
+        if beat < end {
+            if let Some((root, intervals)) = parse_chord_symbol(&c.name) {
+                return (root, intervals, end - beat);
+            }
         }
     }
-    let wrapped = beat % chords.iter().map(|c| c.len_beats).sum::<f64>().max(4.0);
-    for c in chords {
-        if wrapped >= c.start_beat && wrapped < c.start_beat + c.len_beats {
-            return parse_chord_symbol(&c.name, fallback_root);
-        }
-    }
-    parse_chord_symbol(&chords[0].name, fallback_root)
+    let left = chords
+        .get(next)
+        .map_or(f64::INFINITY, |c| c.start_beat - beat);
+    (fallback_root % 12, &[0, 4, 7], left)
 }
 
 fn voice_chord(root_pc: u8, intervals: &[i8], voicing: VoicingMode, base_oct: i8) -> Vec<u8> {
@@ -710,8 +707,10 @@ pub fn generate_session_region(
     p: &SessionPlayerParams,
     bars: &[BarSpec],
     chords: &[ChordBlock],
+    origin: f64,
     key_root: u8,
 ) -> (Vec<Note>, Vec<Control>) {
+    let chords = if p.follow_chords { chords } else { &[] };
     if p.kind == SessionPlayerKind::Drummer {
         let mut parts = crate::pattern::parts::TOMS | crate::pattern::parts::CYMBALS;
         if p.kit_kick {
@@ -738,7 +737,20 @@ pub fn generate_session_region(
                 .wrapping_add((p.pattern_idx as u32).wrapping_mul(31))
                 .wrapping_add((p.pattern_idx_2 as u32).wrapping_mul(97)),
         };
-        return (drummer_notes(&dp, bars), Vec::new());
+        let mut notes = drummer_notes(&dp, bars);
+        for c in chords {
+            let beat = c.start_beat - origin;
+            if beat < 0.0 {
+                continue;
+            }
+            if let Some(n) = notes.iter_mut().find(|n| {
+                let at = f64::from(n.start);
+                matches!(n.pitch, 35 | 36 | 38 | 40) && at >= beat && at < beat + 0.25
+            }) {
+                n.vel = n.vel.saturating_add(12).min(127);
+            }
+        }
+        return (notes, Vec::new());
     }
 
     let mut notes = Vec::new();
@@ -809,7 +821,8 @@ pub fn generate_session_region(
                 })
             .clamp(20.0, 127.0) as u8;
 
-            let (root_pc, intervals) = active_chord_at(chords, f64::from(beat_pos), key_root);
+            let (root_pc, intervals, chord_left) =
+                active_chord_at(chords, origin + f64::from(beat_pos), key_root);
 
             match p.kind {
                 SessionPlayerKind::Bass => {
@@ -823,8 +836,9 @@ pub fn generate_session_region(
                     } else {
                         0
                     };
+                    let low = i16::from(p.note_range_lo);
                     let raw_pitch =
-                        i16::from(p.note_range_lo) + i16::from(root_pc) + i16::from(iv) + oct_shift;
+                        low + (i16::from(root_pc) + i16::from(iv) - low).rem_euclid(12) + oct_shift;
                     let pitch = raw_pitch
                         .clamp(i16::from(p.note_range_lo), i16::from(p.note_range_hi))
                         as u8;
@@ -869,11 +883,11 @@ pub fn generate_session_region(
                 }
                 SessionPlayerKind::Keyboard => {
                     if p.keyboard_style.is_pad() {
-                        let pad_notes = voice_chord(root_pc, &intervals, p.rh_voicing, 4);
+                        let pad_notes = voice_chord(root_pc, intervals, p.rh_voicing, 4);
                         for (ni, &pitch) in pad_notes.iter().enumerate() {
                             notes.push(Note {
                                 start: beat_pos + ni as f32 * 0.015 * p.strum,
-                                len: (bar.beats as f32 * 0.96).max(0.25),
+                                len: (bar.beats as f32 * 0.96).min(chord_left as f32).max(0.01),
                                 pitch: pitch.clamp(p.key_range_lo, p.key_range_hi),
                                 vel,
                                 mute: false,
@@ -883,8 +897,8 @@ pub fn generate_session_region(
                             });
                         }
                     } else {
-                        let lh = voice_chord(root_pc, &intervals, p.lh_voicing, 3);
-                        let rh = voice_chord(root_pc, &intervals, p.rh_voicing, 4);
+                        let lh = voice_chord(root_pc, intervals, p.lh_voicing, 3);
+                        let rh = voice_chord(root_pc, intervals, p.rh_voicing, 4);
                         if si % 8 == 0 {
                             for &pitch in &lh {
                                 notes.push(Note {
@@ -1022,14 +1036,42 @@ mod tests {
 
         let mut kb = SessionPlayerParams::default();
         kb.apply_preset("Sweet Memories");
-        let (kb_notes, _) = generate_session_region(&kb, &bars, &chords, 0);
+        let (kb_notes, _) = generate_session_region(&kb, &bars, &chords, 0.0, 0);
         assert!(!kb_notes.is_empty());
 
         let mut bass = SessionPlayerParams::default();
         bass.apply_preset("Dirty South Bender");
-        let (bass_notes, bass_ctrls) = generate_session_region(&bass, &bars, &chords, 0);
+        let (bass_notes, bass_ctrls) = generate_session_region(&bass, &bars, &chords, 0.0, 0);
         assert!(!bass_notes.is_empty());
         assert!(bass_ctrls.iter().any(|c| c.num == PITCH_BEND));
+    }
+
+    #[test]
+    fn bass_follows_the_absolute_chord_when_a_region_moves_and_can_opt_out() {
+        let mut p = crate::model::Project::empty();
+        p.chords = default_chords();
+        let params = SessionPlayerParams {
+            kind: SessionPlayerKind::Bass,
+            note_range_lo: 38,
+            xy_octave: 0.0,
+            xy_melody: 0.0,
+            ..Default::default()
+        };
+        let index = p.add_session_region(0, params.clone(), 2.0).unwrap();
+        let pitch = |p: &crate::model::Project| p.tracks[0].regions[index].notes[0].pitch % 12;
+        assert_eq!(pitch(&p), 9);
+        p.tracks[0].regions[index].start_bar = 3.0;
+        assert!(p.refresh_generated());
+        assert_eq!(pitch(&p), 5);
+
+        let region = &mut p.tracks[0].regions[index];
+        region.generated.as_mut().unwrap().source =
+            crate::model::Generator::Session(SessionPlayerParams {
+                follow_chords: false,
+                ..params
+            });
+        p.regenerate(0, index);
+        assert_eq!(pitch(&p), p.key_root);
     }
 
     #[test]

@@ -964,6 +964,7 @@ pub struct Track {
     pub inserts: Vec<Insert>,
     pub instrument: Option<&'static str>,
     pub regions: Vec<Region>,
+    pub(crate) live_cells: crate::live_grid::Cells,
     pub params: TrackParams,
     /// Sends to buses, in slot order (up to [`MAX_SENDS`]; an emptied slot is removed).
     pub sends: Vec<SendSlot>,
@@ -1128,6 +1129,7 @@ impl Track {
             inserts: vec![],
             instrument,
             regions: vec![],
+            live_cells: Default::default(),
             params: TrackParams::default(),
             sends: Vec::new(),
             auto: Automation::default(),
@@ -1406,12 +1408,7 @@ impl Default for EclipsaMasterConfig {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct ChordBlock {
-    pub name: String,
-    pub start_beat: f64,
-    pub len_beats: f64,
-}
+pub use prowave_project::ChordDoc as ChordBlock;
 
 /// Deterministic pseudo-random so demo content is stable across runs.
 fn lcg(seed: &mut u32) -> u32 {
@@ -1460,6 +1457,7 @@ impl Project {
             inserts: vec![],
             instrument: Some("Sampler"),
             regions: vec![],
+            live_cells: Default::default(),
             params: TrackParams::default(),
             category: None,
             sends: Vec::new(),
@@ -1524,6 +1522,7 @@ impl Project {
             pan: 0.0,
             inserts: inserts_from_names(&ins),
             instrument: inst,
+            live_cells: Default::default(),
             regions: vec![Region {
                 name: name.into(),
                 start_bar: 1.0,
@@ -2546,12 +2545,18 @@ impl Project {
             mix(u64::from(bar.num) << 8 | u64::from(bar.den));
         }
         mix(u64::from(self.key_root));
-        mix(self.chords.len() as u64);
-        for c in &self.chords {
-            mix(c.start_beat.to_bits());
-            mix(c.len_beats.to_bits());
-            for b in c.name.as_bytes() {
-                mix(u64::from(*b));
+        if matches!(
+            r.generated.as_ref().map(|g| &g.source),
+            Some(Generator::Session(sp)) if sp.follow_chords
+        ) {
+            mix(self.region_start_beats(r).to_bits());
+            mix(self.chords.len() as u64);
+            for c in &self.chords {
+                mix(c.start_beat.to_bits());
+                mix(c.len_beats.to_bits());
+                for b in c.name.as_bytes() {
+                    mix(u64::from(*b));
+                }
             }
         }
         hash
@@ -2574,6 +2579,7 @@ impl Project {
                     sp,
                     &self.region_bars(r),
                     &self.chords,
+                    self.region_start_beats(r),
                     self.key_root,
                 );
                 (n, Some(c))

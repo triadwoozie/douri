@@ -470,6 +470,8 @@ pub struct TrackDoc {
     #[serde(default)]
     pub hidden: bool,
     pub regions: Vec<RegionDoc>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub live_cells: Vec<LiveCellDoc>,
 }
 
 /// One effect of a channel strip: its kind ("Channel EQ", "Compressor", "Space D", "Tape Delay",
@@ -691,6 +693,7 @@ impl Default for TrackDoc {
             follow_groove: false,
             hidden: false,
             regions: Vec::new(),
+            live_cells: Vec::new(),
         }
     }
 }
@@ -733,6 +736,8 @@ pub struct ProjectDoc {
     pub tempo_ramp: bool,
     /// Marker track.
     pub markers: Vec<MarkerDoc>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub chords: Vec<ChordDoc>,
     /// Signature track: time-signature changes after bar 1 (`sig` is the first bar's).
     pub sig_changes: Vec<SigChangeDoc>,
     /// SMPTE frame rate: "24", "25", "29.97" (non-drop), "29.97df" (drop frame) or "30".
@@ -783,6 +788,19 @@ pub struct MarkerDoc {
     pub beat: f64,
     pub name: String,
     pub color: [u8; 3],
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ChordDoc {
+    pub name: String,
+    pub start_beat: f64,
+    pub len_beats: f64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct LiveCellDoc {
+    pub scene: u8,
+    pub clip: RegionDoc,
 }
 
 /// A tempo change: `bpm` from `beat` (quarter notes from the start) on.
@@ -844,6 +862,7 @@ impl Default for ProjectDoc {
             tempo_changes: Vec::new(),
             tempo_ramp: false,
             markers: Vec::new(),
+            chords: Vec::new(),
             sig_changes: Vec::new(),
             smpte_rate: "25".into(),
             smpte_start: [1, 0, 0, 0],

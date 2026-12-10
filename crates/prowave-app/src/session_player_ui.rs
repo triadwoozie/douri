@@ -232,7 +232,11 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                     .layout(egui::Layout::left_to_right(egui::Align::Center)),
                 |ui| {
                     // Left: Chords v + Preset: <name> ^v
-                    let chords_lbl = format!("Chords  {}", phosphor_egui::regular::CARET_DOWN);
+                    let chords_lbl = format!(
+                        "{}  {}",
+                        crate::i18n::tr("Chords"),
+                        phosphor_egui::regular::CARET_DOWN
+                    );
                     let chords_resp = ui.add(
                         egui::Button::new(RichText::new(chords_lbl).size(11.0).color(TEXT_MAIN))
                             .fill(PILL_BG)
@@ -241,24 +245,33 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                             .min_size(vec2(72.0, 21.0)),
                     );
                     egui::Popup::menu(&chords_resp).show(|ui| {
+                        ui.checkbox(&mut sp.follow_chords, crate::i18n::tr("Follow Chords"));
+                        ui.checkbox(
+                            &mut s.tracks.show_chords,
+                            crate::i18n::tr("Show Chord Track"),
+                        );
                         if ui
                             .button("Use Default Progression (Cmaj7 - Am7 - Fmaj7 - G7)")
                             .clicked()
                         {
                             p.chords = default_chords();
-                            p.regenerate(ti, ri);
+                            p.song_rev += 1;
                             ui.close();
                         }
                         if ui.button("Chord ID from Selected Track").clicked() {
                             let notes = p.tracks[ti].regions[ri].notes.clone();
                             let bars = p.tracks[ti].regions[ri].len_bars.ceil() as usize;
+                            let origin = p.region_start_beats(&p.tracks[ti].regions[ri]);
                             p.chords = detect_chords_from_notes(&notes, bars);
-                            p.regenerate(ti, ri);
+                            for chord in &mut p.chords {
+                                chord.start_beat += origin;
+                            }
+                            p.song_rev += 1;
                             ui.close();
                         }
                         if ui.button("Clear Chords").clicked() {
                             p.chords.clear();
-                            p.regenerate(ti, ri);
+                            p.song_rev += 1;
                             ui.close();
                         }
                     });

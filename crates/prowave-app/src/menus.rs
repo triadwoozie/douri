@@ -129,6 +129,7 @@ const SUBMENUS: &[(&str, &[&str])] = &[
             "Track as Audio File…",
             "All Tracks as Audio Files…",
             "Score as MusicXML…",
+            "Project as AAF…",
         ],
     ),
     (
@@ -316,6 +317,7 @@ const TRACK: &[&str] = &[
     "Show Tempo Track",
     "Show Chord Track",
     "Show Marker Track",
+    "Show Chord Track",
     "Show Signature Track",
     "Show Arrangement Track",
     "-",
@@ -950,6 +952,7 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
             .tracks
             .iter()
             .any(|t| t.regions.iter().any(|r| !r.notes.is_empty())),
+        "Project as AAF…" => s.aaf_export.is_none() && crate::aaf_export::available(p),
         "Undo History…" => true,
         // File > Import > Audio File…: any audio file the engine can read.
         "Audio File…" | "Paint Image to Audio…" => true,
@@ -1053,6 +1056,8 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
         | "Show Project Notes"
         | "Show Media Browser"
         | "Show Piano Roll"
+        | "Show Score Editor"
+        | "Show Step Sequencer"
         | "Open Piano Roll"
         | "Show Mixer"
         | "Show Library"
@@ -1074,6 +1079,7 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
         | "About Dōri"
         | "Show Tempo Track"
         | "Show Marker Track"
+        | "Show Chord Track"
         | "Show Signature Track"
         | "Show Global Tracks"
         | "Show Hidden Tracks"
@@ -1339,16 +1345,22 @@ pub(crate) fn checked(label: &str, p: &Project, s: &crate::UiState) -> bool {
     match label {
         "Show Editor" => matches!(
             s.bottom,
-            Bottom::PianoRoll | Bottom::Aria | Bottom::PitchEditor | Bottom::SessionPlayer
+            Bottom::PianoRoll
+                | Bottom::Aria
+                | Bottom::Score
+                | Bottom::Lists
+                | Bottom::PitchEditor
+                | Bottom::SessionPlayer
         ),
         "Show Piano Roll" => s.bottom == Bottom::PianoRoll,
+        "Show Score Editor" => s.bottom == Bottom::Score,
         "Pitch Editor" | "Show Pitch Editor" => s.bottom == Bottom::PitchEditor,
         "Show Mixer" => s.show_mixer && s.bottom == Bottom::Mixer,
         "Show Macro Controls" => s.bottom == Bottom::MacroControls,
         "Open Macro Controls" => s.show_macro_window,
         "Show Library" => s.show_library,
         "Show Inspector" => s.show_inspector,
-        "Show List Editors" => s.show_lists,
+        "Show List Editors" => s.bottom == Bottom::Lists,
         "Show Quick Help" => s.show_quick_help,
         "Quick Help Window" => s.show_quick_help_window,
         "Show Toolbar" => s.show_toolbar,
@@ -1360,6 +1372,7 @@ pub(crate) fn checked(label: &str, p: &Project, s: &crate::UiState) -> bool {
         "Check for Updates Automatically" => s.update_auto,
         "Show Tempo Track" => s.tracks.show_tempo,
         "Show Marker Track" => s.tracks.show_markers,
+        "Show Chord Track" => s.tracks.show_chords,
         "Show Signature Track" => s.tracks.show_signatures,
         "Show Master Track" => p.show_master_track,
         "Snap to Grid" => s.tracks.grid.on,
@@ -1388,6 +1401,14 @@ fn forget_region_selection(s: &mut crate::UiState) {
 }
 
 /// Runs a menu entry (File entries are queued in `UiState::file_cmd` for `App`).
+pub(crate) fn toggle_lists(s: &mut crate::UiState) {
+    s.bottom = if s.bottom == Bottom::Lists {
+        Bottom::Mixer
+    } else {
+        Bottom::Lists
+    };
+}
+
 pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
     if let Some(lang) = Lang::from_native_name(label) {
         i18n::choose(lang);
@@ -1453,7 +1474,7 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
         "Open Macro Controls" => s.show_macro_window = !s.show_macro_window,
         "Show Library" => s.show_library = !s.show_library,
         "Show Inspector" => s.show_inspector = !s.show_inspector,
-        "Show List Editors" => s.show_lists = !s.show_lists,
+        "Show List Editors" => toggle_lists(s),
         "Show Quick Help" | "Quick Help" => s.show_quick_help = !s.show_quick_help,
         "Quick Help Window" => s.show_quick_help_window = !s.show_quick_help_window,
         "Diagnostics…" => s.diagnostics_window.open = !s.diagnostics_window.open,
@@ -1546,6 +1567,7 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
         }
         "Show Tempo Track" => s.tracks.show_tempo = !s.tracks.show_tempo,
         "Show Marker Track" => s.tracks.show_markers = !s.tracks.show_markers,
+        "Show Chord Track" => s.tracks.show_chords = !s.tracks.show_chords,
         "Show Signature Track" => s.tracks.show_signatures = !s.tracks.show_signatures,
         // Logic: Create Marker puts it at the playhead, rounded to the nearest bar.
         "Create Marker" | "Create Marker Without Rounding" => {
@@ -1581,6 +1603,17 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
             } else {
                 Bottom::PianoRoll
             }
+        }
+        "Show Score Editor" => {
+            s.bottom = if s.bottom == Bottom::Score {
+                Bottom::Mixer
+            } else {
+                Bottom::Score
+            };
+        }
+        "Show Step Sequencer" => {
+            s.score_tab = true;
+            s.bottom = Bottom::PianoRoll;
         }
         "Pitch Editor" | "Show Pitch Editor" => {
             s.bottom = if s.bottom == Bottom::PitchEditor {
@@ -1769,6 +1802,7 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
         "Other Projects…" => s.open_band_cmd = true,
         "Selection as MIDI File…" => s.midi_cmd = Some(crate::midi_file::MidiCmd::Export),
         "Score as MusicXML…" => s.export_xml_cmd = true,
+        "Project as AAF…" => s.export_aaf_cmd = true,
         "Project or Section…" => s.bounce_cmd = true,
         "Track as Audio File…" => s.export_track_cmd = true,
         "All Tracks as Audio Files…" => s.export_all_tracks_cmd = true,
@@ -2437,7 +2471,7 @@ mod tests {
                     s.show_mixer,
                     s.show_library,
                     s.show_inspector,
-                    s.show_lists,
+                    s.bottom == Bottom::Lists,
                     s.show_collaborate,
                     s.collaborate_enabled,
                     s.alloy_sync.is_enabled(),
@@ -2479,6 +2513,7 @@ mod tests {
                         s.reveal_cmd,
                         s.import_audio_cmd,
                         s.export_xml_cmd,
+                        s.export_aaf_cmd,
                         s.open_band_cmd,
                         s.import_cmd,
                         s.inkwave.pick,
@@ -2519,6 +2554,7 @@ mod tests {
                     s.tracks.show_tempo,
                     s.tracks.show_markers,
                     s.tracks.show_signatures,
+                    s.tracks.show_chords,
                     s.tracks.grid.on,
                     s.tracks.grid.relative,
                     s.arrange.colors,

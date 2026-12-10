@@ -146,7 +146,10 @@ pub fn route(p: &Project, s: &mut UiState) {
     let current = aria_track::selected(p, s);
     let active = aria_track::active_track(p, s).map(|track| (track, current));
     let dock = &mut s.aria_dock;
-    if active.is_some() && active != dock.active {
+    if active.is_some()
+        && active != dock.active
+        && !matches!(s.bottom, Bottom::Score | Bottom::Lists)
+    {
         s.bottom = Bottom::Aria;
     } else if active.is_none() && s.bottom == Bottom::Aria {
         s.bottom = Bottom::PianoRoll;

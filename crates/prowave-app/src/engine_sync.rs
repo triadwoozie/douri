@@ -84,6 +84,7 @@ pub struct EngineSync {
     /// MIDI Time Code as the engine was last told: on, frame rate, project start in frames.
     mtc: Option<(bool, prowave_engine::SmpteRate, i64)>,
     song_rev: Option<u64>,
+    live_owners: Vec<u64>,
     /// Audio layout of the song last sent with `SetSong`.
     layout: Option<AudioLayout>,
     /// The effects, routes and automation the engine has, by track.
@@ -941,6 +942,7 @@ impl EngineSync {
             controls: Vec::new(),
             mtc: None,
             song_rev: None,
+            live_owners: Vec::new(),
             layout: None,
             fx: Vec::new(),
             master_fx: Vec::new(),
@@ -990,6 +992,13 @@ impl EngineSync {
     /// move is still pending.
     fn push(&mut self, p: &Project) -> bool {
         self.retry = false;
+        let owners = || p.tracks.iter().take(MAX_TRACKS).map(|t| t.live_cells.id());
+        if self.live_owners.iter().copied().ne(owners()) {
+            if !self.send(Command::ClearLiveCells) {
+                return false;
+            }
+            self.live_owners = owners().collect();
+        }
         // Tracks or regions changed. Re-streaming audio reopens every file and briefly drops
         // it out, so swap only the notes unless the audio layout itself changed.
         if self.song_rev != Some(p.song_rev) {
@@ -2142,6 +2151,7 @@ mod tests {
             pan: 0.0,
             inserts: vec![],
             instrument: None,
+            live_cells: Default::default(),
             regions: vec![Region {
                 name: "r".into(),
                 start_bar: 1.0,

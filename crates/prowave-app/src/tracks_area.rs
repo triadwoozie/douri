@@ -333,6 +333,7 @@ pub struct TracksView {
     pub selected_marker: Option<usize>,
     pub show_signatures: bool,
     pub show_chords: bool,
+    pub(crate) chord_draft: Option<crate::chord_track::Draft>,
     pub show_live_loops: bool,
     pub show_flex: bool,
     pub live_loops_split: f32,
@@ -577,6 +578,7 @@ impl Default for TracksView {
             selected_marker: None,
             show_signatures: false,
             show_chords: false,
+            chord_draft: None,
             show_live_loops: false,
             show_flex: false,
             live_loops_split: 380.0,
@@ -4724,58 +4726,18 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
     }
     if chord_h > 0.0 {
         let top = ruler_y + RULER_H + marker_h + signature_h + tempo_h;
-        let chord_hdr =
-            Rect::from_min_max(pos2(area.left(), top), pos2(headers.right(), top + chord_h));
-        let chord_lane =
-            Rect::from_min_max(pos2(lanes.left(), top), pos2(area.right(), top + chord_h));
-        let gh = ui.painter_at(chord_hdr);
-        gh.rect_filled(chord_hdr, 0.0, HEADER_BG);
-        gh.line_segment(
-            [chord_hdr.left_bottom(), chord_hdr.right_bottom()],
-            Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+        crate::chord_track::show(
+            ui,
+            p,
+            &mut v.chord_draft,
+            (
+                Rect::from_min_max(pos2(area.left(), top), pos2(headers.right(), top + chord_h)),
+                Rect::from_min_max(pos2(lanes.left(), top), pos2(area.right(), top + chord_h)),
+            ),
+            x_of,
+            beat_of,
+            &snap_pos,
         );
-        gh.text(
-            pos2(chord_hdr.left() + 32.0, chord_hdr.center().y),
-            Align2::LEFT_CENTER,
-            tr("Chords"),
-            FontId::proportional(12.0),
-            TEXT_DIM,
-        );
-
-        let gl = ui.painter_at(chord_lane);
-        gl.rect_filled(chord_lane, 0.0, LANE_BG);
-        gl.line_segment(
-            [chord_lane.left_bottom(), chord_lane.right_bottom()],
-            Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
-        );
-
-        for chord in &p.chords {
-            let x0 = x_of(chord.start_beat);
-            let x1 = x_of(chord.start_beat + chord.len_beats);
-            if x1 < chord_lane.left() || x0 > chord_lane.right() {
-                continue;
-            }
-            let block_r = Rect::from_min_max(
-                pos2(x0.max(chord_lane.left()) + 1.0, chord_lane.top() + 2.0),
-                pos2(x1.min(chord_lane.right()) - 1.0, chord_lane.bottom() - 2.0),
-            );
-            if block_r.width() > 12.0 {
-                gl.rect_filled(block_r, 4.0, Color32::from_rgb(0x26, 0x26, 0x2a));
-                gl.rect_stroke(
-                    block_r,
-                    4.0,
-                    Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
-                    egui::StrokeKind::Inside,
-                );
-                gl.text(
-                    block_r.center(),
-                    Align2::CENTER_CENTER,
-                    &chord.name,
-                    FontId::proportional(11.0),
-                    Color32::from_rgb(0xea, 0xee, 0xf4),
-                );
-            }
-        }
     }
 
     if let (Some(loops_r), Some(split_r)) = (loops_area, splitter_r) {
@@ -4784,110 +4746,28 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
             v.live_loops_split = (v.live_loops_split + s_resp.drag_delta().x).max(150.0);
         }
         let gp = ui.painter_at(split_r);
-        gp.rect_filled(split_r, 0.0, Color32::from_rgb(0x18, 0x18, 0x1a));
+        gp.rect_filled(split_r, 0.0, crate::theme::CHROME_BG);
         gp.line_segment(
             [
                 pos2(split_r.center().x, split_r.top()),
                 pos2(split_r.center().x, split_r.bottom()),
             ],
-            Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+            crate::theme::BORDER_STROKE,
         );
 
         let loops_hdr = Rect::from_min_max(
             pos2(loops_r.left(), ruler_y),
             pos2(loops_r.right(), tracks_y),
         );
-        let gh_l = ui.painter_at(loops_hdr);
-        gh_l.rect_filled(loops_hdr, 0.0, Color32::from_rgb(0x18, 0x18, 0x1a));
-        gh_l.line_segment(
-            [loops_hdr.left_bottom(), loops_hdr.right_bottom()],
-            Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+        crate::live_grid::show(
+            ui,
+            p,
+            &mut s.live_grid,
+            (loops_hdr, loops_r),
+            &rows,
+            scroll_y,
+            v.selected,
         );
-        let num_scenes = 4;
-        let col_w = loops_hdr.width() / num_scenes as f32;
-        for sc in 0..num_scenes {
-            let sc_r = Rect::from_min_size(
-                pos2(loops_hdr.left() + sc as f32 * col_w, loops_hdr.top()),
-                vec2(col_w, loops_hdr.height()),
-            );
-            gh_l.line_segment(
-                [sc_r.right_top(), sc_r.right_bottom()],
-                Stroke::new(1.0, Color32::from_rgb(0x2a, 0x2a, 0x2e)),
-            );
-            gh_l.text(
-                sc_r.center(),
-                Align2::CENTER_CENTER,
-                format!("Scene {}", sc + 1),
-                FontId::proportional(11.0),
-                TEXT_DIM,
-            );
-        }
-
-        let gl = ui.painter_at(loops_r);
-        gl.rect_filled(loops_r, 0.0, Color32::from_rgb(0x18, 0x18, 0x1a));
-        for (i, &(top, row_h)) in rows.iter().enumerate() {
-            if row_h <= 0.0 {
-                continue;
-            }
-            let y = loops_r.top() + top - scroll_y;
-            let row = Rect::from_min_size(pos2(loops_r.left(), y), vec2(loops_r.width(), row_h))
-                .intersect(loops_r);
-            if row.height() <= 0.0 {
-                continue;
-            }
-            gl.line_segment(
-                [row.left_bottom(), row.right_bottom()],
-                Stroke::new(1.0, Color32::from_rgb(0x2a, 0x2a, 0x2e)),
-            );
-            for sc in 0..num_scenes {
-                let cell = Rect::from_min_size(
-                    pos2(loops_r.left() + sc as f32 * col_w + 3.0, y + 4.0),
-                    vec2(col_w - 6.0, row_h - 8.0),
-                )
-                .intersect(loops_r);
-                if cell.width() > 10.0 && cell.height() > 10.0 {
-                    let cell_resp = ui.interact(cell, id(("ll_cell", i, sc)), Sense::click());
-                    let has_cell = (i + sc) % 3 != 0;
-                    let bg = if has_cell {
-                        if cell_resp.hovered() {
-                            Color32::from_rgb(0x30, 0x30, 0x35)
-                        } else {
-                            Color32::from_rgb(0x26, 0x26, 0x2a)
-                        }
-                    } else {
-                        Color32::from_rgb(0x1e, 0x1e, 0x21)
-                    };
-                    gl.rect_filled(cell, 4.0, bg);
-                    gl.rect_stroke(
-                        cell,
-                        4.0,
-                        Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
-                        egui::StrokeKind::Inside,
-                    );
-                    if has_cell {
-                        let c = cell.center();
-                        gl.circle_stroke(
-                            c,
-                            7.0,
-                            Stroke::new(
-                                1.5,
-                                if cell_resp.hovered() {
-                                    Color32::from_rgb(0x2e, 0xbd, 0x6b)
-                                } else {
-                                    Color32::from_rgb(0x3a, 0x7b, 0xd5)
-                                },
-                            ),
-                        );
-                        let tri = vec![
-                            c + vec2(-2.5, -3.5),
-                            c + vec2(4.0, 0.0),
-                            c + vec2(-2.5, 3.5),
-                        ];
-                        gl.add(Shape::convex_polygon(tri, Color32::WHITE, Stroke::NONE));
-                    }
-                }
-            }
-        }
     }
 
     // ---- keyboard: Delete (Command-R, Repeat, is a key command: `key_commands`)

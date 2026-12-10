@@ -13,7 +13,7 @@ Dōri builds upon and incorporates open-source software, artwork, and resources 
 - **Project**: Echoes Pro Studio ([bramble-apps/echoes-pro-studio](https://github.com/bramble-apps/echoes-pro-studio))
 - **Authors**: Bramble Office
 - **License**: GNU General Public License v3.0 (GPL-3.0)
-- **Description**: Plug-in Manager hiding/filtering, runtime Lilv bindings (`lv2_abi.rs`), project-bundle parameter curves (`logicmap.rs`), dual-bus guitar routing and pedal/amp voicings (`split_routing.rs`, `guitar_board.rs`, `fx.rs`), master-bus tonal analysis (`master_assist.rs`), gesture-targeted automation, audio take folders, Hydrogen pattern columns, and native bundle writeback. The writeback adapter uses `lg-core` from pinned source with its embedded project templates disabled.
+- **Description**: Plug-in Manager hiding/filtering, runtime Lilv bindings (`lv2_abi.rs`), project-bundle parameter curves (`logicmap.rs`), dual-bus guitar routing and pedal/amp voicings (`split_routing.rs`, `guitar_board.rs`, `fx.rs`), master-bus tonal analysis (`master_assist.rs`), gesture-targeted automation, audio take folders, Hydrogen pattern columns, native bundle writeback, the chord lane and Live Loops grid, and linked AAF export. The format adapters use `lg-core` from pinned source with its embedded project templates disabled.
 
 - **Project**: Yuri's Version ([yuribeats/prowave](https://github.com/yuribeats/prowave))
 - **Authors**: Yuri Beats contributors

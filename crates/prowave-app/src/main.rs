@@ -7,6 +7,7 @@
 static ALLOC_GUARD: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
 
 mod aaf;
+mod aaf_export;
 mod alloy_sync;
 mod apple_loops;
 mod aria_editor;
@@ -26,6 +27,7 @@ mod bench;
 mod bounce;
 mod bundle_edit;
 mod capstone_ui;
+mod chord_track;
 mod clock_follow;
 mod clock_in;
 mod collaborate_panel;
@@ -73,6 +75,7 @@ pub mod key_commands;
 mod lantern;
 mod library;
 pub mod liquid_glass;
+mod live_grid;
 mod logging;
 mod logicx;
 mod logicx_import;
@@ -203,6 +206,8 @@ pub enum Bottom {
     Mixer,
     PianoRoll,
     Aria,
+    Score,
+    Lists,
     /// The Pitch Editor (Melodyne/Logic Flex Pitch note editor for audio regions).
     PitchEditor,
     /// Macro Controls 8-knob Moog-style control surface and inline EQ.
@@ -229,9 +234,8 @@ pub struct UiState {
     pub midi_in_activity: f32,
     /// Live MIDI Out activity indicator (0.0..1.0, decays over time).
     pub midi_out_activity: f32,
-    /// List Editors (the Event list on the right).
-    pub show_lists: bool,
     pub lists: event_list::ListView,
+    pub(crate) live_grid: live_grid::Grid,
     /// Collaborate Version History & Project Alternatives panel.
     pub show_collaborate: bool,
     pub command_palette: command_palette::CommandPaletteState,
@@ -337,6 +341,8 @@ pub struct UiState {
     pub midi_cmd: Option<midi_file::MidiCmd>,
     /// File > Export > Score as MusicXML… picked this frame.
     pub export_xml_cmd: bool,
+    pub(crate) export_aaf_cmd: bool,
+    pub(crate) aaf_export: Option<aaf_export::Job>,
     /// File > Import > MusicXML / Guitar Pro / Hydrogen Song picked this frame.
     pub import_cmd: Option<score_import::ImportCmd>,
     /// Edit > Undo History… picked this frame: the history window is showing.
@@ -514,8 +520,8 @@ impl UiState {
             show_lcd_customize: false,
             midi_in_activity: 0.0,
             midi_out_activity: 0.0,
-            show_lists: false,
             lists: event_list::ListView::default(),
+            live_grid: live_grid::Grid::default(),
             show_collaborate: false,
             command_palette: command_palette::CommandPaletteState::default(),
             modulation_drawer: modulation_drawer::ModulationDrawerState::default(),
@@ -600,6 +606,8 @@ impl UiState {
             groove: groove::GrooveState::default(),
             midi_cmd: None,
             export_xml_cmd: false,
+            export_aaf_cmd: false,
+            aaf_export: None,
             import_cmd: None,
             show_undo_history: false,
             import_audio_cmd: false,
@@ -692,6 +700,7 @@ impl UiState {
         self.tracks = tracks_area::TracksView::default();
         self.mixer = mixer::MixerView::default();
         self.mastering = mastering_ui::State::default();
+        self.live_grid = live_grid::Grid::default();
         self.group_watch.reset();
         self.inspector = inspector::InspectorView::default();
         self.piano = piano_roll::PianoView::default();
@@ -2011,6 +2020,13 @@ impl eframe::App for App {
             let map = self.project.tempo_map();
             self.project.position_beats = map.advance(self.project.position_beats, dt);
         }
+        if let Some(status) = self
+            .ui
+            .live_grid
+            .tick(&mut self.project, self.sync.as_mut(), &ctx)
+        {
+            self.ui.status = Some(status);
+        }
         if self.project.playing {
             redraw::next_frame(&ctx);
         }
@@ -2157,22 +2173,10 @@ impl eframe::App for App {
                 .frame(opaque_panel_frame)
                 .show(ui, |ui| side_panes::note_pad(ui, p));
         }
-        if s.show_lists {
-            egui::Panel::right("lists")
-                .resizable(true)
-                .min_size(340.0)
-                .default_size(360.0)
-                .max_size(440.0)
-                .frame(
-                    egui::Frame::new()
-                        .fill(egui::Color32::from_rgb(28, 28, 30))
-                        .inner_margin(egui::Margin::ZERO)
-                        .stroke(egui::Stroke::new(
-                            1.0,
-                            egui::Color32::from_rgb(0x2d, 0x2d, 0x30),
-                        )),
-                )
-                .show(ui, |ui| event_list::show(ui, p, s));
+        if s.bottom != Bottom::Score {
+            if let Some((pitch, _)) = s.score_heard.take() {
+                s.audition.push(piano_roll::Audition::Off { pitch });
+            }
         }
 
         aria_editor::route(p, s);
@@ -2236,6 +2240,8 @@ impl eframe::App for App {
                 s.bottom,
                 Bottom::PianoRoll
                     | Bottom::Aria
+                    | Bottom::Score
+                    | Bottom::Lists
                     | Bottom::PitchEditor
                     | Bottom::MacroControls
                     | Bottom::SessionPlayer
@@ -2274,6 +2280,8 @@ impl eframe::App for App {
                 Bottom::Mixer => "bottom_mixer",
                 Bottom::PianoRoll => "bottom_piano_roll",
                 Bottom::Aria => "bottom_aria",
+                Bottom::Score => "bottom_score",
+                Bottom::Lists => "bottom_lists",
                 Bottom::PitchEditor => "bottom_pitch_editor",
                 Bottom::MacroControls => "bottom_macro_controls",
                 Bottom::SessionPlayer => "bottom_session_player",
@@ -2291,6 +2299,7 @@ impl eframe::App for App {
                     .default_size(match s.bottom {
                         Bottom::MacroControls => 260.0,
                         Bottom::Aria => (room * 0.57).clamp(350.0, 510.0),
+                        Bottom::Score | Bottom::Lists => usual,
                         Bottom::SessionPlayer => {
                             if session_active {
                                 460.0
@@ -2310,6 +2319,8 @@ impl eframe::App for App {
                     aria_editor::tab_from_piano(ui, area, p, s);
                 }
                 Bottom::Aria => aria_editor::show(ui, p, s),
+                Bottom::Score => score::dock(ui, p, s),
+                Bottom::Lists => event_list::show(ui, p, s),
                 Bottom::PitchEditor => pitch_editor::show(ui, p, s),
                 Bottom::MacroControls => macro_controls::show(ui, p, s, false),
                 Bottom::SessionPlayer => session_player_ui::show(ui, p, s),
@@ -2579,6 +2590,21 @@ impl eframe::App for App {
         }
         if std::mem::take(&mut self.ui.export_xml_cmd) {
             self.export_score();
+        }
+        if std::mem::take(&mut self.ui.export_aaf_cmd) && self.ui.aaf_export.is_none() {
+            if let Some(path) = rfd::FileDialog::new()
+                .add_filter("AAF", &["aaf"])
+                .set_file_name(format!("{}.aaf", self.project.name))
+                .save_file()
+            {
+                match aaf_export::start(&self.project, path, &ctx) {
+                    Ok(job) => self.ui.aaf_export = Some(job),
+                    Err(e) => self.ui.status = Some(i18n::trf("Cannot export AAF: {}", &[&e])),
+                }
+            }
+        }
+        if let Some(message) = aaf_export::show(&ctx, &mut self.ui.aaf_export) {
+            self.ui.status = Some(message);
         }
         if let Some(cmd) = self.ui.import_cmd.take() {
             self.run_import_cmd(cmd, &ctx);
@@ -3792,8 +3818,12 @@ fn main() -> eframe::Result {
                 if scene == "score" || scene == "midifx" {
                     app.ui.tracks.select_only(0, 0);
                     app.project.selected_track = 0;
-                    app.ui.bottom = Bottom::PianoRoll;
-                    app.ui.score_tab = true;
+                    app.ui.bottom = if scene == "score" {
+                        Bottom::Score
+                    } else {
+                        Bottom::PianoRoll
+                    };
+                    app.ui.score_tab = scene != "score";
                     app.ui.show_midi_fx = scene == "midifx";
                     app.project.tracks[0].midi_fx = vec![
                         midi_fx::FxSlot {
@@ -3893,6 +3923,26 @@ fn main() -> eframe::Result {
                 }
                 if scene == "tracks" {
                     app.ui.show_mixer = false;
+                }
+                if scene == "live-grid" {
+                    let p = &mut app.project;
+                    app.ui.show_mixer = false;
+                    app.ui.tracks.show_chords = true;
+                    app.ui.tracks.show_live_loops = true;
+                    p.chords = [(0.0, "Cmaj7"), (4.0, "Am7"), (8.0, "Fmaj7"), (12.0, "G7")]
+                        .map(|(start, symbol)| model::ChordBlock {
+                            start_beat: start,
+                            len_beats: 4.0,
+                            name: symbol.into(),
+                        })
+                        .into();
+                    for (i, track) in p.tracks.iter_mut().take(4).enumerate() {
+                        if let Some(r) = track.regions.first() {
+                            track
+                                .live_cells
+                                .put(i as u8 % 2, Some(std::sync::Arc::new(r.clone())));
+                        }
+                    }
                 }
                 if matches!(
                     scene.as_str(),
@@ -4152,8 +4202,7 @@ fn main() -> eframe::Result {
             if scene == "workspace" || scene == "tracks-and-mixer" {
                 app.ui.show_library = true;
                 app.ui.show_inspector = false;
-                app.ui.show_lists = true;
-                app.ui.bottom = Bottom::PianoRoll;
+                app.ui.bottom = Bottom::Lists;
                 app.ui.score_tab = false;
                 app.ui.tracks.bar_w = 30.0;
                 app.ui.tracks.scroll_x = 0.0;

@@ -19,6 +19,7 @@ x11 = ["eframe/x11", "winit/x11"]
 accessibility = ["eframe/accesskit"]
 
 [dependencies]
+lg-core.workspace = true
 assert_no_alloc = "1.1.2"
 # The defaults are listed one by one so that `x11` can stay optional: an eframe default build
 # always pulls winit's X11 backend.
@@ -108,6 +109,3 @@ winit = "0.30.13"
 
 [build-dependencies]
 winresource = "0.1.34"
-
-[dev-dependencies]
-lg-core.workspace = true

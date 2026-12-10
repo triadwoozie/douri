@@ -1144,11 +1144,14 @@ mod tests {
         press(h, p, s, Key::D, SHIFT);
         assert!(s.tracks.selection().is_empty());
         // Shift-I inverts, and is not I (Show Inspector); Shift-D was not D (List Editors).
-        let (inspector, lists) = (s.show_inspector, s.show_lists);
+        let (inspector, lists) = (s.show_inspector, s.bottom == crate::Bottom::Lists);
         s.tracks.select_only(0, 0);
         press(h, p, s, Key::I, SHIFT);
         assert_eq!(s.tracks.selection(), vec![(0, 1), (1, 0), (1, 1)]);
-        assert_eq!((s.show_inspector, s.show_lists), (inspector, lists));
+        assert_eq!(
+            (s.show_inspector, s.bottom == crate::Bottom::Lists),
+            (inspector, lists)
+        );
         press(h, p, s, Key::I, NONE);
         assert_eq!(
             s.show_inspector, !inspector,
