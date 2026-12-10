@@ -152,6 +152,7 @@ Dōri is free software licensed under the **GNU General Public License v3.0 or l
 - **[SessionLoops/PitchNet](https://github.com/SessionLoops/PitchNet)** (AGPLv3, Session Loops & HachiTune contributors): External VST3 / standalone vocal pitch editor integration.
 - **[aubio/aubio](https://github.com/aubio/aubio)** (GPL-3.0, Paul Brossier): Fast YIN pitch estimation and spectral-flux onset detection algorithms (`audio_cleanup.rs`).
 - **[audacity/audacity](https://github.com/audacity/audacity)** (GPL-2.0/3.0, Audacity Team): DC offset removal, click removal, and spectral noise reduction DSP (`audio_cleanup.rs`).
+- **[geoffmyers/apple-loops-scripts](https://github.com/geoffmyers/apple-loops-scripts)**: Apple Loop CAF/AIFF chunk and metadata layout references (`apple_loops.rs`).
 
 See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for full attributions and [`LICENSE`](LICENSE) for complete license terms.
 
