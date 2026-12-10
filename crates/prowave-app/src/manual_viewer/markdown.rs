@@ -49,7 +49,7 @@ struct TextStyle {
 impl TextStyle {
     const BODY: Self = Self {
         size: 14.0,
-        line: 21.0,
+        line: 22.4,
         strong: false,
         italic: false,
         mono: false,
@@ -180,7 +180,7 @@ impl<'a> LineLayout<'a> {
                         children,
                         TextStyle {
                             color,
-                            underline: Stroke::new(1.0, color),
+                            underline: Stroke::NONE,
                             ..style
                         },
                     );
@@ -201,6 +201,7 @@ pub(super) struct Renderer<'a> {
     pub page: Page,
     pub images: &'a mut Images,
     pub action: &'a mut Option<Action>,
+    pub list_depth: usize,
 }
 
 impl Renderer<'_> {
@@ -219,13 +220,13 @@ impl Renderer<'_> {
     fn block(&mut self, ui: &mut Ui, node: &Node) -> Response {
         ui.scope(|ui| match node {
             Node::Element(Tag::Heading { level, .. }, children) => {
-                let (size, line, margin) = match level {
-                    HeadingLevel::H1 => (31.0, 38.0, 0.0),
-                    HeadingLevel::H2 => (23.0, 30.0, 12.0),
-                    HeadingLevel::H3 => (18.0, 25.0, 8.0),
-                    _ => (15.0, 22.0, 6.0),
+                let (size, line, top_margin, bottom_margin) = match level {
+                    HeadingLevel::H1 => (26.0, 34.0, 0.0, 20.0),
+                    HeadingLevel::H2 => (19.0, 26.0, 18.0, 12.0),
+                    HeadingLevel::H3 => (15.5, 22.0, 14.0, 4.0),
+                    _ => (14.5, 21.0, 8.0, 2.0),
                 };
-                ui.add_space(margin);
+                ui.add_space(top_margin);
                 self.text(
                     ui,
                     children,
@@ -236,6 +237,11 @@ impl Renderer<'_> {
                         ..TextStyle::BODY
                     },
                 );
+                if matches!(level, HeadingLevel::H2) {
+                    ui.add_space(4.0);
+                    rule(ui);
+                }
+                ui.add_space(bottom_margin);
             }
             Node::Element(Tag::Paragraph, children) => self.paragraph(ui, children),
             Node::Element(Tag::List(start), items) => self.list(ui, *start, items),
@@ -318,19 +324,21 @@ impl Renderer<'_> {
     }
 
     fn list(&mut self, ui: &mut Ui, start: Option<u64>, items: &[Node]) {
+        let bullet = if self.list_depth == 0 { "•" } else { "▪" };
+        self.list_depth += 1;
         ui.scope(|ui| {
-            ui.spacing_mut().item_spacing.y = 5.0;
+            ui.spacing_mut().item_spacing.y = 6.0;
             for (i, item) in items.iter().enumerate() {
                 let Node::Element(Tag::Item, children) = item else {
                     continue;
                 };
                 ui.horizontal_top(|ui| {
                     let marker = start.map_or_else(
-                        || "•".to_owned(),
+                        || bullet.to_owned(),
                         |n| format!("{}.", n.saturating_add(i as u64)),
                     );
                     ui.allocate_ui_with_layout(
-                        vec2(23.0, 21.0),
+                        vec2(20.0, 22.4),
                         Layout::top_down(Align::Max),
                         |ui| {
                             ui.add_space(1.0);
@@ -341,76 +349,71 @@ impl Renderer<'_> {
                 });
             }
         });
+        self.list_depth -= 1;
     }
 
     fn table(&mut self, ui: &mut Ui, columns: usize, rows: &[Node]) {
-        Frame::new()
-            .stroke(theme::BORDER_STROKE)
-            .corner_radius(5)
-            .show(ui, |ui| {
-                let width = ui.available_width();
-                let fractions: Vec<f32> = match columns {
-                    2 if self.page == Page::Reference => vec![0.48, 0.52],
-                    2 => vec![0.30, 0.70],
-                    3 => vec![0.21, 0.38, 0.41],
-                    _ => vec![1.0 / columns.max(1) as f32; columns],
+        let width = ui.available_width();
+        let fractions: Vec<f32> = match columns {
+            2 if self.page == Page::Reference => vec![0.48, 0.52],
+            2 => vec![0.30, 0.70],
+            3 => vec![0.21, 0.38, 0.41],
+            _ => vec![1.0 / columns.max(1) as f32; columns],
+        };
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            rule(ui);
+            for row in rows {
+                let Node::Element(tag, cells) = row else {
+                    continue;
                 };
-                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                for (i, row) in rows.iter().enumerate() {
-                    let Node::Element(tag, cells) = row else {
-                        continue;
-                    };
-                    let head = matches!(tag, Tag::TableHead);
-                    let fill = if head {
-                        theme::CARD_HOVER
-                    } else if i % 2 == 0 {
+                let head = matches!(tag, Tag::TableHead);
+                Frame::new()
+                    .fill(if head {
                         theme::CARD_BG
                     } else {
-                        theme::CHROME_BG
-                    };
-                    Frame::new()
-                        .fill(fill)
-                        .inner_margin(Margin::symmetric(0, 5))
-                        .show(ui, |ui| {
-                            ui.set_min_width(width);
-                            ui.horizontal_top(|ui| {
-                                for (cell, fraction) in cells.iter().zip(&fractions) {
-                                    let Node::Element(Tag::TableCell, children) = cell else {
-                                        continue;
-                                    };
-                                    let col_width = (width * fraction).max(1.0);
-                                    ui.allocate_ui_with_layout(
-                                        vec2(col_width, 0.0),
-                                        Layout::top_down(Align::Min),
-                                        |ui| {
-                                            let pad = (col_width * 0.12).min(12.0) as i8;
-                                            Frame::new()
-                                                .inner_margin(Margin::symmetric(pad, 0))
-                                                .show(ui, |ui| {
-                                                    ui.set_width(
-                                                        (col_width - 2.0 * f32::from(pad)).max(1.0),
-                                                    );
-                                                    self.text(
-                                                        ui,
-                                                        children,
-                                                        TextStyle {
-                                                            size: 13.5,
-                                                            line: 21.0,
-                                                            strong: head,
-                                                            ..TextStyle::BODY
-                                                        },
-                                                    );
-                                                });
-                                        },
-                                    );
-                                }
-                            });
+                        Color32::TRANSPARENT
+                    })
+                    .inner_margin(Margin::symmetric(0, 7))
+                    .show(ui, |ui| {
+                        ui.set_min_width(width);
+                        ui.horizontal_top(|ui| {
+                            for (cell, fraction) in cells.iter().zip(&fractions) {
+                                let Node::Element(Tag::TableCell, children) = cell else {
+                                    continue;
+                                };
+                                let col_width = (width * fraction).max(1.0);
+                                ui.allocate_ui_with_layout(
+                                    vec2(col_width, 0.0),
+                                    Layout::top_down(Align::Min),
+                                    |ui| {
+                                        let pad = (col_width * 0.08).min(12.0) as i8;
+                                        Frame::new().inner_margin(Margin::symmetric(pad, 0)).show(
+                                            ui,
+                                            |ui| {
+                                                ui.set_width(
+                                                    (col_width - 2.0 * f32::from(pad)).max(1.0),
+                                                );
+                                                self.text(
+                                                    ui,
+                                                    children,
+                                                    TextStyle {
+                                                        size: 13.5,
+                                                        line: 21.5,
+                                                        strong: head,
+                                                        ..TextStyle::BODY
+                                                    },
+                                                );
+                                            },
+                                        );
+                                    },
+                                );
+                            }
                         });
-                    if head {
-                        rule(ui);
-                    }
-                }
-            });
+                    });
+                rule(ui);
+            }
+        });
     }
 
     fn image(&mut self, ui: &mut Ui, name: &str, alt: String) {
@@ -478,7 +481,7 @@ impl Renderer<'_> {
             for run in &layout.badges {
                 if let Some(rect) = bounds(run) {
                     let badge = rect.shrink2(vec2(0.0, 2.0));
-                    ui.painter().rect_filled(badge, 4, theme::CARD_HOVER);
+                    ui.painter().rect_filled(badge, 4, theme::CARD_BG);
                     ui.painter()
                         .rect_stroke(badge, 4, theme::BORDER_STROKE, StrokeKind::Inside);
                 }
@@ -515,6 +518,13 @@ impl Renderer<'_> {
                         Link::Internal(_) => response,
                     };
                     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+                    if response.hovered() && !matches!(target, Link::Unavailable) {
+                        ui.painter().hline(
+                            rect.x_range(),
+                            rect.bottom() - 2.0,
+                            Stroke::new(1.0, ACCENT),
+                        );
+                    }
                     if response.has_focus() {
                         ui.painter().rect_stroke(
                             rect,

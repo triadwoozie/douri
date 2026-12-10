@@ -64,6 +64,7 @@ impl Images {
     }
 }
 
+#[allow(dead_code)]
 pub(super) fn thumbnail(p: &Painter, rect: Rect, page: Page) {
     p.rect_filled(rect, 6, theme::CANVAS_BG);
     p.rect_stroke(rect, 6, theme::BORDER_STROKE, egui::StrokeKind::Inside);

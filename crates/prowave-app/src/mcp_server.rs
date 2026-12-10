@@ -2212,6 +2212,16 @@ impl McpEngine {
                 if let Some(open) = args["plugin_manager"].as_bool() {
                     s.show_plugin_manager = open;
                 }
+                if args["manual_open"].is_boolean()
+                    || args["manual_page"].is_string()
+                    || args["manual_query"].is_string()
+                {
+                    s.manual_viewer.set_preview_state(
+                        args["manual_open"].as_bool(),
+                        args["manual_page"].as_str(),
+                        args["manual_query"].as_str(),
+                    );
+                }
                 if let Some(arr) = args["select_region"].as_array() {
                     if let (Some(ti), Some(ri)) = (
                         arr.first().and_then(|v| v.as_u64()),

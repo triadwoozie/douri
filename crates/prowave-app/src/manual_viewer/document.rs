@@ -37,19 +37,57 @@ sources! {
 }
 
 impl Page {
+    pub(super) const ORDER: [Self; 9] = [
+        Self::Home,
+        Self::GettingStarted,
+        Self::Recording,
+        Self::Midi,
+        Self::Aria,
+        Self::Mixing,
+        Self::Plugins,
+        Self::Files,
+        Self::Reference,
+    ];
+
+    pub(super) fn group_label(index: usize) -> &'static str {
+        match index {
+            0 => tr("Introduction"),
+            1 => tr("Workflow & Editing"),
+            2 => tr("Mixing & Plugins"),
+            _ => tr("Files & Reference"),
+        }
+    }
+
+    pub(super) const GROUPS: [&'static [Self]; 4] = [
+        &[Self::Home, Self::GettingStarted],
+        &[Self::Recording, Self::Midi, Self::Aria],
+        &[Self::Mixing, Self::Plugins],
+        &[Self::Files, Self::Reference],
+    ];
+
     pub(super) fn label(self) -> &'static str {
         match self {
-            Self::Home if i18n::current() == Lang::En => "Home",
-            Self::Home => tr("Manual home"),
+            Self::Home if i18n::current() == Lang::En => "Welcome",
+            Self::Home => tr("Welcome"),
             Self::GettingStarted => tr("Getting Started"),
             Self::Recording => tr("Recording & Arrangement"),
             Self::Midi => tr("Piano Roll & Instruments"),
             Self::Aria => tr("Creating Vocals with Aria"),
             Self::Mixing => tr("Mixing, Routing & Effects"),
-            Self::Plugins => tr("Using VST3 & CLAP Plugins"),
+            Self::Plugins => tr("Using VST3, CLAP, LV2 & LADSPA Plugins"),
             Self::Files => tr("File Browser & Export"),
             Self::Reference => tr("Shortcuts & Formats"),
         }
+    }
+
+    pub(super) fn prev(self) -> Option<Self> {
+        let idx = Self::ORDER.iter().position(|&p| p == self)?;
+        idx.checked_sub(1).map(|i| Self::ORDER[i])
+    }
+
+    pub(super) fn next(self) -> Option<Self> {
+        let idx = Self::ORDER.iter().position(|&p| p == self)?;
+        Self::ORDER.get(idx + 1).copied()
     }
 }
 

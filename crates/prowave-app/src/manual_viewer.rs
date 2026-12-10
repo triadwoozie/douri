@@ -11,18 +11,20 @@ use crate::{
 use artwork::Images;
 use document::{Hit, Location, Manual, Page};
 use egui::{
-    vec2, Align, Align2, Button, Color32, Context, FontId, Frame, Id, Key, Label, Layout, Margin,
-    Modifiers, Rect, Response, RichText, Role, ScrollArea, Sense, Stroke, Ui, UiBuilder, Vec2,
-    WidgetInfo, Window,
+    pos2, vec2, Align, Align2, Button, Color32, Context, FontId, Frame, Id, Key, Label, Layout,
+    Margin, Modifiers, Rect, Response, RichText, Role, ScrollArea, Sense, Stroke, Ui, UiBuilder,
+    Vec2, WidgetInfo, Window,
 };
 use pulldown_cmark::HeadingLevel;
-use std::collections::HashSet;
 
 pub(crate) use markdown::install_fonts;
 pub(crate) const COMMAND: &str = "User Manual";
 const ACCENT: Color32 = theme::MIDI_OUT_ARROW;
 const WIDTH: f32 = 1120.0;
 const HEIGHT: f32 = 720.0;
+const NAVBAR_HEIGHT: f32 = 50.0;
+const SIDEBAR_WIDTH: f32 = 260.0;
+const CONTENT_MAX_WIDTH: f32 = 760.0;
 
 fn window_id() -> Id {
     Id::unique("douri-user-manual")
@@ -86,8 +88,8 @@ impl History {
 
 enum Action {
     Open(Location),
-    Step(isize),
     About,
+    Close,
 }
 
 enum Scroll {
@@ -101,10 +103,10 @@ pub(crate) struct ManualViewer {
     raise: bool,
     history: History,
     scroll: Option<Scroll>,
-    expanded: HashSet<Page>,
     query: String,
     hits: Vec<Hit>,
     search_language: Option<Lang>,
+    search_open: bool,
     images: Images,
 }
 
@@ -114,22 +116,54 @@ impl ManualViewer {
         self.raise = true;
     }
 
+    pub(crate) fn set_preview_state(
+        &mut self,
+        open: Option<bool>,
+        page: Option<&str>,
+        query: Option<&str>,
+    ) {
+        if let Some(open) = open {
+            self.open = open;
+            if open {
+                self.raise = true;
+            }
+        }
+        if let Some(href) = page {
+            if let Some(loc) = markdown::target(Manual::embedded(), href) {
+                self.open_location(loc);
+            }
+        }
+        if let Some(q) = query {
+            self.query = q.to_owned();
+            self.hits = Manual::embedded().search(&self.query);
+            self.search_open = !q.trim().is_empty();
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn is_open(&self) -> bool {
         self.open
     }
 
     pub(crate) fn handle_escape(&mut self, ctx: &Context) {
-        if self.open
-            && ctx
-                .top_layer_id()
-                .is_some_and(|layer| layer.id == window_id())
+        if !self.open {
+            return;
+        }
+        let top = ctx
+            .top_layer_id()
+            .is_some_and(|layer| layer.id == window_id());
+        if top
             && ctx.memory(|memory| memory.top_modal_layer().is_none())
             && !egui::Popup::is_any_open(ctx)
             && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
         {
-            self.open = false;
-            ctx.memory_mut(|memory| memory.surrender_focus(search_id()));
+            if self.search_open {
+                self.search_open = false;
+                ctx.memory_mut(|memory| memory.surrender_focus(search_id()));
+            } else {
+                self.open = false;
+                ctx.memory_mut(|memory| memory.surrender_focus(search_id()));
+            }
         }
     }
 
@@ -145,38 +179,38 @@ impl ManualViewer {
             .stroke(theme::BORDER_STROKE)
             .corner_radius(9);
         let mut open = self.open;
-        let response = Window::new(
-            RichText::new(tr("Dōri User Manual"))
-                .font(markdown::bold(14.0))
-                .color(theme::TEXT),
-        )
-        .id(window_id())
-        .open(&mut open)
-        .frame(frame)
-        .title_frame(
-            frame
-                .fill(theme::MENU_BAR_BG)
-                .inner_margin(Margin::symmetric(10, 8)),
-        )
-        .collapsible(false)
-        .resizable(true)
-        .pivot(Align2::CENTER_CENTER)
-        .default_pos(bounds.center())
-        .default_size(vec2(WIDTH, HEIGHT).min(size - vec2(2.0, 42.0)))
-        .min_size(vec2(660.0, 360.0).min(size * 0.75))
-        .constrain_to(bounds)
-        .show(ctx, |ui| self.layout(ui, manual));
+        let response = Window::new("Dōri User Manual")
+            .id(window_id())
+            .open(&mut open)
+            .title_bar(false)
+            .frame(frame)
+            .collapsible(false)
+            .resizable(true)
+            .pivot(Align2::CENTER_CENTER)
+            .default_pos(bounds.center())
+            .default_size(vec2(WIDTH, HEIGHT).min(size - vec2(2.0, 42.0)))
+            .min_size(vec2(660.0, 360.0).min(size * 0.75))
+            .constrain_to(bounds)
+            .show(ctx, |ui| self.layout(ui, manual));
         if std::mem::take(&mut self.raise) {
             ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, window_id()));
         }
         self.open = open;
-        if !open {
+        if !self.open {
+            self.search_open = false;
             ctx.memory_mut(|memory| memory.surrender_focus(search_id()));
         } else if let Some(action) = response.and_then(|r| r.inner.flatten()) {
             match action {
-                Action::Open(location) => self.open_location(location),
-                Action::Step(step) => self.step_history(step),
+                Action::Open(location) => {
+                    self.open_location(location);
+                    self.search_open = false;
+                }
                 Action::About => *show_about = true,
+                Action::Close => {
+                    self.open = false;
+                    self.search_open = false;
+                    ctx.memory_mut(|memory| memory.surrender_focus(search_id()));
+                }
             }
             ctx.request_repaint();
         }
@@ -188,11 +222,9 @@ impl ManualViewer {
         self.scroll = Some(Scroll::Jump {
             reset: previous != location.page,
         });
-        if location.heading.is_some() {
-            self.expanded.insert(location.page);
-        }
     }
 
+    #[cfg(test)]
     fn step_history(&mut self, step: isize) {
         let previous = self.history.current().location.page;
         if let Some(visit) = self.history.step(step) {
@@ -209,187 +241,299 @@ impl ManualViewer {
         apply_style(ui);
         let size = ui.available_size();
         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-        let sidebar_width = 248.0_f32.min(size.x * 0.34);
-        let split = (rect.left() + sidebar_width).round();
-        let sidebar = Rect::from_min_max(rect.min, egui::pos2(split, rect.bottom()));
-        let canvas = Rect::from_min_max(egui::pos2(split + 1.0, rect.top()), rect.max);
 
-        ui.painter().rect_filled(sidebar, 0, theme::CANVAS_BG);
-        ui.painter().rect_filled(canvas, 0, theme::CHROME_BG);
+        let navbar_rect = Rect::from_min_max(
+            rect.min,
+            pos2(
+                rect.right(),
+                (rect.top() + NAVBAR_HEIGHT).min(rect.bottom()),
+            ),
+        );
+        let body_top = (navbar_rect.bottom() + 1.0).min(rect.bottom());
+        let sidebar_width = SIDEBAR_WIDTH.min(size.x * 0.34);
+        let split = (rect.left() + sidebar_width).round();
+        let sidebar_rect =
+            Rect::from_min_max(pos2(rect.left(), body_top), pos2(split, rect.bottom()));
+        let canvas_rect = Rect::from_min_max(pos2(split + 1.0, body_top), rect.max);
+
+        ui.painter().rect_filled(navbar_rect, 0, theme::MENU_BAR_BG);
         ui.painter()
-            .vline(split, rect.y_range(), theme::BORDER_STROKE);
+            .hline(rect.x_range(), navbar_rect.bottom(), theme::BORDER_STROKE);
+        ui.painter().rect_filled(sidebar_rect, 0, theme::CANVAS_BG);
+        ui.painter().rect_filled(canvas_rect, 0, theme::CHROME_BG);
+        ui.painter()
+            .vline(split, body_top..=rect.bottom(), theme::BORDER_STROKE);
 
         let mut action = None;
-        let mut nav = pane(ui, "contents", sidebar.shrink2(vec2(12.0, 12.0)));
-        self.sidebar(&mut nav, manual, &mut action);
-        let mut reading = pane(ui, "reading", canvas);
+        let mut nav = pane(ui, "navbar", navbar_rect.shrink2(vec2(16.0, 6.0)));
+        self.navbar(&mut nav, manual, &mut action);
+
+        let mut toc = pane(ui, "contents", sidebar_rect);
+        self.sidebar(&mut toc, manual, &mut action);
+
+        let mut reading = pane(ui, "reading", canvas_rect);
         self.reading(&mut reading, manual, &mut action);
+
         action
     }
 
-    fn sidebar(&mut self, ui: &mut Ui, manual: &Manual, action: &mut Option<Action>) {
-        let title = tr("Dōri User Manual");
-        ui.horizontal(|ui| {
-            if let Some(mark) = self.images.texture(ui.ctx(), "mark") {
-                ui.add(egui::Image::new(mark).fit_to_exact_size(vec2(32.0, 32.0)));
-            }
-            ui.add(Label::new(RichText::new(title).font(markdown::bold(14.0))).wrap());
-        });
-        ui.add_space(8.0);
-        let language = i18n::current();
-        let changed = ui
-            .horizontal(|ui| {
-                let width = (ui.available_width() - 30.0 - ui.spacing().item_spacing.x).max(32.0);
-                let field = ui.add(
-                    egui::TextEdit::singleline(&mut self.query)
-                        .id(search_id())
-                        .desired_width(width)
-                        .font(FontId::proportional(13.0))
-                        .margin(Margin::symmetric(7, 6))
-                        .hint_text(RichText::new(tr("Search manual…")).color(theme::TEXT_MUTED)),
-                );
-                let clear = icon_button(
-                    ui,
-                    icons::regular::X,
-                    tr("Clear manual search"),
-                    !self.query.is_empty(),
-                );
-                if clear.clicked() {
-                    self.query.clear();
-                    field.request_focus();
-                }
-                field.changed() || clear.clicked()
+    fn navbar(&mut self, ui: &mut Ui, manual: &Manual, action: &mut Option<Action>) {
+        if !ui.ctx().egui_wants_keyboard_input()
+            && ui.input_mut(|i| {
+                i.consume_key(Modifiers::NONE, Key::Slash)
+                    || i.consume_key(Modifiers::COMMAND, Key::K)
             })
-            .inner;
+        {
+            ui.ctx().memory_mut(|m| m.request_focus(search_id()));
+            self.search_open = true;
+        }
+
+        let mut pill_rect = Rect::NOTHING;
+        let mut changed = false;
+        let language = i18n::current();
+
+        ui.horizontal_centered(|ui| {
+            let brand = ui
+                .horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    if let Some(mark) = self.images.texture(ui.ctx(), "mark") {
+                        ui.add(egui::Image::new(mark).fit_to_exact_size(vec2(24.0, 24.0)));
+                    }
+                    ui.add(
+                        Button::new(
+                            RichText::new(tr("Dōri User Manual"))
+                                .font(markdown::bold(16.0))
+                                .color(theme::TEXT),
+                        )
+                        .frame(false),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                })
+                .inner;
+            if brand.clicked() {
+                *action = Some(Action::Open(Location::top(Page::Home)));
+            }
+
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+
+                if icon_button(ui, icons::regular::X, tr("Close"), true).clicked() {
+                    *action = Some(Action::Close);
+                }
+
+                if top_link(ui, tr("About"), false).clicked() {
+                    *action = Some(Action::About);
+                }
+                let active_location = self.history.current().location;
+                for (label, href) in [
+                    (tr("Formats"), SUPPORTED_FORMATS),
+                    (tr("Shortcuts"), KEYBOARD_SHORTCUTS),
+                ] {
+                    let target = markdown::target(manual, href);
+                    let active = target.is_some_and(|loc| loc == active_location);
+                    if top_link(ui, label, active).clicked() {
+                        *action = target.map(Action::Open);
+                    }
+                }
+
+                let pill_frame = Frame::new()
+                    .fill(theme::CANVAS_BG)
+                    .stroke(theme::BORDER_STROKE)
+                    .corner_radius(15)
+                    .inner_margin(Margin::symmetric(10, 4))
+                    .show(ui, |ui| {
+                        ui.set_width(220.0);
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            ui.label(
+                                RichText::new(icons::regular::MAGNIFYING_GLASS)
+                                    .size(13.0)
+                                    .color(theme::TEXT_MUTED),
+                            );
+                            let has_clear = !self.query.is_empty();
+                            let input_w = if has_clear { 168.0 } else { 190.0 };
+                            let field = ui.add(
+                                egui::TextEdit::singleline(&mut self.query)
+                                    .id(search_id())
+                                    .desired_width(input_w)
+                                    .frame(Frame::NONE)
+                                    .font(FontId::proportional(13.0))
+                                    .hint_text(
+                                        RichText::new(tr("Search…")).color(theme::TEXT_MUTED),
+                                    ),
+                            );
+                            if field.gained_focus() {
+                                self.search_open = true;
+                            }
+                            if has_clear {
+                                let clear = ui
+                                    .add(
+                                        Button::new(
+                                            RichText::new(icons::regular::X)
+                                                .size(12.0)
+                                                .color(theme::TEXT_MUTED),
+                                        )
+                                        .frame(false),
+                                    )
+                                    .on_hover_text(tr("Clear manual search"))
+                                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                                if clear.clicked() {
+                                    self.query.clear();
+                                    field.request_focus();
+                                    changed = true;
+                                }
+                            }
+                            if field.changed() {
+                                changed = true;
+                                self.search_open = true;
+                            }
+                        });
+                    });
+                pill_rect = pill_frame.response.rect;
+            });
+        });
+
         if changed || self.search_language != Some(language) {
             self.search_language = Some(language);
             self.hits = manual.search(&self.query);
         }
-        ui.add_space(8.0);
 
-        egui::Panel::bottom("manual-shortcuts")
-            .resizable(false)
-            .frame(Frame::NONE)
-            .show(ui, |ui| {
-                markdown::rule(ui);
-                for (label, href) in [
-                    (tr("Keyboard Shortcuts"), KEYBOARD_SHORTCUTS),
-                    (tr("Supported Formats"), SUPPORTED_FORMATS),
-                ] {
-                    if nav_button(ui, label, false, theme::TEXT_MUTED, 23.0).clicked() {
-                        *action = markdown::target(manual, href).map(Action::Open);
+        if self.search_open && !self.query.trim().is_empty() && pill_rect.is_positive() {
+            let dropdown_w = 380.0;
+            let pos = pos2(
+                (pill_rect.right() - dropdown_w).max(8.0),
+                pill_rect.bottom() + 6.0,
+            );
+            let area_resp = egui::Area::new(window_id().with("search-dropdown"))
+                .order(egui::Order::Foreground)
+                .fixed_pos(pos)
+                .show(ui.ctx(), |ui| {
+                    Frame::new()
+                        .fill(theme::CARD_BG)
+                        .stroke(theme::BORDER_STROKE)
+                        .corner_radius(8)
+                        .inner_margin(Margin::same(8))
+                        .show(ui, |ui| {
+                            ui.set_width(dropdown_w);
+                            ScrollArea::vertical()
+                                .id_salt("manual-search-dropdown")
+                                .max_height(420.0)
+                                .auto_shrink([false, true])
+                                .show(ui, |ui| {
+                                    self.search_results(ui, action);
+                                });
+                        });
+                });
+            if ui.input(|i| i.pointer.any_click()) {
+                if let Some(click_pos) = ui.input(|i| i.pointer.interact_pos()) {
+                    if !pill_rect.contains(click_pos)
+                        && !area_resp.response.rect.contains(click_pos)
+                    {
+                        self.search_open = false;
                     }
                 }
-                if nav_button(ui, tr("About Dōri"), false, theme::TEXT_MUTED, 23.0).clicked() {
-                    *action = Some(Action::About);
-                }
-            });
-        let searching = !self.query.trim().is_empty();
-        ui.label(
-            RichText::new(if searching {
-                tr("Search results")
-            } else {
-                tr("Contents")
-            })
-            .font(markdown::bold(11.5))
-            .color(theme::TEXT_MUTED),
-        );
-        ui.add_space(3.0);
-        let mut scroll = ScrollArea::vertical()
-            .id_salt(if searching {
-                "manual-search-hits"
-            } else {
-                "manual-tree"
-            })
-            .auto_shrink([false, false]);
-        if changed && searching {
-            scroll = scroll.vertical_scroll_offset(0.0);
-        }
-        scroll.show(ui, |ui| {
-            if searching {
-                self.search_results(ui, action);
-            } else {
-                self.tree(ui, manual, action);
             }
-        });
+        }
     }
 
-    fn tree(&mut self, ui: &mut Ui, manual: &Manual, action: &mut Option<Action>) {
+    fn sidebar(&mut self, ui: &mut Ui, manual: &Manual, action: &mut Option<Action>) {
         let active = self.history.current().location;
-        ui.spacing_mut().item_spacing.y = 2.0;
-        for doc in &manual.documents {
-            let page = doc.page;
-            let expanded = self.expanded.contains(&page);
-            let row = ui
-                .horizontal(|ui| {
-                    let (caret, label) = if expanded {
-                        (icons::regular::CARET_DOWN, tr("Collapse sections"))
-                    } else {
-                        (icons::regular::CARET_RIGHT, tr("Expand sections"))
-                    };
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    let toggled = icon_button(ui, caret, label, true).clicked();
-                    let clicked =
-                        nav_button(ui, page.label(), active.page == page, theme::TEXT, 29.0)
-                            .clicked();
-                    (toggled, clicked)
-                })
-                .inner;
-            if row.0 {
-                if expanded {
-                    self.expanded.remove(&page);
-                } else {
-                    self.expanded.insert(page);
-                }
-            }
-            if row.1 {
-                *action = Some(Action::Open(Location::top(page)));
-            }
-            if self.expanded.contains(&page) {
-                ui.indent(page, |ui| {
-                    for heading in doc.headings.iter().filter(|h| h.level == HeadingLevel::H2) {
-                        let target = heading.location(page);
-                        if nav_button(
-                            ui,
-                            &heading.title,
-                            active == target,
-                            theme::TEXT_MUTED,
-                            22.0,
-                        )
-                        .clicked()
-                        {
-                            *action = Some(Action::Open(target));
+        ScrollArea::vertical()
+            .id_salt("manual-tree")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                Frame::new()
+                    .inner_margin(Margin {
+                        left: 0,
+                        right: 12,
+                        top: 12,
+                        bottom: 16,
+                    })
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        for (group_idx, &pages) in Page::GROUPS.iter().enumerate() {
+                            if group_idx > 0 {
+                                ui.add_space(14.0);
+                            }
+                            ui.horizontal(|ui| {
+                                ui.add_space(16.0);
+                                ui.label(
+                                    RichText::new(Page::group_label(group_idx))
+                                        .font(markdown::bold(13.0))
+                                        .color(theme::TEXT),
+                                );
+                            });
+                            ui.add_space(4.0);
+                            for &page in pages {
+                                let is_active_page = active.page == page;
+                                if sidebar_page_row(ui, page.label(), is_active_page).clicked() {
+                                    *action = Some(Action::Open(Location::top(page)));
+                                }
+                                if is_active_page {
+                                    let doc = manual.document(page);
+                                    for heading in
+                                        doc.headings.iter().filter(|h| h.level == HeadingLevel::H2)
+                                    {
+                                        let target = heading.location(page);
+                                        let is_active_heading = active == target;
+                                        if sidebar_heading_row(
+                                            ui,
+                                            &heading.title,
+                                            is_active_heading,
+                                        )
+                                        .clicked()
+                                        {
+                                            *action = Some(Action::Open(target));
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    }
-                });
-            }
-        }
+                    });
+            });
     }
 
     fn search_results(&self, ui: &mut Ui, action: &mut Option<Action>) {
+        ui.spacing_mut().item_spacing.y = 4.0;
         if self.hits.is_empty() {
             ui.label(RichText::new(tr("No results")).color(theme::TEXT_MUTED));
+            return;
         }
         for hit in &self.hits {
-            let response = tile(
-                ui,
-                &hit.title.text,
-                false,
-                theme::CHROME_BG,
-                Margin::symmetric(8, 6),
-                |ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.label(
-                        RichText::new(hit.location.page.label())
-                            .size(11.0)
-                            .color(theme::TEXT_MUTED),
-                    );
-                    ui.add(Label::new(markdown::highlight(&hit.title, 13.0, true)).wrap());
-                    if !hit.excerpt.text.is_empty() {
-                        ui.add(Label::new(markdown::highlight(&hit.excerpt, 12.0, false)).wrap());
-                    }
-                },
+            let width = ui.available_width();
+            let mut frame = Frame::new()
+                .inner_margin(Margin::symmetric(10, 8))
+                .corner_radius(6)
+                .begin(ui);
+            frame.content_ui.set_width((width - 20.0).max(1.0));
+            frame.content_ui.spacing_mut().item_spacing.y = 2.0;
+            frame.content_ui.label(
+                RichText::new(hit.location.page.label())
+                    .size(11.0)
+                    .color(theme::TEXT_MUTED),
             );
+            frame
+                .content_ui
+                .add(Label::new(markdown::highlight(&hit.title, 13.0, true)).wrap());
+            if !hit.excerpt.text.is_empty() {
+                frame
+                    .content_ui
+                    .add(Label::new(markdown::highlight(&hit.excerpt, 12.0, false)).wrap());
+            }
+            let allocated = frame.allocate_space(ui);
+            let response = ui
+                .interact(
+                    allocated.rect,
+                    allocated.id.with("manual-search-hit"),
+                    Sense::click(),
+                )
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            frame.frame.fill = if response.hovered() || response.has_focus() {
+                theme::CARD_HOVER
+            } else {
+                theme::CHROME_BG
+            };
+            frame.paint(ui);
             if response.clicked() {
                 *action = Some(Action::Open(hit.location));
             }
@@ -398,48 +542,6 @@ impl ManualViewer {
 
     fn reading(&mut self, ui: &mut Ui, manual: &Manual, action: &mut Option<Action>) {
         let location = self.history.current().location;
-        let home = location.page == Page::Home;
-        Frame::new()
-            .fill(theme::MENU_BAR_BG)
-            .inner_margin(Margin::symmetric(16, 6))
-            .show(ui, |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    for (step, caret, label) in [
-                        (-1, icons::regular::CARET_LEFT, tr("Back")),
-                        (1, icons::regular::CARET_RIGHT, tr("Forward")),
-                    ] {
-                        if icon_button(ui, caret, label, self.history.index(step).is_some())
-                            .clicked()
-                        {
-                            *action = Some(Action::Step(step));
-                        }
-                    }
-                    ui.add_space(8.0);
-                    for page in std::iter::once(Page::Home).chain((!home).then_some(location.page))
-                    {
-                        let label = if page == Page::Home {
-                            tr("Dōri Manual")
-                        } else {
-                            ui.label(RichText::new(">").color(theme::TEXT_MUTED));
-                            page.label()
-                        };
-                        if ui
-                            .add(
-                                Button::new(RichText::new(label).color(ACCENT))
-                                    .frame(false)
-                                    .wrap(),
-                            )
-                            .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .clicked()
-                        {
-                            *action = Some(Action::Open(Location::top(page)));
-                        }
-                    }
-                });
-            });
-        markdown::rule(ui);
-
         let scroll = self.scroll.take();
         let mut area = ScrollArea::vertical()
             .id_salt(("manual-page", location.page))
@@ -455,36 +557,160 @@ impl ManualViewer {
                 let top = Rect::from_min_size(ui.available_rect_before_wrap().min, Vec2::ZERO);
                 ui.scroll_to_rect(top, Some(Align::Min));
             }
-            let pad = (ui.available_width() * 0.035).clamp(12.0, 28.0) as i8;
+            let outer_w = ui.available_width();
+            let h_pad = ((outer_w - CONTENT_MAX_WIDTH) * 0.5).max(36.0);
+            let content_w = (outer_w - 2.0 * h_pad).max(120.0);
             Frame::new()
                 .inner_margin(Margin {
-                    left: pad,
-                    right: pad,
-                    top: 15,
-                    bottom: 22,
+                    left: h_pad as i8,
+                    right: h_pad as i8,
+                    top: 32,
+                    bottom: 36,
                 })
                 .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 8.0;
-                    if home {
-                        landing(ui, manual, action);
-                        ui.add_space(32.0);
-                        markdown::rule(ui);
-                    }
+                    ui.set_width(content_w);
+                    ui.spacing_mut().item_spacing.y = 12.0;
                     markdown::Renderer {
                         manual,
                         page: location.page,
                         images: &mut self.images,
                         action,
+                        list_depth: 0,
                     }
-                    .document(
-                        ui,
-                        usize::from(home),
-                        location.heading.filter(|_| jump),
-                    );
+                    .document(ui, 0, location.heading.filter(|_| jump));
+
+                    prev_next_footer(ui, location.page, action);
                 });
         });
         self.history.save_offset(output.state.clamped_offset().y);
     }
+}
+
+fn prev_next_footer(ui: &mut Ui, page: Page, action: &mut Option<Action>) {
+    let prev = page.prev();
+    let next = page.next();
+    if prev.is_none() && next.is_none() {
+        return;
+    }
+    ui.add_space(20.0);
+    markdown::rule(ui);
+    ui.add_space(12.0);
+    ui.horizontal(|ui| {
+        if let Some(prev_page) = prev {
+            let label = format!("<- {}", prev_page.label());
+            if ui
+                .add(Button::new(RichText::new(label).size(13.5).color(ACCENT)).frame(false))
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .clicked()
+            {
+                *action = Some(Action::Open(Location::top(prev_page)));
+            }
+        }
+        if let Some(next_page) = next {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let label = format!("{} ->", next_page.label());
+                if ui
+                    .add(Button::new(RichText::new(label).size(13.5).color(ACCENT)).frame(false))
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
+                    *action = Some(Action::Open(Location::top(next_page)));
+                }
+            });
+        }
+    });
+}
+
+fn top_link(ui: &mut Ui, label: &str, active: bool) -> Response {
+    let color = if active { ACCENT } else { theme::TEXT_MUTED };
+    let resp = ui
+        .add(Button::new(RichText::new(label).size(13.0).color(color)).frame(false))
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    if resp.hovered() && !active {
+        ui.painter().hline(
+            resp.rect.x_range(),
+            resp.rect.bottom() - 2.0,
+            Stroke::new(1.0, theme::TEXT),
+        );
+    }
+    resp
+}
+
+fn sidebar_page_row(ui: &mut Ui, label: &str, active: bool) -> Response {
+    let width = ui.available_width();
+    let mut frame = Frame::new()
+        .inner_margin(Margin {
+            left: 16,
+            right: 8,
+            top: 5,
+            bottom: 5,
+        })
+        .begin(ui);
+    frame.content_ui.set_width((width - 24.0).max(1.0));
+    frame.content_ui.add(
+        Label::new(RichText::new(label).size(13.5).color(if active {
+            ACCENT
+        } else {
+            theme::TEXT
+        }))
+        .wrap(),
+    );
+    let allocated = frame.allocate_space(ui);
+    let response = ui
+        .interact(
+            allocated.rect,
+            allocated.id.with("manual-toc-page"),
+            Sense::click(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
+    frame.paint(ui);
+    if active {
+        ui.painter().vline(
+            allocated.rect.left() + 1.5,
+            allocated.rect.y_range().shrink(2.0),
+            Stroke::new(3.0, ACCENT),
+        );
+    } else if response.hovered() {
+        ui.painter().vline(
+            allocated.rect.left() + 1.5,
+            allocated.rect.y_range().shrink(4.0),
+            Stroke::new(2.0, theme::TEXT_MUTED),
+        );
+    }
+    response
+}
+
+fn sidebar_heading_row(ui: &mut Ui, title: &str, active: bool) -> Response {
+    let width = ui.available_width();
+    let mut frame = Frame::new()
+        .inner_margin(Margin {
+            left: 32,
+            right: 8,
+            top: 3,
+            bottom: 3,
+        })
+        .begin(ui);
+    frame.content_ui.set_width((width - 40.0).max(1.0));
+    frame.content_ui.add(
+        Label::new(RichText::new(title).size(12.5).color(if active {
+            ACCENT
+        } else {
+            theme::TEXT_MUTED
+        }))
+        .wrap(),
+    );
+    let allocated = frame.allocate_space(ui);
+    let response = ui
+        .interact(
+            allocated.rect,
+            allocated.id.with("manual-toc-h2"),
+            Sense::click(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, title));
+    frame.paint(ui);
+    response
 }
 
 fn pane(ui: &mut Ui, id: &str, rect: Rect) -> Ui {
@@ -522,233 +748,21 @@ fn apply_style(ui: &mut Ui) {
     }
 }
 
-fn tile(
-    ui: &mut Ui,
-    label: &str,
-    active: bool,
-    fill: Color32,
-    margin: Margin,
-    content: impl FnOnce(&mut Ui),
-) -> Response {
-    let width = ui.available_width();
-    let mut frame = Frame::new().inner_margin(margin).corner_radius(6).begin(ui);
-    frame
-        .content_ui
-        .set_width((width - margin.sum().x).max(1.0));
-    content(&mut frame.content_ui);
-    let allocated = frame.allocate_space(ui);
+fn icon_button(ui: &mut Ui, glyph: &str, label: &str, enabled: bool) -> Response {
     let response = ui
-        .interact(
-            allocated.rect,
-            allocated.id.with("manual-tile"),
-            Sense::click(),
+        .add_enabled(
+            enabled,
+            Button::new(RichText::new(glyph).size(13.0))
+                .min_size(vec2(28.0, 25.0))
+                .frame_when_inactive(false),
         )
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
-    let highlighted = response.hovered() || response.has_focus();
-    frame.frame.fill = if active {
-        theme::TRACK_COBALT
-    } else if highlighted {
-        theme::CARD_HOVER
-    } else {
-        fill
-    };
-    frame.paint(ui);
-    if active || response.has_focus() || (highlighted && fill == theme::CARD_BG) {
-        ui.painter().rect_stroke(
-            allocated.rect,
-            6,
-            Stroke::new(1.0, ACCENT),
-            egui::StrokeKind::Inside,
-        );
-    } else if fill == theme::CARD_BG {
-        ui.painter().rect_stroke(
-            allocated.rect,
-            6,
-            theme::BORDER_STROKE,
-            egui::StrokeKind::Inside,
-        );
-    }
-    response
-}
-
-fn nav_button(ui: &mut Ui, label: &str, active: bool, color: Color32, height: f32) -> Response {
-    tile(
-        ui,
-        label,
-        active,
-        theme::CANVAS_BG,
-        Margin::symmetric(7, 3),
-        |ui| {
-            ui.set_min_height(height - 6.0);
-            ui.add(
-                Label::new(RichText::new(label).size(13.0).color(if active {
-                    ACCENT
-                } else {
-                    color
-                }))
-                .wrap(),
-            );
-        },
-    )
-}
-
-fn icon_button(ui: &mut Ui, glyph: &str, label: &str, enabled: bool) -> Response {
-    let response = ui.add_enabled(
-        enabled,
-        Button::new(RichText::new(glyph).size(13.0))
-            .min_size(vec2(28.0, 25.0))
-            .frame_when_inactive(false),
-    );
     response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, label));
     response.on_hover_text(label)
 }
 
 const KEYBOARD_SHORTCUTS: &str = "shortcuts-and-formats.md#default-keyboard-shortcuts";
 const SUPPORTED_FORMATS: &str = "shortcuts-and-formats.md#supported-formats";
-const FIRST_SESSION: &str = "getting-started.md#create-or-open-a-project";
-const WORKSPACE_TOUR: &str = "getting-started.md#tour-the-workspace";
-const SMART_TEMPO: &str = "recording-and-arrangement.md#smart-tempo";
-const COMMAND_FINDER: &str = "getting-started.md#command-finder";
-
-fn landing(ui: &mut Ui, manual: &Manual, action: &mut Option<Action>) {
-    ui.add(Label::new(RichText::new(tr("Dōri User Manual")).font(markdown::bold(32.0))).wrap());
-    ui.horizontal(|ui| {
-        let (_, rect) = ui.allocate_space(vec2(8.0, 8.0));
-        ui.painter()
-            .circle_filled(rect.center(), 3.0, theme::ACCENT_EMERALD);
-        ui.add(
-            Label::new(
-                RichText::new(tr("Available offline"))
-                    .size(12.5)
-                    .color(theme::TEXT_MUTED),
-            )
-            .wrap(),
-        );
-    });
-    ui.add(Label::new(RichText::new(tr(
-        "Learn to record, arrange, and mix in Dōri. Start with your first session or choose a guide below.",
-    )).size(14.0)).wrap());
-    ui.add_space(6.0);
-    ui.label(RichText::new(tr("Getting Started")).font(markdown::bold(18.0)));
-    let links = [
-        (tr("First Session"), FIRST_SESSION, icons::NOTE_BLANK),
-        (tr("Workspace Tour"), WORKSPACE_TOUR, icons::APP_WINDOW),
-        (tr("Smart Tempo"), SMART_TEMPO, icons::METRONOME),
-        (
-            tr("Command Finder"),
-            COMMAND_FINDER,
-            icons::MAGNIFYING_GLASS,
-        ),
-    ];
-    for row in links.chunks_exact(2) {
-        ui.columns(2, |cols| {
-            for (ui, &(label, href, icon)) in cols.iter_mut().zip(row) {
-                if tile(
-                    ui,
-                    label,
-                    false,
-                    theme::CARD_BG,
-                    Margin::symmetric(11, 8),
-                    |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(icon).size(16.0).color(ACCENT));
-                            ui.add(
-                                Label::new(
-                                    RichText::new(label)
-                                        .font(markdown::bold(13.0))
-                                        .color(theme::TEXT),
-                                )
-                                .wrap(),
-                            );
-                        });
-                    },
-                )
-                .clicked()
-                {
-                    *action = markdown::target(manual, href).map(Action::Open);
-                }
-            }
-        });
-    }
-    landing_cards(ui, action);
-}
-
-fn landing_cards(ui: &mut Ui, action: &mut Option<Action>) {
-    ui.add_space(6.0);
-    ui.label(RichText::new(tr("Sections")).font(markdown::bold(18.0)));
-    let cards = [
-        (
-            Page::Recording,
-            tr("Record takes, edit regions, and build an arrangement."),
-        ),
-        (
-            Page::Midi,
-            tr("Write MIDI notes, program drums, and load instruments."),
-        ),
-        (
-            Page::Aria,
-            tr("Write lyrics and shape pitch, vibrato, and timing."),
-        ),
-        (
-            Page::Mixing,
-            tr("Balance tracks, route signals, and shape your mix."),
-        ),
-        (
-            Page::Plugins,
-            tr("Scan, load, and use third-party instruments and effects."),
-        ),
-        (
-            Page::Files,
-            tr("Find sounds, manage projects, and export mixes or stems."),
-        ),
-    ];
-    for row in cards.chunks_exact(2) {
-        ui.columns(2, |cols| {
-            for (ui, &(page, description)) in cols.iter_mut().zip(row) {
-                let label = page.label();
-                if tile(
-                    ui,
-                    label,
-                    false,
-                    theme::CARD_BG,
-                    Margin::symmetric(10, 9),
-                    |ui| {
-                        let thumb = (ui.available_width() * 0.29).clamp(52.0, 106.0);
-                        ui.spacing_mut().item_spacing.x = 11.0;
-                        ui.horizontal(|ui| {
-                            let (_, rect) = ui.allocate_space(vec2(thumb, 58.0));
-                            artwork::thumbnail(ui.painter(), rect, page);
-                            ui.vertical(|ui| {
-                                ui.spacing_mut().item_spacing.y = 4.0;
-                                ui.add(
-                                    Label::new(
-                                        RichText::new(label)
-                                            .font(markdown::bold(14.0))
-                                            .color(ACCENT),
-                                    )
-                                    .wrap(),
-                                );
-                                ui.add(
-                                    Label::new(
-                                        RichText::new(description)
-                                            .size(13.0)
-                                            .color(theme::TEXT_MUTED),
-                                    )
-                                    .wrap(),
-                                );
-                            });
-                        });
-                    },
-                )
-                .clicked()
-                {
-                    *action = Some(Action::Open(Location::top(page)));
-                }
-            }
-        });
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -756,6 +770,12 @@ mod tests {
     use crate::{key_commands, menus, model::Project, ui_test::Harness, UiState};
     use document::{Link, Node};
     use pulldown_cmark::Tag;
+    use std::collections::HashSet;
+
+    const FIRST_SESSION: &str = "getting-started.md#create-or-open-a-project";
+    const WORKSPACE_TOUR: &str = "getting-started.md#tour-the-workspace";
+    const SMART_TEMPO: &str = "recording-and-arrangement.md#smart-tempo";
+    const COMMAND_FINDER: &str = "getting-started.md#command-finder";
 
     fn location(href: &str) -> Location {
         match Manual::embedded().link(Page::Home, href) {
