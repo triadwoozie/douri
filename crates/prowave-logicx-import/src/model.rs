@@ -59,8 +59,8 @@ pub struct PluginSlot {
     pub bypass: Option<bool>,
     /// The state as an Audio Unit class-info property list (an XML plist with the keys `type`,
     /// `subtype`, `manufacturer`, `version`, `name` and `data`). Hand it to
-    /// `AudioUnitSetProperty(kAudioUnitProperty_ClassInfo)` after parsing. `None` for stock
-    /// plug-ins and for Audio Units whose state the project does not store.
+    /// `AudioUnitSetProperty(kAudioUnitProperty_ClassInfo)` after parsing. The stock Alchemist
+    /// slot instead carries its embedded patch. `None` when no supported state was stored.
     pub state: Option<Vec<u8>>,
 }
 

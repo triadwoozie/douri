@@ -1243,6 +1243,27 @@ mod tests {
     }
 
     #[test]
+    fn studio_instrument_bounce_renders_the_patch_and_honors_bypass() {
+        let mut p = one_note_project();
+        let track = &mut p.tracks[0];
+        use prowave_engine::studio_instrument::Kind;
+        crate::studio_ui::select(track, Kind::RetroPoly);
+        let analog = render_of(&p, 1.0);
+        p.tracks[0]
+            .studio_inst
+            .as_mut()
+            .unwrap()
+            .params
+            .insert(19, 3.0);
+        let fm = render_of(&p, 1.0);
+        assert!(analog.iter().any(|s| s.abs() > 1e-3));
+        assert!(fm.iter().any(|s| s.abs() > 1e-3));
+        assert_ne!(analog, fm);
+        p.tracks[0].instrument_bypass = true;
+        assert!(render_of(&p, 1.0).iter().all(|s| s.abs() < 1e-8));
+    }
+
+    #[test]
     fn an_offline_bounce_renders_reversed_looped_audio() {
         use std::sync::{Arc, OnceLock};
 

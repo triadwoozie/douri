@@ -21,7 +21,7 @@ use egui::{
 };
 
 use crate::i18n::tr;
-use crate::UiState;
+use crate::{theme, UiState};
 
 // ---------------------------------------------------------------------------
 // 1. Path helpers and EXS24 sample resolution (preserved APIs)
@@ -1982,9 +1982,9 @@ fn draw_mini_waveform(painter: &Painter, rect: Rect, peaks: &[f32; 32], active: 
     let bar_count = 16;
     let step = rect.width() / bar_count as f32;
     let color = if active {
-        Color32::WHITE
+        theme::ON_DARK
     } else {
-        Color32::from_rgb(0x6d, 0x9a, 0xc7)
+        theme::MIDI_IN_ARROW
     };
     for i in 0..bar_count {
         let p_idx = i * 2;
@@ -2006,15 +2006,11 @@ fn draw_audition_canvas(
     play_pos: f32,
     sel_range: (f32, f32),
 ) {
-    painter.rect_filled(
-        rect,
-        CornerRadius::same(8),
-        Color32::from_rgb(0x14, 0x14, 0x16),
-    );
+    painter.rect_filled(rect, CornerRadius::same(8), theme::CANVAS_BG);
     painter.rect_stroke(
         rect,
         CornerRadius::same(8),
-        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+        Stroke::new(1.0, theme::BORDER),
         StrokeKind::Inside,
     );
 
@@ -2026,14 +2022,14 @@ fn draw_audition_canvas(
         painter.rect_filled(
             sel_rect,
             CornerRadius::ZERO,
-            Color32::from_rgba_unmultiplied(0x12, 0x69, 0xcc, 55),
+            theme::ALLOY_BLUE.gamma_multiply(0.22),
         );
     }
 
     let mid_y = rect.center().y;
     painter.line_segment(
         [pos2(rect.left(), mid_y), pos2(rect.right(), mid_y)],
-        Stroke::new(1.0, Color32::from_rgb(0x25, 0x25, 0x28)),
+        Stroke::new(1.0, theme::GRID_LINE),
     );
 
     let bars = 64;
@@ -2047,9 +2043,9 @@ fn draw_audition_canvas(
         let h = (rect.height() * 0.88 * peak_val).max(2.0);
         let x = rect.left() + i as f32 * step + step * 0.5;
         let color = if x <= play_x {
-            Color32::from_rgb(0x51, 0xee, 0xfc)
+            theme::ALLOY_CYAN
         } else {
-            Color32::from_rgb(0x6d, 0x9a, 0xc7)
+            theme::MIDI_IN_ARROW
         };
         painter.line_segment(
             [pos2(x, mid_y - h * 0.5), pos2(x, mid_y + h * 0.5)],
@@ -2059,7 +2055,7 @@ fn draw_audition_canvas(
 
     painter.line_segment(
         [pos2(play_x, rect.top()), pos2(play_x, rect.bottom())],
-        Stroke::new(2.0, Color32::WHITE),
+        Stroke::new(2.0, theme::ON_DARK),
     );
     let p_head = [
         pos2(play_x - 4.0, rect.top()),
@@ -2068,27 +2064,23 @@ fn draw_audition_canvas(
     ];
     painter.add(egui::Shape::convex_polygon(
         p_head.to_vec(),
-        Color32::WHITE,
+        theme::ON_DARK,
         Stroke::NONE,
     ));
 }
 
 fn draw_inspector_waveform(painter: &Painter, rect: Rect, peaks: &[f32; 32]) {
-    painter.rect_filled(
-        rect,
-        CornerRadius::same(8),
-        Color32::from_rgb(0x14, 0x14, 0x16),
-    );
+    painter.rect_filled(rect, CornerRadius::same(8), theme::CANVAS_BG);
     painter.rect_stroke(
         rect,
         CornerRadius::same(8),
-        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+        Stroke::new(1.0, theme::BORDER),
         StrokeKind::Inside,
     );
     let mid_y = rect.center().y;
     painter.line_segment(
         [pos2(rect.left(), mid_y), pos2(rect.right(), mid_y)],
-        Stroke::new(1.0, Color32::from_rgb(0x25, 0x25, 0x28)),
+        Stroke::new(1.0, theme::GRID_LINE),
     );
     let bars = 48;
     let step = rect.width() / bars as f32;
@@ -2099,9 +2091,9 @@ fn draw_inspector_waveform(painter: &Painter, rect: Rect, peaks: &[f32; 32]) {
         let h = (rect.height() * 0.85 * p).max(2.0);
         let x = rect.left() + i as f32 * step + step * 0.5;
         let color = if i % 2 == 0 {
-            Color32::from_rgb(0x51, 0xee, 0xfc)
+            theme::ALLOY_CYAN
         } else {
-            Color32::from_rgb(0x6d, 0x9a, 0xc7)
+            theme::MIDI_IN_ARROW
         };
         painter.line_segment(
             [pos2(x, mid_y - h * 0.5), pos2(x, mid_y + h * 0.5)],
@@ -2112,14 +2104,14 @@ fn draw_inspector_waveform(painter: &Painter, rect: Rect, peaks: &[f32; 32]) {
 
 /// Elides text with an ellipsis so it never overflows max_w.
 fn elide_text(painter: &egui::Painter, text: &str, font: &FontId, max_w: f32) -> String {
-    let galley = painter.layout_no_wrap(text.to_string(), font.clone(), Color32::WHITE);
+    let galley = painter.layout_no_wrap(text.to_string(), font.clone(), theme::ON_DARK);
     if galley.size().x <= max_w {
         return text.to_string();
     }
     let mut truncated = String::new();
     for c in text.chars() {
         let test = format!("{truncated}{c}…");
-        let g = painter.layout_no_wrap(test, font.clone(), Color32::WHITE);
+        let g = painter.layout_no_wrap(test, font.clone(), theme::ON_DARK);
         if g.size().x > max_w {
             break;
         }
@@ -2181,12 +2173,9 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
 
     let win_rect = ui.max_rect();
 
-    // 10px rounded background fill (#1c1c1e)
-    ui.painter().rect_filled(
-        win_rect,
-        CornerRadius::same(10),
-        Color32::from_rgb(0x1c, 0x1c, 0x1e),
-    );
+    // 10px rounded background fill
+    ui.painter()
+        .rect_filled(win_rect, CornerRadius::same(10), theme::CHROME_BG);
 
     let top_h = 44.0f32;
     let bottom_h = 116.0f32;
@@ -2213,7 +2202,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
         ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
     }
 
-    // Top Bar Background & Divider (#252527 with 1px #38383c divider)
+    // Top Bar Background & Divider
     ui.painter().rect_filled(
         top_bar_rect,
         CornerRadius {
@@ -2222,11 +2211,11 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
             sw: 0,
             se: 0,
         },
-        Color32::from_rgb(0x25, 0x25, 0x27),
+        theme::CARD_BG,
     );
     ui.painter().line_segment(
         [top_bar_rect.left_bottom(), top_bar_rect.right_bottom()],
-        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+        Stroke::new(1.0, theme::BORDER),
     );
 
     let reg = get_cached_registry();
@@ -2335,7 +2324,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
     }
 
     // ---------------------------------------------------------------
-    // 1. TOP TOOLBAR BAR (48px Height, 1px #38383c Divider)
+    // 1. TOP TOOLBAR BAR (48px Height, 1px Divider)
     // ---------------------------------------------------------------
     ui.scope_builder(
         egui::UiBuilder::new().max_rect(top_bar_rect.shrink2(vec2(14.0, 10.0))),
@@ -2345,13 +2334,13 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                 ui.label(
                     egui::RichText::new(phosphor_egui::regular::WAVEFORM)
                         .size(16.0)
-                        .color(Color32::from_rgb(0x51, 0xee, 0xfc)),
+                        .color(theme::ALLOY_CYAN),
                 );
                 ui.label(
                     egui::RichText::new(tr("Dōri Sound Library"))
                         .size(14.0)
                         .strong()
-                        .color(Color32::WHITE),
+                        .color(theme::ON_DARK),
                 );
 
                 ui.add_space(14.0);
@@ -2360,7 +2349,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                         pos2(ui.cursor().left(), top_bar_rect.center().y - 10.0),
                         pos2(ui.cursor().left(), top_bar_rect.center().y + 10.0),
                     ],
-                    Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+                    Stroke::new(1.0, theme::BORDER),
                 );
                 ui.add_space(14.0);
 
@@ -2403,15 +2392,12 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
 
                 // Wider search field with magnifying glass in recessed box
                 let (s_box_rect, _) = ui.allocate_exact_size(vec2(180.0, 28.0), Sense::hover());
-                ui.painter().rect_filled(
-                    s_box_rect,
-                    CornerRadius::same(6),
-                    Color32::from_rgb(0x1c, 0x1c, 0x1e),
-                );
+                ui.painter()
+                    .rect_filled(s_box_rect, CornerRadius::same(6), theme::CHROME_BG);
                 ui.painter().rect_stroke(
                     s_box_rect,
                     CornerRadius::same(6),
-                    Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+                    Stroke::new(1.0, theme::BORDER),
                     StrokeKind::Inside,
                 );
                 ui.scope_builder(
@@ -2421,7 +2407,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                             ui.label(
                                 egui::RichText::new(phosphor_egui::regular::MAGNIFYING_GLASS)
                                     .size(13.0)
-                                    .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                                    .color(theme::TEXT_MUTED),
                             );
                             ui.add(
                                 egui::TextEdit::singleline(&mut ui_st.search_query)
@@ -2437,7 +2423,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                 ui.label(
                     egui::RichText::new(format!("{} items", visible_assets.len()))
                         .size(11.0)
-                        .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                        .color(theme::TEXT_MUTED),
                 );
 
                 // Right-aligned controls
@@ -2465,7 +2451,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                             pos2(ui.cursor().left(), top_bar_rect.center().y - 10.0),
                             pos2(ui.cursor().left(), top_bar_rect.center().y + 10.0),
                         ],
-                        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+                        Stroke::new(1.0, theme::BORDER),
                     );
                     ui.add_space(8.0);
 
@@ -2478,10 +2464,10 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                 tr("Import (.sfz / .sf2)")
                             ))
                             .size(11.5)
-                            .color(Color32::WHITE),
+                            .color(theme::ON_DARK),
                         )
-                        .fill(Color32::from_rgb(0x2b, 0x2b, 0x2e))
-                        .stroke(Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)))
+                        .fill(theme::CARD_BG)
+                        .stroke(Stroke::new(1.0, theme::BORDER))
                         .corner_radius(CornerRadius::same(6))
                         .min_size(vec2(144.0, 28.0)),
                     );
@@ -2508,33 +2494,24 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
         pos2(inspector_rect.left(), body_rect.bottom()),
     );
 
-    // Left Sidebar background & border (#1c1c1e with 1px #38383c right border)
-    ui.painter().rect_filled(
-        sidebar_rect,
-        CornerRadius::ZERO,
-        Color32::from_rgb(0x1c, 0x1c, 0x1e),
-    );
+    // Left Sidebar background & border
+    ui.painter()
+        .rect_filled(sidebar_rect, CornerRadius::ZERO, theme::CHROME_BG);
     ui.painter().line_segment(
         [sidebar_rect.right_top(), sidebar_rect.right_bottom()],
-        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+        Stroke::new(1.0, theme::BORDER),
     );
 
-    // Center Table background (#252527)
-    ui.painter().rect_filled(
-        center_rect,
-        CornerRadius::ZERO,
-        Color32::from_rgb(0x25, 0x25, 0x27),
-    );
+    // Center Table background
+    ui.painter()
+        .rect_filled(center_rect, CornerRadius::ZERO, theme::CARD_BG);
 
-    // Right Inspector background & border (#1c1c1e with 1px #38383c left border)
-    ui.painter().rect_filled(
-        inspector_rect,
-        CornerRadius::ZERO,
-        Color32::from_rgb(0x1c, 0x1c, 0x1e),
-    );
+    // Right Inspector background & border
+    ui.painter()
+        .rect_filled(inspector_rect, CornerRadius::ZERO, theme::CHROME_BG);
     ui.painter().line_segment(
         [inspector_rect.left_top(), inspector_rect.left_bottom()],
-        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+        Stroke::new(1.0, theme::BORDER),
     );
 
     // Left Tree Sidebar UI
@@ -2551,7 +2528,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                             egui::RichText::new("CATEGORIES")
                                 .size(10.0)
                                 .strong()
-                                .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                                .color(theme::TEXT_MUTED),
                         );
                         ui.add_space(8.0);
 
@@ -2582,9 +2559,9 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                             );
 
                             let bg = if is_sel {
-                                Color32::from_rgb(0x12, 0x69, 0xcc)
+                                theme::ALLOY_BLUE
                             } else if resp.hovered() {
-                                Color32::from_rgb(0x2b, 0x2b, 0x2e)
+                                theme::CARD_BG
                             } else {
                                 Color32::TRANSPARENT
                             };
@@ -2592,11 +2569,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                             ui.painter()
                                 .rect_filled(btn_rect, CornerRadius::same(6), bg);
 
-                            let text_color = if is_sel {
-                                Color32::WHITE
-                            } else {
-                                Color32::from_rgb(0xcc, 0xd0, 0xd8)
-                            };
+                            let text_color = if is_sel { theme::ON_DARK } else { theme::TEXT };
 
                             ui.painter().text(
                                 pos2(btn_rect.left() + 10.0, btn_rect.center().y),
@@ -2604,9 +2577,9 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                 icon,
                                 FontId::proportional(13.0),
                                 if is_sel {
-                                    Color32::WHITE
+                                    theme::ON_DARK
                                 } else {
-                                    Color32::from_rgb(0x8e, 0x8e, 0x93)
+                                    theme::TEXT_MUTED
                                 },
                             );
 
@@ -2631,9 +2604,9 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                 count.to_string(),
                                 FontId::proportional(10.5),
                                 if is_sel {
-                                    Color32::WHITE
+                                    theme::ON_DARK
                                 } else {
-                                    Color32::from_rgb(0x8e, 0x8e, 0x93)
+                                    theme::TEXT_MUTED
                                 },
                             );
 
@@ -2650,10 +2623,12 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                             egui::RichText::new("PACKS")
                                 .size(10.0)
                                 .strong()
-                                .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                                .color(theme::TEXT_MUTED),
                         );
                         ui.add_space(8.0);
 
+                        crate::sound_packs::show_button(ui, &mut s.sample_packs);
+                        ui.add_space(4.0);
                         for p in CATALOG {
                             let is_installed = reg.installed.iter().any(|i| i.id == p.id);
                             let is_sel = ui_st.selected_pack_id.as_deref() == Some(p.id);
@@ -2668,9 +2643,9 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                             );
 
                             let bg = if is_sel {
-                                Color32::from_rgb(0x12, 0x69, 0xcc)
+                                theme::ALLOY_BLUE
                             } else if resp.hovered() {
-                                Color32::from_rgb(0x2b, 0x2b, 0x2e)
+                                theme::CARD_BG
                             } else {
                                 Color32::TRANSPARENT
                             };
@@ -2678,11 +2653,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                             ui.painter()
                                 .rect_filled(btn_rect, CornerRadius::same(6), bg);
 
-                            let text_color = if is_sel {
-                                Color32::WHITE
-                            } else {
-                                Color32::from_rgb(0xcc, 0xd0, 0xd8)
-                            };
+                            let text_color = if is_sel { theme::ON_DARK } else { theme::TEXT };
 
                             ui.painter().text(
                                 pos2(btn_rect.left() + 10.0, btn_rect.center().y),
@@ -2690,9 +2661,9 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                 phosphor_egui::regular::PACKAGE,
                                 FontId::proportional(13.0),
                                 if is_sel {
-                                    Color32::WHITE
+                                    theme::ON_DARK
                                 } else {
-                                    Color32::from_rgb(0x8e, 0x8e, 0x93)
+                                    theme::TEXT_MUTED
                                 },
                             );
 
@@ -2724,9 +2695,9 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                     phosphor_egui::regular::CHECK,
                                     FontId::proportional(12.0),
                                     if is_sel {
-                                        Color32::WHITE
+                                        theme::ON_DARK
                                     } else {
-                                        Color32::from_rgb(0x51, 0xee, 0xfc)
+                                        theme::ALLOY_CYAN
                                     },
                                 );
                             }
@@ -2749,14 +2720,11 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
     // Center Asset Table UI
     let col_h = 30.0;
     let table_hdr_rect = Rect::from_min_size(center_rect.min, vec2(center_rect.width(), col_h));
-    ui.painter().rect_filled(
-        table_hdr_rect,
-        CornerRadius::ZERO,
-        Color32::from_rgb(0x21, 0x21, 0x23),
-    );
+    ui.painter()
+        .rect_filled(table_hdr_rect, CornerRadius::ZERO, theme::CHROME_BG);
     ui.painter().line_segment(
         [table_hdr_rect.left_bottom(), table_hdr_rect.right_bottom()],
-        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+        Stroke::new(1.0, theme::BORDER),
     );
 
     let usable_w = (center_rect.width() - 12.0).max(100.0);
@@ -2814,7 +2782,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
             Align2::LEFT_CENTER,
             label_text,
             FontId::proportional(11.0),
-            Color32::from_rgb(0x8e, 0x8e, 0x93),
+            theme::TEXT_MUTED,
         );
         h_x += w;
     }
@@ -2845,13 +2813,13 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                     );
 
                     let bg = if is_sel {
-                        Color32::from_rgb(0x12, 0x69, 0xcc)
+                        theme::ALLOY_BLUE
                     } else if resp.hovered() {
-                        Color32::from_rgb(0x2d, 0x2d, 0x30)
+                        theme::CARD_HOVER
                     } else if row_idx % 2 == 1 {
-                        Color32::from_rgb(0x24, 0x24, 0x26)
+                        theme::CARD_BG
                     } else {
-                        Color32::from_rgb(0x1e, 0x1e, 0x1e)
+                        theme::CANVAS_BG
                     };
 
                     let row_clip = row_box.intersect(table_body_rect).intersect(center_rect);
@@ -2864,18 +2832,14 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                     // Subtle bottom row divider
                     ui.painter().with_clip_rect(row_clip).line_segment(
                         [row_box.left_bottom(), row_box.right_bottom()],
-                        Stroke::new(1.0, Color32::from_rgb(0x2c, 0x2c, 0x30)),
+                        Stroke::new(1.0, theme::BORDER),
                     );
 
-                    let text_color = if is_sel {
-                        Color32::WHITE
-                    } else {
-                        Color32::from_rgb(0xdd, 0xdd, 0xdd)
-                    };
+                    let text_color = if is_sel { theme::ON_DARK } else { theme::TEXT };
                     let dim_color = if is_sel {
-                        Color32::from_rgb(0xcc, 0xdd, 0xff)
+                        theme::ON_DARK
                     } else {
-                        Color32::from_rgb(0x8e, 0x8e, 0x93)
+                        theme::TEXT_MUTED
                     };
 
                     let mut cur_x = row_box.left();
@@ -3013,9 +2977,9 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                         elided_lic,
                         FontId::proportional(10.0),
                         if is_sel {
-                            Color32::WHITE
+                            theme::ON_DARK
                         } else {
-                            Color32::from_rgb(0x6d, 0x9a, 0xc7)
+                            theme::MIDI_IN_ARROW
                         },
                     );
 
@@ -3072,7 +3036,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                 egui::RichText::new(asset.name)
                                     .size(14.0)
                                     .strong()
-                                    .color(Color32::WHITE),
+                                    .color(theme::ON_DARK),
                             );
                             ui.add_space(2.0);
                             ui.label(
@@ -3081,12 +3045,12 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                     asset.pack_name, asset.format
                                 ))
                                 .size(11.0)
-                                .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                                .color(theme::TEXT_MUTED),
                             );
 
                             ui.add_space(10.0);
 
-                            // Waveform preview card (68px tall, #141416, 8px radius)
+                            // Waveform preview card (68px tall, 8px radius)
                             let (w_rect, _) = ui.allocate_exact_size(
                                 vec2(inspector_w - 28.0, 68.0),
                                 Sense::hover(),
@@ -3116,7 +3080,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                 );
                                 ui.painter().line_segment(
                                     [cell_r.left_bottom(), cell_r.right_bottom()],
-                                    Stroke::new(1.0, Color32::from_rgb(0x2e, 0x2e, 0x32)),
+                                    Stroke::new(1.0, theme::BORDER),
                                 );
                                 ui.horizontal(|ui| {
                                     ui.allocate_ui_with_layout(
@@ -3126,7 +3090,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                             ui.label(
                                                 egui::RichText::new(k)
                                                     .size(10.0)
-                                                    .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                                                    .color(theme::TEXT_MUTED),
                                             );
                                         },
                                     );
@@ -3137,7 +3101,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                             ui.label(
                                                 egui::RichText::new(v)
                                                     .size(10.5)
-                                                    .color(Color32::from_rgb(0xcc, 0xd0, 0xd8)),
+                                                    .color(theme::TEXT),
                                             );
                                         },
                                     );
@@ -3150,7 +3114,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                 egui::Label::new(
                                     egui::RichText::new(asset.description)
                                         .size(10.5)
-                                        .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                                        .color(theme::TEXT_MUTED),
                                 )
                                 .wrap_mode(egui::TextWrapMode::Wrap),
                             );
@@ -3173,13 +3137,13 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                     ui.painter().rect_filled(
                                         pb_r,
                                         CornerRadius::same(3),
-                                        Color32::from_rgb(0x14, 0x14, 0x16),
+                                        theme::CANVAS_BG,
                                     );
                                     let fill_w = pb_w * dl.percent.clamp(0.0, 1.0);
                                     ui.painter().rect_filled(
                                         Rect::from_min_size(pb_r.min, vec2(fill_w, 6.0)),
                                         CornerRadius::same(3),
-                                        Color32::from_rgb(0x12, 0x69, 0xcc),
+                                        theme::ALLOY_BLUE,
                                     );
                                     ui.add_space(4.0);
                                     ui.label(
@@ -3188,7 +3152,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                             dl.percent * 100.0
                                         ))
                                         .size(10.5)
-                                        .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                                        .color(theme::TEXT_MUTED),
                                     );
                                 } else {
                                     let dl_btn = ui.add(
@@ -3200,9 +3164,9 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                             ))
                                             .size(11.5)
                                             .strong()
-                                            .color(Color32::from_rgb(0x18, 0x18, 0x1a)),
+                                            .color(theme::CHROME_BG),
                                         )
-                                        .fill(Color32::WHITE)
+                                        .fill(theme::ON_DARK)
                                         .corner_radius(CornerRadius::same(6))
                                         .min_size(vec2(inspector_w - 28.0, 30.0)),
                                     );
@@ -3224,9 +3188,9 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                         ))
                                         .size(11.5)
                                         .strong()
-                                        .color(Color32::WHITE),
+                                        .color(theme::ON_DARK),
                                     )
-                                    .fill(Color32::from_rgb(0x12, 0x69, 0xcc))
+                                    .fill(theme::ALLOY_BLUE)
                                     .corner_radius(CornerRadius::same(6))
                                     .min_size(vec2(inspector_w - 28.0, 30.0)),
                                 );
@@ -3244,10 +3208,10 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                             tr("Make Default")
                                         ))
                                         .size(11.0)
-                                        .color(Color32::from_rgb(0xcc, 0xd0, 0xd8)),
+                                        .color(theme::TEXT),
                                     )
-                                    .fill(Color32::from_rgb(0x2b, 0x2b, 0x2e))
-                                    .stroke(Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)))
+                                    .fill(theme::CARD_BG)
+                                    .stroke(Stroke::new(1.0, theme::BORDER))
                                     .corner_radius(CornerRadius::same(6))
                                     .min_size(vec2(inspector_w - 28.0, 26.0)),
                                 );
@@ -3265,7 +3229,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                             tr("Remove")
                                         ))
                                         .size(10.5)
-                                        .color(Color32::from_rgb(0xff, 0x45, 0x3a)),
+                                        .color(theme::ACCENT_CRIMSON),
                                     )
                                     .fill(Color32::TRANSPARENT)
                                     .corner_radius(CornerRadius::same(6)),
@@ -3291,11 +3255,11 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
             sw: 10,
             se: 10,
         },
-        Color32::from_rgb(0x18, 0x18, 0x1a),
+        theme::CHROME_BG,
     );
     ui.painter().line_segment(
         [bottom_bar_rect.left_top(), bottom_bar_rect.right_top()],
-        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+        Stroke::new(1.0, theme::BORDER),
     );
 
     let cur_asset = sel_asset.unwrap_or(&SOUND_ASSETS[0]);
@@ -3336,14 +3300,14 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                         phosphor_egui::regular::PLAY
                     };
                     let (play_bg, play_fg) = if ui_st.is_playing {
-                        (Color32::from_rgb(0x12, 0x69, 0xcc), Color32::WHITE)
+                        (theme::ALLOY_BLUE, theme::ON_DARK)
                     } else {
-                        (Color32::from_rgb(0x2b, 0x2b, 0x2e), Color32::WHITE)
+                        (theme::CARD_BG, theme::ON_DARK)
                     };
                     let play_btn = ui.add(
                         egui::Button::new(egui::RichText::new(play_icon).size(14.0).color(play_fg))
                             .fill(play_bg)
-                            .stroke(Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)))
+                            .stroke(Stroke::new(1.0, theme::BORDER))
                             .corner_radius(CornerRadius::same(6))
                             .min_size(vec2(30.0, 30.0)),
                     );
@@ -3377,10 +3341,10 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                         egui::Button::new(
                             egui::RichText::new(phosphor_egui::regular::STOP)
                                 .size(13.0)
-                                .color(Color32::WHITE),
+                                .color(theme::ON_DARK),
                         )
-                        .fill(Color32::from_rgb(0x2b, 0x2b, 0x2e))
-                        .stroke(Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)))
+                        .fill(theme::CARD_BG)
+                        .stroke(Stroke::new(1.0, theme::BORDER))
                         .corner_radius(CornerRadius::same(6))
                         .min_size(vec2(30.0, 30.0)),
                     );
@@ -3397,13 +3361,13 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                             egui::RichText::new(phosphor_egui::regular::ARROWS_CLOCKWISE)
                                 .size(13.0)
                                 .color(if ui_st.is_looping {
-                                    Color32::from_rgb(0x51, 0xee, 0xfc)
+                                    theme::ALLOY_CYAN
                                 } else {
-                                    Color32::from_rgb(0x8e, 0x8e, 0x93)
+                                    theme::TEXT_MUTED
                                 }),
                         )
-                        .fill(Color32::from_rgb(0x2b, 0x2b, 0x2e))
-                        .stroke(Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)))
+                        .fill(theme::CARD_BG)
+                        .stroke(Stroke::new(1.0, theme::BORDER))
                         .corner_radius(CornerRadius::same(6))
                         .min_size(vec2(30.0, 30.0)),
                     );
@@ -3437,15 +3401,12 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                     );
 
                     let (time_rect, _) = ui.allocate_exact_size(vec2(92.0, 30.0), Sense::hover());
-                    ui.painter().rect_filled(
-                        time_rect,
-                        CornerRadius::same(6),
-                        Color32::from_rgb(0x14, 0x14, 0x16),
-                    );
+                    ui.painter()
+                        .rect_filled(time_rect, CornerRadius::same(6), theme::CANVAS_BG);
                     ui.painter().rect_stroke(
                         time_rect,
                         CornerRadius::same(6),
-                        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+                        Stroke::new(1.0, theme::BORDER),
                         StrokeKind::Inside,
                     );
                     ui.painter().text(
@@ -3453,7 +3414,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                         Align2::CENTER_CENTER,
                         time_str,
                         FontId::monospace(11.5),
-                        Color32::from_rgb(0x51, 0xee, 0xfc),
+                        theme::ALLOY_CYAN,
                     );
 
                     ui.add_space(8.0);
@@ -3462,10 +3423,10 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                         egui::Button::new(
                             egui::RichText::new(if ui_st.is_stereo { "Stereo" } else { "Mono" })
                                 .size(10.5)
-                                .color(Color32::from_rgb(0x6d, 0x9a, 0xc7)),
+                                .color(theme::MIDI_IN_ARROW),
                         )
-                        .fill(Color32::from_rgb(0x2b, 0x2b, 0x2e))
-                        .stroke(Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)))
+                        .fill(theme::CARD_BG)
+                        .stroke(Stroke::new(1.0, theme::BORDER))
                         .corner_radius(CornerRadius::same(6))
                         .min_size(vec2(54.0, 30.0)),
                     );
@@ -3559,7 +3520,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                             cur_dur
                         ))
                         .size(11.0)
-                        .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                        .color(theme::TEXT_MUTED),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let status_str = if ui_st.is_playing {
@@ -3569,9 +3530,9 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                         };
                         ui.label(egui::RichText::new(status_str).size(11.0).color(
                             if ui_st.is_playing {
-                                Color32::from_rgb(0x51, 0xee, 0xfc)
+                                theme::ALLOY_CYAN
                             } else {
-                                Color32::from_rgb(0x8e, 0x8e, 0x93)
+                                theme::TEXT_MUTED
                             },
                         ));
                     });
@@ -3584,7 +3545,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
     ui.painter().rect_stroke(
         win_rect,
         CornerRadius::same(10),
-        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+        Stroke::new(1.0, theme::BORDER),
         StrokeKind::Inside,
     );
 
@@ -3595,11 +3556,15 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
 }
 
 pub fn show_manager_window(ctx: &egui::Context, s: &mut UiState) {
+    crate::sound_packs::poll(s, ctx);
     if !s.show_sound_library_manager {
         return;
     }
 
-    if std::env::var("PROWAVE_SHOT_SCENE").as_deref() == Ok("sound-library") {
+    if matches!(
+        std::env::var("PROWAVE_SHOT_SCENE").as_deref(),
+        Ok("sound-library" | "sample-packs")
+    ) {
         let mut close = false;
         let is_max = false;
         egui::Window::new("Dōri Sound Library")
@@ -3616,6 +3581,7 @@ pub fn show_manager_window(ctx: &egui::Context, s: &mut UiState) {
             .show(ctx, |ui| {
                 render_sound_library_body(ui, s, &mut close, is_max);
             });
+        crate::sound_packs::show(ctx, &mut s.sample_packs);
         return;
     }
 
@@ -3630,6 +3596,14 @@ pub fn show_manager_window(ctx: &egui::Context, s: &mut UiState) {
         .with_has_shadow(false);
 
     ctx.show_viewport_immediate(viewport_id, builder, |ctx, _class| {
+        let paths = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|file| file.path().to_path_buf())
+                .collect()
+        });
+        crate::sound_packs::take_zips(ctx, s, paths);
         let mut visuals = ctx.global_style().visuals.clone();
         visuals.window_shadow = egui::epaint::Shadow::NONE;
         visuals.popup_shadow = egui::epaint::Shadow::NONE;
@@ -3656,6 +3630,7 @@ pub fn show_manager_window(ctx: &egui::Context, s: &mut UiState) {
             .show(ctx, |ui| {
                 render_sound_library_body(ui, s, &mut close, is_max);
             });
+        crate::sound_packs::show(ctx, &mut s.sample_packs);
 
         handle_edge_resizing(ctx, ctx.content_rect());
 

@@ -75,6 +75,7 @@ pub struct EngineSync {
     bass808s: Vec<Option<prowave_engine::Bass808Spec>>,
     /// The Marbble Synth / Sampler each track was last given, by track.
     marbble_insts: Vec<Option<crate::model::MarbbleInstUse>>,
+    studio_instruments: std::collections::HashMap<usize, crate::studio_playback::Playback>,
     /// The hosted instrument plugin each track was last given, by track (`0`: none).
     hosted_instruments: Vec<u32>,
     /// Which tracks the engine was told are external, by track.
@@ -937,6 +938,7 @@ impl EngineSync {
             pianos: Vec::new(),
             bass808s: Vec::new(),
             marbble_insts: Vec::new(),
+            studio_instruments: std::collections::HashMap::new(),
             hosted_instruments: Vec::new(),
             externals: Vec::new(),
             controls: Vec::new(),
@@ -996,6 +998,25 @@ impl EngineSync {
         if self.live_owners.iter().copied().ne(owners()) {
             if !self.send(Command::ClearLiveCells) {
                 return false;
+            }
+            let moved: Vec<_> = self
+                .studio_instruments
+                .iter()
+                .filter_map(|(&index, job)| {
+                    let owner = p.tracks.get(index).map(|t| t.live_cells.id());
+                    (owner != job.owner()).then_some((index, job.installed()))
+                })
+                .collect();
+            for (index, installed) in moved {
+                if installed
+                    && !self.send(Command::SetTrackSoundFont {
+                        track: index as u16,
+                        player: None,
+                    })
+                {
+                    return false;
+                }
+                self.studio_instruments.remove(&index);
             }
             self.live_owners = owners().collect();
         }
@@ -1134,8 +1155,82 @@ impl EngineSync {
         // SoundFont instruments: a track's player is made again whenever its file or preset
         // changes. A file that cannot be played is logged and the track plays its synth patch.
         let sample_rate = self.engine.sample_rate() as f32;
+        let mut loading = self
+            .studio_instruments
+            .values()
+            .any(crate::studio_playback::Playback::loading);
         for (i, t) in p.tracks.iter().enumerate().take(MAX_TRACKS) {
             let external = t.kind == TrackKind::ExternalMidi;
+            let studio = t
+                .studio_inst
+                .as_ref()
+                .filter(|_| t.kind == TrackKind::Instrument && !t.instrument_bypass)
+                .and_then(|doc| {
+                    prowave_engine::studio_instrument::Kind::from_id(&doc.id)
+                        .map(|kind| (kind, doc))
+                });
+            if let Some((kind, doc)) = studio {
+                use crate::studio_playback::Progress;
+                let job = self.studio_instruments.entry(i).or_default();
+                let owner = t.live_cells.id();
+                let (progress, warning) = job.sync(
+                    i as u16,
+                    owner,
+                    kind,
+                    doc,
+                    sample_rate as u32,
+                    !loading || job.loading(),
+                    |cmd| self.engine.send(cmd),
+                );
+                loading |= job.loading();
+                if let Some(warning) = warning {
+                    tracing::warn!("Built-in instrument on {}: {warning}", t.name);
+                }
+                self.retry |= !matches!(progress, Progress::Ready);
+                if matches!(progress, Progress::QueueFull) {
+                    break;
+                }
+                if job.installed() {
+                    self.soundfont_jobs.remove(&i);
+                    self.drum_jobs.remove(&i);
+                    self.sampler_jobs.remove(&i);
+                    self.forget_deepwater(i);
+                    if let Some(slot) = self.soundfonts.get_mut(i) {
+                        *slot = None;
+                    }
+                    if let Some(slot) = self.drum_kits.get_mut(i) {
+                        *slot = None;
+                    }
+                    if let Some(slot) = self.samplers.get_mut(i) {
+                        *slot = None;
+                    }
+                    if let Some(slot) = self.pianos.get_mut(i) {
+                        *slot = None;
+                    }
+                    if let Some(slot) = self.bass808s.get_mut(i) {
+                        *slot = None;
+                    }
+                    if let Some(slot) = self.marbble_insts.get_mut(i) {
+                        *slot = None;
+                    }
+                    if let Some(slot) = self.hosted_instruments.get_mut(i) {
+                        *slot = 0;
+                    }
+                }
+                continue;
+            }
+            if self
+                .studio_instruments
+                .get(&i)
+                .is_some_and(|job| job.installed())
+                && !self.send(Command::SetTrackSoundFont {
+                    track: i as u16,
+                    player: None,
+                })
+            {
+                break;
+            }
+            self.studio_instruments.remove(&i);
             // A Drum Machine wins over a Sampler, an Electric Piano and a SoundFont; its sample
             // pads are read in the background, and its pad settings move while it plays.
             if let Some(drums) = t.drums.as_ref().filter(|_| !external) {
@@ -2184,6 +2279,7 @@ mod tests {
             deepwater: None,
             bass808: None,
             marbble_inst: None,
+            studio_inst: None,
             instrument_bypass: false,
             hosted_instrument: 0,
             summing_stack: false,

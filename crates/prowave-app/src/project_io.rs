@@ -568,6 +568,8 @@ pub fn to_doc(p: &Project) -> (ProjectDoc, Vec<MediaFile>) {
                 sampler: t.sampler.as_ref().map(sampler_doc),
                 epiano: t.epiano.map(|e| e.params.to_vec()),
                 drums: t.drums.as_ref().map(drums_doc),
+                studio_instrument: t.studio_inst.clone(),
+                instrument_bypass: t.instrument_bypass,
                 hosted_instrument: if t.hosted_instrument != 0 {
                     crate::hosted_plugins::info(t.hosted_instrument).map(|info| {
                         prowave_project::PluginDoc {
@@ -1201,7 +1203,16 @@ pub fn from_doc(doc: &ProjectDoc, media_dir: &Path, ctx: &egui::Context) -> (Pro
             drums: drums_of(t),
             bass808: None,
             marbble_inst: None,
-            instrument_bypass: false,
+            studio_inst: t.studio_instrument.as_ref().and_then(|instrument| {
+                use prowave_engine::studio_instrument::Kind;
+                if Kind::from_id(&instrument.id).is_some() && t.kind == TrackKindDoc::Instrument {
+                    Some(instrument.clone())
+                } else {
+                    tracing::warn!("Unknown built-in instrument: {}", instrument.id);
+                    None
+                }
+            }),
+            instrument_bypass: t.instrument_bypass,
             hosted_instrument: hosted_instrument_of(t),
             deepwater: t.deepwater.as_ref().map(|d| crate::model::DeepwaterUse {
                 sample: Some(d.sample.clone()).filter(|s| !s.is_empty()),
@@ -2984,6 +2995,30 @@ pub(crate) mod tests {
         assert_eq!(audio.regions.len(), 2);
         assert!(audio.regions.iter().all(|r| r.audio.is_some()));
         assert_eq!(audio.regions[1].start_bar, 9.0);
+    }
+
+    #[test]
+    fn studio_instruments_round_trip_the_sample_map_parameters_and_bypass() {
+        use prowave_engine::studio_instrument::{Kind, SAMPLE_PARAM};
+
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut project = Project::empty();
+        let track = project.add_track(TrackKind::Instrument);
+        let t = &mut project.tracks[track];
+        crate::studio_ui::select(t, Kind::ElectricKeys);
+        t.instrument_bypass = true;
+        let doc = t.studio_inst.as_mut().unwrap();
+        doc.sample_map = Some(dir.path().join("Keys.sfz"));
+        doc.params.extend([(3, 0.25), (SAMPLE_PARAM, -4.0)]);
+        let saved = save_project(&project, &dir.path().join("keys")).unwrap();
+        let (reopened, warnings) = open_project(&saved, &ctx).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(
+            reopened.tracks[track].studio_inst,
+            project.tracks[track].studio_inst
+        );
+        assert!(reopened.tracks[track].instrument_bypass);
     }
 
     #[test]

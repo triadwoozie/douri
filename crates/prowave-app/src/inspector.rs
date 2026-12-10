@@ -94,6 +94,7 @@ fn use_soundfont_file(p: &mut Project, ti: usize, path: String) {
 }
 
 pub(crate) fn use_soundfont(p: &mut Project, ti: usize, source: SoundFontUse) {
+    p.tracks[ti].clear_studio_instrument();
     p.tracks[ti].soundfont = Some(source);
     p.tracks[ti].epiano = None;
     p.tracks[ti].sampler = None;
@@ -150,6 +151,7 @@ fn key_name(key: u8) -> String {
 
 /// Makes the track play the Sampler with `source`, and not a SoundFont or the Electric Piano.
 pub(crate) fn use_sampler(p: &mut Project, ti: usize, source: crate::sampler_load::SamplerSource) {
+    p.tracks[ti].clear_studio_instrument();
     p.tracks[ti].sampler = Some(crate::model::SamplerUse::new(source));
     p.tracks[ti].soundfont = None;
     p.tracks[ti].epiano = None;
@@ -2282,7 +2284,12 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                                             .map(|inf| inf.name.to_string())
                                     });
                                 let hosted_inst = p.tracks[ti].hosted_instrument;
+                                let studio = crate::studio_ui::kind(&p.tracks[ti]);
                                 let shown = match (&current, piano) {
+                                    _ if studio.is_some() => studio
+                                        .map(crate::studio_ui::name)
+                                        .unwrap_or_default()
+                                        .to_owned(),
                                     _ if hosted_inst != 0 => {
                                         crate::hosted_plugins::name(hosted_inst).to_string()
                                     }
@@ -2309,7 +2316,9 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                                     popup(ui, &g_upper, rect, "soundfont", &shown, true)
                                 {
                                     if resp.double_clicked() {
-                                        if hosted_inst != 0 {
+                                        if studio.is_some() {
+                                            s.studio_editor.open(&p.tracks[ti]);
+                                        } else if hosted_inst != 0 {
                                             s.mixer.inst_window = Some(ti);
                                             s.mixer.fx_window = None;
                                             s.mixer.plugin_controls = false;
@@ -2322,6 +2331,20 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                                         }
                                     }
                                     egui::Popup::menu(&resp).show(|ui| {
+                                        if crate::studio_ui::menu(ui, &mut p.tracks[ti]) {
+                                            s.studio_editor.open(&p.tracks[ti]);
+                                            ui.close();
+                                        }
+                                        if studio.is_some() {
+                                            if ui.button(tr("Edit Instrument…")).clicked() {
+                                                s.studio_editor.open(&p.tracks[ti]);
+                                                ui.close();
+                                            }
+                                            if ui.button(tr("No Plug-in")).clicked() {
+                                                p.tracks[ti].clear_studio_instrument();
+                                                ui.close();
+                                            }
+                                        }
                                         if ui.button(tr("Choose SoundFont…")).clicked() {
                                             if let Some(path) = rfd::FileDialog::new()
                                                 .add_filter("SoundFont", &["sf2", "SF2"])
@@ -2356,6 +2379,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                                             ui.close();
                                         }
                                         if ui.button(tr("Electric Piano")).clicked() {
+                                            p.tracks[ti].clear_studio_instrument();
                                             p.tracks[ti].epiano =
                                                 Some(crate::model::EPianoUse::default());
                                             p.tracks[ti].soundfont = None;
@@ -2367,6 +2391,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                                             ui.close();
                                         }
                                         if ui.button("Deepwater").clicked() {
+                                            p.tracks[ti].clear_studio_instrument();
                                             p.tracks[ti].deepwater =
                                                 Some(crate::model::DeepwaterUse::default());
                                             p.tracks[ti].epiano = None;
@@ -2391,6 +2416,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                                         }
                                         ui.separator();
                                         if ui.button("808 Bass").clicked() {
+                                            p.tracks[ti].clear_studio_instrument();
                                             p.tracks[ti].bass808 =
                                                 Some(prowave_engine::Bass808Spec::default());
                                             p.tracks[ti].soundfont = None;
@@ -2422,6 +2448,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                                                     .is_some_and(|m| m.id == info.id);
                                                 if ui.selectable_label(active, info.name).clicked()
                                                 {
+                                                    p.tracks[ti].clear_studio_instrument();
                                                     p.tracks[ti].marbble_inst = Some(
                                                         crate::model::MarbbleInstUse::new(info.id),
                                                     );
@@ -2455,6 +2482,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                                         });
                                         ui.separator();
                                         if ui.button(tr("Drum Machine")).clicked() {
+                                            p.tracks[ti].clear_studio_instrument();
                                             p.tracks[ti].drums =
                                                 Some(crate::drum_kit::DrumsUse::new());
                                             p.tracks[ti].sampler = None;
@@ -2497,6 +2525,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                                                     {
                                                         let slot =
                                                             crate::hosted_plugins::add(inst, None);
+                                                        p.tracks[ti].clear_studio_instrument();
                                                         p.tracks[ti].hosted_instrument = slot;
                                                         p.tracks[ti].soundfont = None;
                                                         p.tracks[ti].sampler = None;
@@ -2529,6 +2558,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                                                     {
                                                         let slot =
                                                             crate::hosted_plugins::add(inst, None);
+                                                        p.tracks[ti].clear_studio_instrument();
                                                         p.tracks[ti].hosted_instrument = slot;
                                                         p.tracks[ti].soundfont = None;
                                                         p.tracks[ti].sampler = None;

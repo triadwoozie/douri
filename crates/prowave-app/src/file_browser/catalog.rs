@@ -115,6 +115,7 @@ pub(super) enum Kind {
     Vocal,
     Instrument,
     Loop,
+    PackedSample,
     Other,
 }
 
@@ -164,6 +165,7 @@ pub(super) struct Row {
     pub uses: Option<usize>,
     pub missing: bool,
     pub tags: Option<apple_loops::LoopTags>,
+    pub audition: Option<PathBuf>,
 }
 
 impl Row {
@@ -191,6 +193,7 @@ impl Row {
             uses: None,
             missing: false,
             tags: None,
+            audition: None,
         }
     }
 
@@ -687,7 +690,25 @@ fn directory(
         }
         let path = entry.path();
         let user_loop = path.parent() == Some(request.loops_dir.as_path());
-        let supported = Kind::of(&path, user_loop);
+        let packed =
+            path.strip_prefix(&request.loops_dir)
+                .ok()
+                .is_some_and(|relative| {
+                    let mut components = relative.components();
+                    components.next().is_some_and(|c| {
+                        crate::user_loops::is_pack_folder(Path::new(c.as_os_str()))
+                    }) && components
+                        .next()
+                        .is_some_and(|c| c.as_os_str() == "loops" || c.as_os_str() == "one-shots")
+                        && components.count() == 1
+                });
+        let supported = Kind::of(&path, user_loop || packed).map(|kind| {
+            if packed && kind == Kind::Loop {
+                Kind::PackedSample
+            } else {
+                kind
+            }
+        });
         let Ok(file_type) = entry.file_type() else {
             listing.incomplete = true;
             continue;
@@ -733,12 +754,40 @@ fn directory(
         } else {
             continue;
         };
-        if request.loops_only && !matches!(kind, Kind::Folder | Kind::Audio | Kind::Loop) {
+        if request.loops_only
+            && !matches!(
+                kind,
+                Kind::Folder | Kind::Audio | Kind::Loop | Kind::PackedSample
+            )
+        {
             continue;
         }
         let mut row = Row::file(path, kind);
         row.metadata(&metadata);
-        if request.loops_only
+        if kind == Kind::PackedSample {
+            let Some(entry) = row.key.path().and_then(crate::user_loops::read_entry) else {
+                listing.incomplete = true;
+                continue;
+            };
+            row.name = entry.name;
+            row.folded = row.name.to_lowercase();
+            row.audition = entry.source_audio;
+            row.tags = Some(apple_loops::LoopTags {
+                category: entry.descriptors.first().cloned().unwrap_or_default(),
+                genre: entry.genre,
+                subcategory: entry.pack.unwrap_or_default(),
+                descriptors: entry.descriptors,
+                key: entry.key,
+                key_type: match entry.scale {
+                    crate::user_loops::ScaleKind::Any => "",
+                    crate::user_loops::ScaleKind::Major => "major",
+                    crate::user_loops::ScaleKind::Minor => "minor",
+                }
+                .into(),
+                tempo: (entry.tempo > 0.0).then_some(entry.tempo),
+                ..Default::default()
+            });
+        } else if request.loops_only
             && row
                 .key
                 .path()
@@ -888,6 +937,51 @@ mod tests {
         assert_eq!(shown.columns[0].1.len(), 1);
         assert!(shown.columns[0].1[0].location.ends_with("Drums"));
         assert_eq!(run(true).columns[0].1.len(), 5);
+    }
+
+    #[test]
+    fn imported_sample_matches_tags_and_previews_the_managed_audio() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("pack-Breaks-1/one-shots");
+        let audio = dir.join(".media/00000.wav");
+        fs::create_dir_all(audio.parent().unwrap()).unwrap();
+        fs::write(&audio, b"fixture").unwrap();
+        let entry = dir.join("00000.json");
+        fs::write(
+            &entry,
+            serde_json::to_vec(&serde_json::json!({
+                "id": "1-00000", "name": "Vintage Hit",
+                "loop_type": crate::user_loops::LoopKind::OneShot,
+                "scale": crate::user_loops::ScaleKind::Minor, "genre": "", "key": "D", "tempo": 120.0,
+                "descriptors": ["Snare"], "characters": [], "length_beats": 2.0,
+                "notes": [], "source_audio": audio, "slice_frames": [], "pack": "Breaks"
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let listing = scan(
+            Request {
+                source: Source::Directories(vec![temp.path().into()]),
+                search: Search {
+                    text: "snare".into(),
+                    ..Default::default()
+                },
+                sort: Sort::default(),
+                hidden: false,
+                loops_only: true,
+                loops_dir: temp.path().into(),
+            },
+            || false,
+        );
+        let rows = &listing.columns[0].1;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].kind, Kind::PackedSample);
+        assert_eq!(rows[0].key.path(), Some(entry.as_path()));
+        assert_eq!(rows[0].audition.as_ref(), Some(&audio));
+        assert_eq!(
+            rows[0].tags.as_ref().unwrap().summary(),
+            "120 BPM · Dm · Snare"
+        );
     }
 
     #[test]

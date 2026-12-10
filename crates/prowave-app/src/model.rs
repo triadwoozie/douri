@@ -1012,6 +1012,7 @@ pub struct Track {
     pub bass808: Option<prowave_engine::Bass808Spec>,
     /// A Marbble synthesizer or sampler (`Tre`, `Sei`, `Cinque`, `Uno`, `Sedici`, `Onda`, `Sampler`).
     pub marbble_inst: Option<MarbbleInstUse>,
+    pub studio_inst: Option<prowave_project::StudioInstrumentDoc>,
     /// Whether the track's Software Instrument slot is bypassed without unloading it.
     pub instrument_bypass: bool,
     /// A hosted CLAP, VST3 or Audio Unit instrument plug-in: its slot in `hosted_plugins`, or 0.
@@ -1094,6 +1095,12 @@ pub struct SoundFontUse {
 }
 
 impl Track {
+    pub(crate) fn clear_studio_instrument(&mut self) {
+        if self.studio_inst.take().is_some() {
+            self.instrument_bypass = false;
+        }
+    }
+
     /// Smallest and largest individual height factor.
     pub const MIN_HEIGHT: f32 = 0.5;
     pub const MAX_HEIGHT: f32 = 6.0;
@@ -1148,6 +1155,7 @@ impl Track {
             drums: None,
             bass808: None,
             marbble_inst: None,
+            studio_inst: None,
             instrument_bypass: false,
             hosted_instrument: 0,
             midi_in_port: None,
@@ -1476,6 +1484,7 @@ impl Project {
             drums: None,
             bass808: None,
             marbble_inst: None,
+            studio_inst: None,
             instrument_bypass: false,
             hosted_instrument: 0,
             midi_in_port: None,
@@ -1558,6 +1567,7 @@ impl Project {
             drums: None,
             bass808: None,
             marbble_inst: None,
+            studio_inst: None,
             instrument_bypass: false,
             hosted_instrument: 0,
             midi_in_port: None,

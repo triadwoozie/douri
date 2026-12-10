@@ -149,6 +149,7 @@ mod signature_track;
 mod smart_tempo;
 mod snap_grid;
 pub mod sound_library;
+mod sound_packs;
 mod soundfonts;
 mod space_designer_ui;
 pub mod spectrogram_view;
@@ -156,6 +157,8 @@ mod stack_dialog;
 pub mod start_screen;
 pub mod stems_ui;
 mod step_editor;
+mod studio_playback;
+mod studio_ui;
 mod sync_menu;
 mod sysex;
 mod take_pack;
@@ -436,6 +439,7 @@ pub struct UiState {
     pub show_bass808: Option<usize>,
     /// The track whose Marbble Synth / Sampler window is open.
     pub show_marbble_inst: Option<usize>,
+    pub studio_editor: studio_ui::Editor,
     /// MultiMeter analyzer window is open.
     pub show_multimeter: bool,
     pub(crate) command_finder: command_finder::Finder,
@@ -461,6 +465,7 @@ pub struct UiState {
     pub show_about: bool,
     /// Dōri Sound Library Manager window is open.
     pub show_sound_library_manager: bool,
+    pub sample_packs: sound_packs::Panel,
     /// Window > Get Free Plug-ins installer window.
     pub free_plugins: free_plugins::FreePlugins,
     /// Modal opened when dropping audio onto the Track Header gutter.
@@ -655,6 +660,7 @@ impl UiState {
             drum_folder: None,
             show_bass808: None,
             show_marbble_inst: None,
+            studio_editor: studio_ui::Editor::default(),
             show_multimeter: false,
             command_finder: command_finder::Finder::default(),
             manual_viewer: manual_viewer::ManualViewer::default(),
@@ -670,6 +676,7 @@ impl UiState {
             mcp_port: 38420,
             show_about: false,
             show_sound_library_manager: false,
+            sample_packs: sound_packs::Panel::default(),
             measured_roundtrip: None,
             open_url: None,
             about_icon: None,
@@ -1796,7 +1803,7 @@ impl App {
         });
         if !dropped.is_empty() {
             self.ui.chooser = None;
-            for path in dropped {
+            for path in sound_packs::take_zips(ctx, &mut self.ui, dropped) {
                 self.import(&path, ctx);
             }
         }
@@ -1958,7 +1965,7 @@ impl eframe::App for App {
         let drop_pos = ctx.input(|i| i.pointer.hover_pos().or(i.pointer.interact_pos()));
         let over_headers = drop_pos
             .is_some_and(|pos| self.ui.tracks_headers_rect.is_some_and(|r| r.contains(pos)));
-        for path in dropped {
+        for path in sound_packs::take_zips(&ctx, &mut self.ui, dropped) {
             if aria_track::accept_drop(&ctx, drop_pos, &path, &mut self.ui) {
                 continue;
             }
@@ -2662,6 +2669,16 @@ impl eframe::App for App {
         drum_machine_ui::show(&ctx, &mut self.project, &mut self.ui);
         bass808_ui::show(&ctx, &mut self.project, &mut self.ui);
         marbble_panel_host::show_track_instrument_window(&ctx, &mut self.project, &mut self.ui);
+        if let Some(track) = self
+            .ui
+            .mixer
+            .show_studio_inst
+            .take()
+            .and_then(|i| self.project.tracks.get(i))
+        {
+            self.ui.studio_editor.open(track);
+        }
+        studio_ui::show(&ctx, &mut self.project, &mut self.ui);
         multimeter::show(&ctx, &mut self.ui.show_multimeter, &meters, &mut self.sync);
         command_finder::show(&ctx, &mut self.project, &mut self.ui);
         eclipsa_ui::show(&ctx, &mut self.project, &mut self.ui);
@@ -4276,6 +4293,27 @@ fn main() -> eframe::Result {
             if scene == "sound-library" {
                 app.ui.show_sound_library_manager = true;
             }
+            if measuring && scene == "sample-packs" {
+                app.ui.show_sound_library_manager = true;
+                app.ui.sample_packs.open();
+            }
+            if measuring {
+                use prowave_engine::studio_instrument::Kind;
+                let studio = match scene.as_str() {
+                    "alchemist-matrix" => Some(Kind::Alchemist),
+                    _ => Kind::from_id(&scene),
+                };
+                if let Some(kind) = studio {
+                    let ti = app.project.add_track(model::TrackKind::Instrument);
+                    let track = &mut app.project.tracks[ti];
+                    track.name = studio_ui::name(kind).into();
+                    studio_ui::select(track, kind);
+                    app.ui.studio_editor.open(track);
+                    if scene == "alchemist-matrix" {
+                        app.ui.studio_editor.show_matrix_for_capture(track);
+                    }
+                }
+            }
             if !no_chooser_flag && !has_project_arg {
                 app.ui.chooser = Some(start_screen::Chooser::default());
             }
@@ -4382,7 +4420,14 @@ fn resolve_pending_drops(
         if let Some(pos) = release_pos {
             if s.tracks_timeline_rect.is_some_and(|r| r.contains(pos)) {
                 let beat = s.tracks_drop_beat.unwrap_or(0.0);
-                let _ = user_loops::instantiate_user_loop_at_beat(p, &ul, beat);
+                s.status = user_loops::instantiate_user_loop_at_beat(
+                    p,
+                    &ul,
+                    s.browser_drop_track,
+                    beat,
+                    ctx,
+                )
+                .err();
             }
         }
     }
@@ -4572,6 +4617,7 @@ mod tests {
             }],
             source_audio: None,
             slice_frames: Vec::new(),
+            pack: None,
         });
         let ctx = egui::Context::default();
         super::resolve_pending_drops(&ctx, &mut p, &mut s, Some(egui::pos2(500.0, 300.0)));

@@ -2515,6 +2515,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
+name = "lg-audio"
+version = "0.1.9-alpha"
+source = "git+https://github.com/bramble-apps/echoes-pro-studio?rev=55d5f86d6c2c4f797e05e252fdf323df81599dd4#55d5f86d6c2c4f797e05e252fdf323df81599dd4"
+dependencies = [
+ "symphonia",
+]
+
+[[package]]
 name = "lg-core"
 version = "0.1.9-alpha"
 source = "git+https://github.com/bramble-apps/echoes-pro-studio?rev=55d5f86d6c2c4f797e05e252fdf323df81599dd4#55d5f86d6c2c4f797e05e252fdf323df81599dd4"
@@ -2522,6 +2530,38 @@ dependencies = [
  "cfb",
  "plist",
  "uuid",
+]
+
+[[package]]
+name = "lg-dsp"
+version = "0.1.9-alpha"
+source = "git+https://github.com/bramble-apps/echoes-pro-studio?rev=55d5f86d6c2c4f797e05e252fdf323df81599dd4#55d5f86d6c2c4f797e05e252fdf323df81599dd4"
+
+[[package]]
+name = "lg-fx"
+version = "0.1.9-alpha"
+source = "git+https://github.com/bramble-apps/echoes-pro-studio?rev=55d5f86d6c2c4f797e05e252fdf323df81599dd4#55d5f86d6c2c4f797e05e252fdf323df81599dd4"
+dependencies = [
+ "lg-dsp",
+]
+
+[[package]]
+name = "lg-sounds"
+version = "0.1.9-alpha"
+source = "git+https://github.com/bramble-apps/echoes-pro-studio?rev=55d5f86d6c2c4f797e05e252fdf323df81599dd4#55d5f86d6c2c4f797e05e252fdf323df81599dd4"
+
+[[package]]
+name = "lg-synth"
+version = "0.1.9-alpha"
+source = "git+https://github.com/bramble-apps/echoes-pro-studio?rev=55d5f86d6c2c4f797e05e252fdf323df81599dd4#55d5f86d6c2c4f797e05e252fdf323df81599dd4"
+dependencies = [
+ "lg-audio",
+ "lg-dsp",
+ "lg-fx",
+ "lg-sounds",
+ "memmap2",
+ "rustysynth",
+ "symphonia",
 ]
 
 [[package]]
@@ -3783,6 +3823,9 @@ dependencies = [
  "chip-dsp",
  "circuit-dsp",
  "cpal",
+ "lg-dsp",
+ "lg-sounds",
+ "lg-synth",
  "marbble-dsp",
  "memmap2",
  "mi-dsp",
@@ -4985,7 +5028,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.5",
  "windows-sys 0.61.2",

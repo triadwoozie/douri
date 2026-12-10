@@ -36,7 +36,7 @@ impl Landing {
 impl Media {
     pub(super) fn accepts_track(&self, kind: TrackKind) -> bool {
         match self {
-            Self::File(_, Kind::Audio) => kind == TrackKind::Audio,
+            Self::File(_, Kind::Audio | Kind::PackedSample) => kind == TrackKind::Audio,
             Self::MidiRegion(..) | Self::File(_, Kind::Midi) => midi_file::accepts_placement(kind),
             Self::File(_, Kind::Instrument) => kind == TrackKind::Instrument,
             _ => false,
@@ -115,10 +115,11 @@ impl App {
                 Some(trf("Imported MIDI parts: {}", &[&n]))
             }),
             Kind::Instrument => import_instrument(p, &path, track).map(|()| None),
-            Kind::Loop => std::fs::read(&path)
-                .map_err(|e| e.to_string())
-                .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|e| e.to_string()))
-                .and_then(|entry| user_loops::instantiate_user_loop_at_beat(p, &entry, beat))
+            Kind::Loop | Kind::PackedSample => user_loops::read_entry(&path)
+                .ok_or_else(|| tr("Cannot read this loop entry").to_owned())
+                .and_then(|entry| {
+                    user_loops::instantiate_user_loop_at_beat(p, &entry, track, beat, ctx)
+                })
                 .map(|ti| {
                     p.song_rev += 1;
                     if let Some(r) = p.tracks[ti].regions.len().checked_sub(1) {

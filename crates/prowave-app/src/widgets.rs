@@ -754,11 +754,11 @@ pub fn daw_xy_pad(
     accent: Color32,
 ) -> bool {
     let g = ui.painter();
-    g.rect_filled(rect, 4.0, Color32::from_rgb(0x13, 0x14, 0x18));
+    g.rect_filled(rect, 4.0, crate::theme::CANVAS_BG);
     g.rect_stroke(
         rect,
         4.0,
-        Stroke::new(1.0, Color32::from_rgb(0x28, 0x2a, 0x30)),
+        crate::theme::BORDER_STROKE,
         egui::StrokeKind::Inside,
     );
 

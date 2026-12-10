@@ -93,6 +93,7 @@ pub use crate::plugin::PluginInstrument;
 
 /// One track's SoundFont instrument: a synthesizer set to one preset. Make it with
 /// [`SfPlayer::new`] off the audio thread.
+#[derive(Default)]
 pub struct SfPlayer {
     synth: Option<Synthesizer>,
     /// The Sampler, when this player is one (`SfPlayer::sampler`).
@@ -105,6 +106,8 @@ pub struct SfPlayer {
     bass808: Option<Box<Bass808>>,
     /// A hosted instrument plug-in (CLAP, VST3, AU).
     plugin: Option<Box<dyn PluginInstrument>>,
+    #[cfg(feature = "studio-instruments")]
+    studio: Option<Box<crate::studio_instrument::Player>>,
     /// Deepwater, when this player is one (`SfPlayer::deepwater`).
     deep: Option<Box<Deepwater>>,
     channel: i32,
@@ -131,14 +134,9 @@ impl SfPlayer {
         synth.process_midi_message(channel, 0xC0, i32::from(preset.program), 0);
         Ok(Self {
             synth: Some(synth),
-            sampler: None,
-            piano: None,
-            drums: None,
-            bass808: None,
-            plugin: None,
-            deep: None,
             channel,
             sample_rate: rate,
+            ..Self::default()
         })
     }
 
@@ -146,15 +144,8 @@ impl SfPlayer {
     /// samples) in place of a SoundFont.
     pub fn drum_machine(drums: DrumMachine) -> Self {
         Self {
-            synth: None,
-            sampler: None,
-            piano: None,
             drums: Some(Box::new(drums)),
-            bass808: None,
-            plugin: None,
-            deep: None,
-            channel: 0,
-            sample_rate: 0,
+            ..Self::default()
         }
     }
 
@@ -170,15 +161,8 @@ impl SfPlayer {
     /// audio file) in place of a SoundFont.
     pub fn sampler(sampler: Sampler) -> Self {
         Self {
-            synth: None,
             sampler: Some(Box::new(sampler)),
-            piano: None,
-            drums: None,
-            bass808: None,
-            plugin: None,
-            deep: None,
-            channel: 0,
-            sample_rate: 0,
+            ..Self::default()
         }
     }
 
@@ -195,15 +179,9 @@ impl SfPlayer {
     pub fn electric_piano(params: [f32; crate::epiano::PARAMS], sample_rate: f32) -> Self {
         let rate = sample_rate.round().clamp(16_000.0, 192_000.0) as i32;
         Self {
-            synth: None,
-            sampler: None,
             piano: Some(Box::new(EPiano::new(rate as f32, params))),
-            drums: None,
-            bass808: None,
-            plugin: None,
-            deep: None,
-            channel: 0,
             sample_rate: rate,
+            ..Self::default()
         }
     }
 
@@ -219,15 +197,9 @@ impl SfPlayer {
     pub fn bass808(bass: Bass808, sample_rate: f32) -> Self {
         let rate = sample_rate.round().clamp(16_000.0, 192_000.0) as i32;
         Self {
-            synth: None,
-            sampler: None,
-            piano: None,
-            drums: None,
             bass808: Some(Box::new(bass)),
-            plugin: None,
-            deep: None,
-            channel: 0,
             sample_rate: rate,
+            ..Self::default()
         }
     }
 
@@ -242,30 +214,41 @@ impl SfPlayer {
     pub fn plugin(inst: Box<dyn PluginInstrument>, sample_rate: f32) -> Self {
         let rate = sample_rate.round().clamp(16_000.0, 192_000.0) as i32;
         Self {
-            synth: None,
-            sampler: None,
-            piano: None,
-            drums: None,
-            bass808: None,
             plugin: Some(inst),
-            deep: None,
-            channel: 0,
             sample_rate: rate,
+            ..Self::default()
+        }
+    }
+
+    /// Wraps a prepared built-in studio instrument on the loading thread.
+    #[cfg(feature = "studio-instruments")]
+    pub fn studio(player: crate::studio_instrument::Player, rate: u32) -> Self {
+        Self {
+            studio: Some(Box::new(player)),
+            sample_rate: rate as i32,
+            ..Self::default()
+        }
+    }
+
+    #[cfg(feature = "studio-instruments")]
+    pub(crate) fn set_studio_parameter(&mut self, id: u32, value: f32) {
+        if let Some(player) = &mut self.studio {
+            player.set_parameter(id, value);
+        }
+    }
+
+    #[cfg(feature = "studio-instruments")]
+    pub(crate) fn set_studio_tempo(&mut self, bpm: f64) {
+        if let Some(player) = &mut self.studio {
+            player.set_tempo(bpm);
         }
     }
 
     /// A player that plays [`Deepwater`], the sub bass (built off the audio thread).
     pub fn deepwater(deep: Deepwater) -> Self {
         Self {
-            synth: None,
-            sampler: None,
-            piano: None,
-            drums: None,
-            bass808: None,
-            plugin: None,
             deep: Some(Box::new(deep)),
-            channel: 0,
-            sample_rate: 0,
+            ..Self::default()
         }
     }
 
@@ -284,6 +267,11 @@ impl SfPlayer {
 
     /// Starts `pitch` (MIDI note number) at velocity `vel` (1-127; 0 is treated as 1).
     pub fn note_on(&mut self, pitch: u8, vel: u8) {
+        #[cfg(feature = "studio-instruments")]
+        if let Some(player) = &mut self.studio {
+            player.note_on(pitch, vel);
+            return;
+        }
         let velocity = i32::from(vel.clamp(1, 127));
         if let Some(s) = self.sampler.as_mut() {
             s.note_on(pitch, vel);
@@ -310,6 +298,11 @@ impl SfPlayer {
 
     /// Releases the sounding `pitch`; it fades out with its release time.
     pub fn note_off(&mut self, pitch: u8) {
+        #[cfg(feature = "studio-instruments")]
+        if let Some(player) = &mut self.studio {
+            player.note_off(pitch);
+            return;
+        }
         if let Some(s) = self.sampler.as_mut() {
             s.note_off(pitch);
         }
@@ -337,6 +330,11 @@ impl SfPlayer {
     /// (1 is the modulation wheel, 64 the sustain pedal), [`PITCH_BEND_CONTROL`] is the pitch
     /// bend with a 14-bit `value` (8192 is the centre). Allocation free.
     pub fn control(&mut self, number: u8, value: u16) {
+        #[cfg(feature = "studio-instruments")]
+        if let Some(player) = &mut self.studio {
+            player.control(number, value);
+            return;
+        }
         if let Some(b) = self.bass808.as_mut() {
             if number == PITCH_BEND_CONTROL {
                 let v = value.min(16383);
@@ -375,6 +373,11 @@ impl SfPlayer {
 
     /// Releases every sounding note at once.
     pub fn all_notes_off(&mut self) {
+        #[cfg(feature = "studio-instruments")]
+        if let Some(player) = &mut self.studio {
+            player.all_notes_off();
+            return;
+        }
         if let Some(s) = self.sampler.as_mut() {
             s.all_notes_off();
         }
@@ -400,6 +403,10 @@ impl SfPlayer {
 
     /// One frame of the instrument's output, `(left, right)`. Does not allocate.
     pub fn render(&mut self) -> (f32, f32) {
+        #[cfg(feature = "studio-instruments")]
+        if let Some(player) = &mut self.studio {
+            return player.render();
+        }
         if let Some(s) = self.sampler.as_mut() {
             return s.render();
         }

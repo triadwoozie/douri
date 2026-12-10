@@ -85,6 +85,8 @@ pub struct UserLoopEntry {
     pub notes: Vec<SavedNote>,
     pub source_audio: Option<PathBuf>,
     pub slice_frames: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pack: Option<String>,
 }
 
 #[derive(Default)]
@@ -159,6 +161,10 @@ pub struct UserLoopsCatalog {
 }
 
 impl UserLoopsCatalog {
+    pub fn invalidate(&mut self) {
+        self.loaded = false;
+    }
+
     pub fn ensure_loaded(&mut self) {
         if self.loaded {
             return;
@@ -197,10 +203,12 @@ pub fn load_all_user_loops() -> Vec<UserLoopEntry> {
     let mut out = Vec::new();
     for item in rd.flatten() {
         let p = item.path();
-        if p.extension().is_some_and(|e| e == "json") {
-            if let Ok(text) = std::fs::read_to_string(&p) {
-                if let Ok(entry) = serde_json::from_str::<UserLoopEntry>(&text) {
-                    out.push(entry);
+        if let Some(entry) = read_entry(&p) {
+            out.push(entry);
+        } else if item.file_type().is_ok_and(|ty| ty.is_dir()) && is_pack_folder(&p) {
+            for folder in ["loops", "one-shots"] {
+                if let Ok(files) = std::fs::read_dir(p.join(folder)) {
+                    out.extend(files.flatten().filter_map(|item| read_entry(&item.path())));
                 }
             }
         }
@@ -209,15 +217,57 @@ pub fn load_all_user_loops() -> Vec<UserLoopEntry> {
     out
 }
 
-pub fn instantiate_user_loop(p: &mut Project, entry: &UserLoopEntry) -> Result<usize, String> {
-    instantiate_user_loop_at_beat(p, entry, 0.0)
+pub(crate) fn is_pack_folder(path: &std::path::Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with(crate::sound_packs::PACK_PREFIX))
+}
+
+pub(crate) fn read_entry(path: &std::path::Path) -> Option<UserLoopEntry> {
+    use std::io::Read;
+    if path.extension().is_none_or(|ext| ext != "json") {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(8 * 1024 * 1024)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    serde_json::from_slice(&bytes).ok()
 }
 
 pub fn instantiate_user_loop_at_beat(
     p: &mut Project,
     entry: &UserLoopEntry,
+    track: Option<usize>,
     start_beat: f64,
+    ctx: &egui::Context,
 ) -> Result<usize, String> {
+    if entry.pack.is_some() {
+        let file = entry
+            .source_audio
+            .as_deref()
+            .ok_or_else(|| tr("Sample pack entry has no audio file").to_owned())?;
+        let track = track.filter(|&i| {
+            p.tracks
+                .get(i)
+                .is_some_and(|t| t.kind == crate::model::TrackKind::Audio)
+        });
+        if track.is_none() && p.tracks.len() >= prowave_engine::MAX_TRACKS {
+            return Err(tr("Track limit reached").to_owned());
+        }
+        crate::import::import_audio_at(p, file, track, Some(start_beat), ctx)
+            .map_err(|e| e.to_string())?;
+        let ti = p.selected_track;
+        if track.is_none() {
+            p.tracks[ti].name.clone_from(&entry.name);
+        }
+        if let Some(region) = p.tracks[ti].regions.last_mut() {
+            region.name.clone_from(&entry.name);
+        }
+        return Ok(ti);
+    }
     let bar_len = p.bar_len(0).max(1.0) as f32;
     let start_bar = 1.0 + (start_beat.max(0.0) as f32) / bar_len;
     if let Some(audio_path) = &entry.source_audio {
@@ -473,6 +523,7 @@ pub fn show_add_modal(
             notes: modal.notes.clone(),
             source_audio: modal.source_audio.clone(),
             slice_frames: modal.slice_frames.clone(),
+            pack: None,
         };
         catalog.add_and_save(entry);
         modal.open = false;
@@ -506,6 +557,7 @@ mod tests {
             }],
             source_audio: None,
             slice_frames: Vec::new(),
+            pack: None,
         };
         let json = serde_json::to_string(&entry).unwrap();
         let back: UserLoopEntry = serde_json::from_str(&json).unwrap();
@@ -513,7 +565,9 @@ mod tests {
         assert_eq!(back.notes.len(), 1);
 
         let mut p = Project::empty();
-        let idx = instantiate_user_loop(&mut p, &back).unwrap();
+        let idx =
+            instantiate_user_loop_at_beat(&mut p, &back, None, 0.0, &egui::Context::default())
+                .unwrap();
         assert_eq!(p.tracks[idx].name, "Test Drum Loop");
         assert_eq!(p.tracks[idx].regions.len(), 1);
         assert_eq!(p.tracks[idx].regions[0].notes.len(), 1);

@@ -956,6 +956,12 @@ fn uses_obsidian(kind: FxKind) -> bool {
 }
 
 /// The title strip: the effect's family, Bypass, Reset and any presets.
+pub(crate) fn studio_window(ctx: &egui::Context) -> egui::Frame {
+    egui::Frame::window(&ctx.global_style())
+        .fill(theme::PANEL)
+        .stroke(theme::BORDER_STROKE)
+}
+
 fn header(ui: &mut Ui, edited: &mut Insert, family_name: &str, accent: Color32) {
     let plumbline = edited.kind == FxKind::Plumbline;
     let (fill, border, ink, muted) = if uses_obsidian(edited.kind) {

@@ -85,6 +85,8 @@ pub mod spectral;
 pub mod split_routing;
 pub mod stems;
 pub mod stress_bench;
+#[cfg(feature = "studio-instruments")]
+pub mod studio_instrument;
 mod synth;
 mod tempo_map;
 pub mod tri_osc;

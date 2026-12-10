@@ -367,6 +367,17 @@ impl Default for DrummerDoc {
     }
 }
 
+/// A built-in instrument and its non-default controls in the engine's stable parameter units.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct StudioInstrumentDoc {
+    pub id: String,
+    pub params: std::collections::BTreeMap<u32, f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample_map: Option<PathBuf>,
+    pub model_only: bool,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct TrackDoc {
@@ -443,6 +454,10 @@ pub struct TrackDoc {
     /// A hosted instrument plug-in (CLAP, VST3, Audio Unit).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hosted_instrument: Option<PluginDoc>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub studio_instrument: Option<StudioInstrumentDoc>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub instrument_bypass: bool,
     /// Plug-in instrument slot (Audio Unit / VST3 / Singer).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub au_instrument: Option<PluginDoc>,
@@ -680,6 +695,8 @@ impl Default for TrackDoc {
             epiano: None,
             drums: None,
             hosted_instrument: None,
+            studio_instrument: None,
+            instrument_bypass: false,
             au_instrument: None,
             au_effects: Vec::new(),
             deepwater: None,

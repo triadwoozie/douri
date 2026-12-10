@@ -271,6 +271,8 @@ pub static CATEGORIES: &[Category] = &[
 /// What the track had before patches were auditioned on it (for Revert).
 #[derive(Clone)]
 struct Saved {
+    studio_inst: Option<prowave_project::StudioInstrumentDoc>,
+    instrument_bypass: bool,
     track: usize,
     name: String,
     instrument: Option<&'static str>,
@@ -539,6 +541,8 @@ fn load_patch(p: &mut Project, v: &mut LibraryView, cat: usize, patch: usize) {
     }
     if v.saved.as_ref().is_none_or(|s| s.track != ti) {
         v.saved = Some(Saved {
+            studio_inst: t.studio_inst.clone(),
+            instrument_bypass: t.instrument_bypass,
             track: ti,
             name: t.name.clone(),
             instrument: t.instrument,
@@ -564,6 +568,7 @@ fn load_patch(p: &mut Project, v: &mut LibraryView, cat: usize, patch: usize) {
     t.drums = None;
     t.bass808 = None;
     t.hosted_instrument = 0;
+    t.clear_studio_instrument();
 
     // Resolve default or installed .sfz / .sf2 pack in sound_library.json
     if matches!(t.kind, TrackKind::Instrument | TrackKind::Drummer) {
@@ -602,6 +607,8 @@ fn revert(p: &mut Project, v: &mut LibraryView) {
             t.drums = s.drums;
             t.bass808 = s.bass808;
             t.hosted_instrument = s.hosted_instrument;
+            t.studio_inst = s.studio_inst;
+            t.instrument_bypass = s.instrument_bypass;
         }
         v.loaded = None;
     }
@@ -1379,7 +1386,14 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                 }
                 if pi >= base_count {
                     if let Some(ul) = user_loops_snapshot.get(pi - base_count) {
-                        let _ = crate::user_loops::instantiate_user_loop(p, ul);
+                        s.status = crate::user_loops::instantiate_user_loop_at_beat(
+                            p,
+                            ul,
+                            None,
+                            0.0,
+                            ui.ctx(),
+                        )
+                        .err();
                     }
                 } else {
                     load_patch(p, v, sel_cat, pi);

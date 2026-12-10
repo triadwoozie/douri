@@ -577,6 +577,13 @@ pub enum Command {
         index: u16,
         value: f32,
     },
+    /// Edits a live-safe parameter of a built-in studio instrument.
+    #[cfg(feature = "studio-instruments")]
+    SetStudioParameter {
+        track: u16,
+        id: u32,
+        value: f32,
+    },
     /// Moves the dials of the Sampler on `track` while it plays (no allocation). Ignored when the
     /// track's instrument is not a Sampler.
     SetSamplerParams {
@@ -1423,6 +1430,12 @@ impl EngineCore {
         }
         for chain in self.chains.iter_mut().flatten() {
             chain.set_clock(&clock, rate);
+        }
+        #[cfg(feature = "studio-instruments")]
+        for &track in &self.sf_tracks {
+            if let Some(player) = self.sf[usize::from(track)].as_mut() {
+                player.set_studio_tempo(clock.tempo);
+            }
         }
     }
 
@@ -2393,6 +2406,12 @@ impl EngineCore {
                 } => {
                     if let Some(Some(player)) = self.sf.get_mut(track as usize) {
                         player.set_deepwater_param(usize::from(index), value);
+                    }
+                }
+                #[cfg(feature = "studio-instruments")]
+                Command::SetStudioParameter { track, id, value } => {
+                    if let Some(Some(player)) = self.sf.get_mut(usize::from(track)) {
+                        player.set_studio_parameter(id, value);
                     }
                 }
                 Command::SetSamplerParams { track, params } => {

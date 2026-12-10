@@ -11,6 +11,9 @@ exclude = [
 
 [workspace.dependencies]
 lg-core = { git = "https://github.com/bramble-apps/echoes-pro-studio", rev = "55d5f86d6c2c4f797e05e252fdf323df81599dd4", default-features = false }
+lg-dsp = { git = "https://github.com/bramble-apps/echoes-pro-studio", rev = "55d5f86d6c2c4f797e05e252fdf323df81599dd4" }
+lg-sounds = { git = "https://github.com/bramble-apps/echoes-pro-studio", rev = "55d5f86d6c2c4f797e05e252fdf323df81599dd4" }
+lg-synth = { git = "https://github.com/bramble-apps/echoes-pro-studio", rev = "55d5f86d6c2c4f797e05e252fdf323df81599dd4" }
 
 [profile.dev.package.circuit-dsp]
 opt-level = 3

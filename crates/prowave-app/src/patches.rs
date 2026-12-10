@@ -612,6 +612,12 @@ fn by_icon(kind: IconKind, name: &str) -> SynthPatch {
 /// The synth patch a track should play: its Library category if a patch was loaded, else the
 /// instrument family implied by its name and icon.
 pub fn synth_patch(t: &Track) -> SynthPatch {
+    if t.studio_inst.is_some() {
+        return SynthPatch {
+            gain: 0.0,
+            ..SynthPatch::default()
+        };
+    }
     let p = match t.category {
         Some(cat) => by_category(cat, &t.name),
         None => by_icon(icon_kind(t), &t.name),

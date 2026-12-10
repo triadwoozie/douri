@@ -253,6 +253,8 @@ pub(crate) fn assemble(data: &[u8], path: &str, audio_files: &[String]) -> Resul
         pending.push((record.offset, stock_slot(record.name)));
     }
 
+    pending.extend(alchemist_slots(data, &strips));
+
     let mut instrument_refs: Vec<(usize, String)> = Vec::new();
     for sampler in sampler_records(data) {
         pending.push((sampler.offset, stock_slot("Sampler".to_string())));
@@ -303,6 +305,75 @@ pub(crate) fn assemble(data: &[u8], path: &str, audio_files: &[String]) -> Resul
         audio_regions: regions.audio,
         audio_files: regions.files,
     })
+}
+
+/// Saved synth units, adapted from bramble-apps/echoes-pro-studio (GPL-3.0).
+fn alchemist_slots(data: &[u8], strips: &[Strip]) -> Vec<(usize, PluginSlot)> {
+    use lg_core::{chunks, plugin};
+    const HEADER: usize = 36;
+    const MAX_CHUNKS: usize = 200_000;
+    const MAX_STATE: usize = 16 * 1024 * 1024;
+    let Some(mut rest) = data.get(ROOT_HEADER_BYTES..) else {
+        return Vec::new();
+    };
+    // Prove the chunk lengths before passing them to the upstream decoder.
+    let mut count = 0;
+    while !rest.is_empty() {
+        let Some(len) = rest
+            .get(28..HEADER)
+            .and_then(|bytes| bytes.try_into().ok())
+            .map(u64::from_le_bytes)
+            .and_then(|len| usize::try_from(len).ok())
+            .and_then(|len| len.checked_add(HEADER))
+        else {
+            return Vec::new();
+        };
+        let Some(next) = rest.get(len..) else {
+            return Vec::new();
+        };
+        count += 1;
+        if count > MAX_CHUNKS {
+            return Vec::new();
+        }
+        rest = next;
+    }
+    let Ok(chunks) = chunks::walk(data) else {
+        return Vec::new();
+    };
+    let slots = plugin::studio_slots(chunks.iter());
+    let mut out = Vec::new();
+    for chunk in chunks.iter().filter(|c| c.tag == *b"AuCU") {
+        let Some(track) = owner(strips, chunk.start).and_then(|idx| strips.get(idx)) else {
+            continue;
+        };
+        let strip_channel = track
+            .offset
+            .checked_sub(CHANNEL_RECORD_NAME_AT)
+            .and_then(|at| {
+                (data.get(at..at + 4) == Some(CHANNEL_RECORD_TAG))
+                    .then(|| read_u32(data, at + 12))
+                    .flatten()
+                    .map(|word| word >> 16)
+            });
+        // The embedded unit name is a format signature, not a display label.
+        const UNIT: &[u8] = b"Alchemy\0";
+        if out.len() >= MAX_STOCK_RECORDS
+            || track.kind != TrackKind::Instrument
+            || !track.active
+            || strip_channel.is_none()
+            || strip_channel != chunk.u32_at(12).map(|word| word >> 16)
+            || slots.get(&chunk.start) != Some(&2)
+            || chunk.payload.len() > MAX_STATE
+            || chunk.payload.get(0x78..0x78 + UNIT.len()) != Some(UNIT)
+        {
+            continue;
+        }
+        let mut slot = stock_slot(crate::ALCHEMIST_PATCH.to_owned());
+        slot.bypass = Some(plugin::bypassed(chunk.payload));
+        slot.state = Some(chunk.payload.to_vec());
+        out.push((chunk.start, slot));
+    }
+    out
 }
 
 #[derive(Default)]

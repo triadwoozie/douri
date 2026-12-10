@@ -100,6 +100,7 @@ pub struct MixerView {
     pub show_bass808: Option<usize>,
     /// Requests opening the Marbble Synth / Sampler editor window for a track.
     pub show_marbble_inst: Option<usize>,
+    pub show_studio_inst: Option<usize>,
     /// The Automation editor window.
     pub auto_editor: crate::automation::AutoEditor,
     /// Sends on Faders: the bus whose send levels the faders set.
@@ -152,6 +153,7 @@ impl Default for MixerView {
             show_drum_machine: None,
             show_bass808: None,
             show_marbble_inst: None,
+            show_studio_inst: None,
             auto_editor: Default::default(),
             sends_on_faders: None,
             copied: None,
@@ -1594,7 +1596,9 @@ pub fn channel_strip(
     let (name, color, inserts, kind, instrument) = match key {
         StripKey::Track(i) => {
             let t = &p.tracks[i];
-            let inst = if t.hosted_instrument != 0 {
+            let inst = if let Some(kind) = crate::studio_ui::kind(t) {
+                Some(crate::studio_ui::name(kind))
+            } else if t.hosted_instrument != 0 {
                 Some(crate::hosted_plugins::name(t.hosted_instrument))
             } else if let Some(m) = t.marbble_inst.as_ref() {
                 prowave_engine::marbble_dsp::instrument::find(&m.id).map(|inf| inf.name)
@@ -1885,7 +1889,9 @@ pub fn channel_strip(
                             open_menu = true;
                         } else if let StripKey::Track(i) = key {
                             let t = &p.tracks[i];
-                            if t.hosted_instrument != 0 {
+                            if t.studio_inst.is_some() {
+                                v.show_studio_inst = Some(i);
+                            } else if t.hosted_instrument != 0 {
                                 v.inst_window = Some(i);
                                 v.fx_window = None;
                                 v.plugin_controls = false;
@@ -1902,7 +1908,9 @@ pub fn channel_strip(
                 if inst_resp.double_clicked() && is_populated {
                     if let StripKey::Track(i) = key {
                         let t = &p.tracks[i];
-                        if t.hosted_instrument != 0 {
+                        if t.studio_inst.is_some() {
+                            v.show_studio_inst = Some(i);
+                        } else if t.hosted_instrument != 0 {
                             v.inst_window = Some(i);
                             v.fx_window = None;
                             v.plugin_controls = false;
@@ -1925,6 +1933,7 @@ pub fn channel_strip(
                         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                         .show(|ui| {
                             if ui.button(tr("No Plug-in")).clicked() {
+                                p.tracks[i].studio_inst = None;
                                 p.tracks[i].marbble_inst = None;
                                 p.tracks[i].soundfont = None;
                                 p.tracks[i].sampler = None;
@@ -1937,12 +1946,17 @@ pub fn channel_strip(
                                 ui.close();
                             }
                             ui.separator();
+                            if crate::studio_ui::menu(ui, &mut p.tracks[i]) {
+                                v.show_studio_inst = Some(i);
+                                ui.close();
+                            }
                             for info in prowave_engine::marbble_dsp::instrument::registry() {
                                 let active = p.tracks[i]
                                     .marbble_inst
                                     .as_ref()
                                     .is_some_and(|m| m.id == info.id);
                                 if ui.selectable_label(active, info.name).clicked() {
+                                    p.tracks[i].studio_inst = None;
                                     p.tracks[i].marbble_inst =
                                         Some(crate::model::MarbbleInstUse::new(info.id));
                                     p.tracks[i].soundfont = None;
@@ -1958,6 +1972,7 @@ pub fn channel_strip(
                             }
                             ui.separator();
                             if ui.button(tr("Electric Piano")).clicked() {
+                                p.tracks[i].studio_inst = None;
                                 p.tracks[i].epiano = Some(crate::model::EPianoUse::default());
                                 p.tracks[i].marbble_inst = None;
                                 p.tracks[i].soundfont = None;
@@ -1969,6 +1984,7 @@ pub fn channel_strip(
                                 ui.close();
                             }
                             if ui.button("808 Bass").clicked() {
+                                p.tracks[i].studio_inst = None;
                                 p.tracks[i].bass808 = Some(prowave_engine::Bass808Spec::default());
                                 p.tracks[i].marbble_inst = None;
                                 p.tracks[i].soundfont = None;
@@ -1981,6 +1997,7 @@ pub fn channel_strip(
                                 ui.close();
                             }
                             if ui.button(tr("Drum Machine")).clicked() {
+                                p.tracks[i].studio_inst = None;
                                 p.tracks[i].drums = Some(crate::drum_kit::DrumsUse::new());
                                 p.tracks[i].marbble_inst = None;
                                 p.tracks[i].sampler = None;

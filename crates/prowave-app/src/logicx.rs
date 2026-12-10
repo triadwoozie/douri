@@ -242,6 +242,27 @@ fn map_into(
                 track.instrument = Some("Sampler");
             }
             track.regions = midi_regions(p, strip, tpq, &mut unread);
+            for slot in strip.plugins.iter().filter(|slot| is_alchemist(slot)) {
+                if let Some(params) = slot
+                    .state
+                    .as_deref()
+                    .and_then(prowave_engine::studio_instrument::alchemist_patch)
+                {
+                    crate::studio_ui::select(
+                        &mut track,
+                        prowave_engine::studio_instrument::Kind::Alchemist,
+                    );
+                    if let Some(inst) = &mut track.studio_inst {
+                        inst.params = params;
+                    }
+                    track.instrument_bypass = slot.bypass.unwrap_or(false);
+                    report.with_settings += 1;
+                    break;
+                }
+                report
+                    .notes
+                    .push(trf("{}: Alchemist patch could not be read", &[&strip.name]));
+            }
         }
         for record in &strip.audio_regions {
             owned.push(record);
@@ -336,6 +357,10 @@ fn parse_signature(text: &str) -> Option<(u8, u8)> {
     ((1..=99).contains(&num) && matches!(den, 1 | 2 | 4 | 8 | 16 | 32)).then_some((num, den))
 }
 
+pub(crate) fn is_alchemist(slot: &logic::PluginSlot) -> bool {
+    slot.format == logic::PluginFormat::Stock && slot.name == logic::ALCHEMIST_PATCH
+}
+
 /// The inserts of a strip, in slot order. Audio Units are hosted with their saved state; stock
 /// plug-ins become the effect of the same name, with default settings, when Pro Wave has one.
 /// Instruments are not hosted, so the track keeps Pro Wave's own instrument.
@@ -347,9 +372,13 @@ fn inserts_of(
 ) -> Vec<Insert> {
     let mut out = Vec::new();
     for slot in &strip.plugins {
+        if is_alchemist(slot) {
+            continue;
+        }
         if slot.bypass.is_none() {
             unread.mute_solo_bypass = true;
         }
+
         match slot.format {
             logic::PluginFormat::AudioUnit => {
                 let Some(id) = au_id(slot) else {

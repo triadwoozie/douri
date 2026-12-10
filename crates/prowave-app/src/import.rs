@@ -137,6 +137,7 @@ pub fn import_audio_at(
         drums: None,
         bass808: None,
         marbble_inst: None,
+        studio_inst: None,
         instrument_bypass: false,
         hosted_instrument: 0,
         icon: None,

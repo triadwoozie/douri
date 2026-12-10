@@ -67,7 +67,7 @@ impl Media {
         !row.missing
             && matches!(
                 row.kind,
-                Kind::Audio | Kind::Midi | Kind::Instrument | Kind::Loop
+                Kind::Audio | Kind::Midi | Kind::Instrument | Kind::Loop | Kind::PackedSample
             )
     }
 }
@@ -461,9 +461,18 @@ impl BrowserView {
 
     fn play_path(&self) -> Option<PathBuf> {
         let row = self.selected()?;
+        if let Some(path) = &row.audition {
+            return Some(path.clone());
+        }
         let path = row.key.path()?;
         (!row.missing && row.kind == Kind::Audio && crate::import::is_audio_path(path))
             .then(|| path.to_owned())
+    }
+
+    pub(crate) fn tagged_packs_changed(&mut self) {
+        if self.open.is_some() {
+            self.rescan(false, false);
+        }
     }
 
     fn select(&mut self, key: Key) {

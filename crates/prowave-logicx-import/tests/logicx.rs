@@ -106,6 +106,68 @@ fn reads_metadata_from_a_package() {
 }
 
 #[test]
+fn extracts_saved_synth_from_the_active_alternative_by_channel_not_name() {
+    use prowave_logicx_import::{read_full, ALCHEMIST_PATCH};
+    let fixture = Fixture::package();
+    fixture.write_info(&info(2, "13.0"));
+    fixture.write_metadata(2, &metadata("96", "C Major", "4/4", "44100", "2"));
+    let mut data = vec![0; 24];
+    data[..4].copy_from_slice(&MAGIC);
+    for channel in [3u32, 4] {
+        let mut strip = vec![0u8; 176];
+        strip[..4].copy_from_slice(b"OCuA");
+        strip[12..16].copy_from_slice(&(channel << 16).to_le_bytes());
+        strip[28..36].copy_from_slice(&140u64.to_le_bytes());
+        strip[0x28] = 0x43;
+        strip[0x40] = 3;
+        strip[0x42] = 16;
+        strip[96..102].copy_from_slice(b" Inst ");
+        strip[116] = 1;
+        data.extend_from_slice(&strip);
+        let mut payload = vec![0u8; 0xa0];
+        payload[0x78..0x7f].copy_from_slice(b"Alchemy");
+        payload[0x70] = u8::from(channel == 4);
+        payload.extend_from_slice(if channel == 3 {
+            b"<alchemypreset>\n_Contrl1 = 0.25\n"
+        } else {
+            b"<alchemypreset>\n_Contrl1 = 0.75\n"
+        });
+        let mut header = [0u8; 36];
+        header[..4].copy_from_slice(b"UCuA");
+        header[12..16].copy_from_slice(&(channel << 16).to_le_bytes());
+        header[16..20].copy_from_slice(&(3u32 << 16).to_le_bytes());
+        header[28..36].copy_from_slice(&(payload.len() as u64).to_le_bytes());
+        data.extend_from_slice(&header);
+        data.extend_from_slice(&payload);
+    }
+    let payload_len = u32::try_from(data.len() - 24).expect("small fixture");
+    data[16..20].copy_from_slice(&payload_len.to_le_bytes());
+    fixture.write_project_data(2, &data);
+    let result = read_full(fixture.path()).expect("active alternative");
+    let slots: Vec<_> = result
+        .tracks
+        .iter()
+        .filter_map(|t| {
+            t.plugins
+                .iter()
+                .find(|s| s.name == ALCHEMIST_PATCH)
+                .map(|s| (&t.name, s))
+        })
+        .collect();
+    assert_eq!(slots.len(), 2);
+    assert_eq!(slots[0].0, slots[1].0);
+    for ((_, slot), (bypass, value)) in slots.into_iter().zip([(false, b"0.25"), (true, b"0.75")]) {
+        assert_eq!(slot.bypass, Some(bypass));
+        assert!(slot
+            .state
+            .as_deref()
+            .expect("saved state")
+            .windows(4)
+            .any(|w| w == value));
+    }
+}
+
+#[test]
 fn reads_a_folder_project() {
     let fixture = Fixture::folder_project();
     let project = read(fixture.path().parent().expect("the project folder")).expect("read");

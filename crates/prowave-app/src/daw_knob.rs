@@ -213,6 +213,19 @@ pub(crate) fn draw_with_readout(
     )
 }
 
+const CAPTION_PT: f32 = 10.5;
+
+pub(crate) fn caption_width(painter: &Painter, label: &str) -> f32 {
+    painter
+        .layout_no_wrap(
+            label.into(),
+            FontId::proportional(CAPTION_PT),
+            crate::theme::TEXT,
+        )
+        .size()
+        .x
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_impl(
     ui: &mut Ui,
@@ -329,11 +342,11 @@ fn draw_impl(
         pos2(cell.center().x, center.y - radius - 14.0),
         Align2::CENTER_CENTER,
         title,
-        FontId::proportional(10.5),
+        FontId::proportional(CAPTION_PT),
         if resp.hovered() || resp.dragged() {
-            Color32::from_rgb(0xf5, 0xf5, 0xf7)
+            crate::theme::ON_DARK
         } else {
-            Color32::from_rgb(0xe5, 0xe5, 0xea)
+            crate::theme::TEXT
         },
     );
 

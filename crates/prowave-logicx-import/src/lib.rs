@@ -40,6 +40,9 @@ pub const MAX_PLIST_BYTES: usize = 8 * 1024 * 1024;
 /// The largest `ProjectData` the reader accepts (64 MiB). Real projects are 1-50 MB.
 pub const MAX_PROJECT_DATA_BYTES: usize = 64 * 1024 * 1024;
 
+/// Stock slot carrying a supported built-in synth patch, rather than an effect.
+pub const ALCHEMIST_PATCH: &str = "Alchemist";
+
 /// The first four bytes of a Logic `ProjectData` file.
 const PROJECT_DATA_MAGIC: [u8; 4] = [0x23, 0x47, 0xC0, 0xAB];
 

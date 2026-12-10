@@ -449,6 +449,7 @@ fn paint_cell(ui: &Ui, rect: Rect, row: &Row, col: Column, loops: bool, selected
                 Kind::Vocal => (icons::MICROPHONE_STAGE, theme::ACCENT_VIOLET),
                 Kind::Instrument => (icons::PIANO_KEYS, theme::ACCENT_AMBER),
                 Kind::Loop => (icons::REPEAT, theme::ACCENT_CYAN),
+                Kind::PackedSample => (icons::WAVEFORM, theme::ACCENT_CYAN),
                 Kind::Other => (icons::regular::FILE, theme::TEXT_MUTED),
             };
             let glyph_rect = Rect::from_min_size(rect.left_top(), vec2(17.0, rect.height()));
