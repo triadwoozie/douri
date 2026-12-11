@@ -13,3 +13,14 @@ We gratefully acknowledge the following open-source projects and design inspirat
 - **Phosphor Icons** (`https://phosphoricons.com`) by Helena Zhang & Tobias Fried (`MIT`).
 - **OpenUtau** (`https://github.com/stakira/OpenUtau`) — Aria voicebank, `.ustx`, and phrase rendering reference (`MIT`, Copyright (c) 2014 StAkira / OpenUtau contributors).
 - **Cadencii** (`https://github.com/cadencii/cadencii`) by **kbinani** — sample voicebank `UtauVoiceDB`, 13-arg resampler CLI, RLE pitch encoding, vibrato handles, and wavtool stitching reference (`GPL-3.0`).
+- **OpenTimelineIO** (`https://github.com/AcademySoftwareFoundation/OpenTimelineIO`) — public interchange schema for `.otio` timeline import and export (`Apache-2.0`); the reader and writer are original Rust implementations.
+- **Symphonia** (`https://github.com/pdeljanov/Symphonia`) — Matroska (`.mka`, `.mkv`) demuxing and audio decoding (`MPL-2.0`).
+- **ConvertWithMoss** (`https://github.com/git-moss/ConvertWithMoss`) — format tables for AKP, PGM, and GIG multisample programs (`LGPL-3.0`); no source code copied.
+- **AWE32Emu** (`https://github.com/turican0/AWE32Emu`) — public format notes used to cross-check the E-Mu `.sbk` bank layout.
+- **K-Meter** (`https://github.com/mzuther/K-Meter`) — reference for the K-System scale modes and meter response (`GPL-3.0`).
+- **eq1979** (`https://github.com/D4p0up/eq1979`) and **Pult-EQ** (`https://github.com/consint/Pult-EQ`) — references for the vintage and passive EQ curves (`GPL-3.0`).
+- **BYOD** (`https://github.com/Chowdhury-DSP/BYOD`) and **Chow Tape Model** (`https://github.com/jatinchowdhury18/AnalogTapeModel`) — circuit and hysteresis references for the diode and tape stages (`GPL-3.0`); the fixed-size stages are original Rust implementations.
+- **Tract** (`https://github.com/sonos/tract`) — Rust ONNX runtime for background stem separation (`MIT / Apache-2.0`); models are obtained separately.
+- **nih-plug fork** (`https://github.com/yuribeats/nih-plug`) and **vst3-sys** (`https://github.com/robbert-vdh/vst3-sys`) — Rust host ABI dependencies for the Philosopher's Stone standalone, CLAP, and VST3 plugin target (`ISC`; `GPL-3.0`).
+- **Beads** (`https://github.com/pichenettes/eurorack`) by **Emilie Gillet** — the granular texture effect is a Rust port of the Beads granular engine (`MIT`); the module's hardware and panel designs are not used.
+- **rustysynth** (`https://github.com/sinshu/rustysynth`) — pure Rust SoundFont synthesizer used for `.sf2` playback (`MIT`).

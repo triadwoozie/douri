@@ -124,7 +124,7 @@ Dōri builds upon and incorporates open-source software, artwork, and resources 
 ---
 
 ## 3. Rust Ecosystem Dependencies
-Dōri utilizes various open-source Rust crates including `egui`, `eframe`, `cpal`, `wgpu`, `serde`, `zip`, `ureq`, `rustls`, and `ring`. Each library is governed by its respective open-source license (MIT, Apache-2.0, or BSD). Full license terms for each crate are distributed with their source distributions on crates.io.
+Dōri utilizes various open-source Rust crates including `egui`, `eframe`, `cpal`, `wgpu`, `serde`, `zip`, `ureq`, `rustls`, `ring`, `tract-onnx`, `rustysynth`, `nih_plug`, and `vst3-sys`. Each library is governed by its respective open-source license (MIT, Apache-2.0, BSD, MPL-2.0, ISC, or GPL-3.0). Full license terms for each crate are distributed with their source distributions on crates.io.
 
 ## 4. Editorial, sampler, and audio processing references
 
@@ -138,3 +138,5 @@ Dōri utilizes various open-source Rust crates including `egui`, `eframe`, `cpal
 | [K-Meter](https://github.com/mzuther/K-Meter) | GPL-3.0 | Reference for the K-System scale modes and meter response. |
 | [eq1979](https://github.com/D4p0up/eq1979) and [Pult-EQ](https://github.com/consint/Pult-EQ) | GPL-3.0 | References for vintage and passive EQ curves. |
 | [BYOD](https://github.com/Chowdhury-DSP/BYOD) and [Chow Tape Model](https://github.com/jatinchowdhury18/AnalogTapeModel) | GPL-3.0 | Circuit and hysteresis references; the fixed-size diode and tape stages are original Rust implementations. |
+| [AWE32Emu](https://github.com/turican0/AWE32Emu) | Format notes | Public E-Mu format notes used to cross-check the `.sbk` bank layout; no source code copied. |
+| [rustysynth](https://github.com/sinshu/rustysynth) | MIT | Pure Rust SoundFont synthesizer used for `.sf2` playback. |

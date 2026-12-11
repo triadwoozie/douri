@@ -1,6 +1,7 @@
 //! SoundFont (`.sf2`) instruments: General MIDI and other sample-based sounds played inside the
 //! engine, the way Logic Pro's software instruments play their sounds. The synthesis is done by
-//! `rustysynth`, a pure Rust SoundFont synthesizer, so the engine links no native library.
+//! `rustysynth`, a pure Rust SoundFont synthesizer (https://github.com/sinshu/rustysynth,
+//! MIT), so the engine links no native library.
 //!
 //! Loading ([`SoundFontBank::load`], [`SfPlayer::new`]) reads and allocates, so it runs off the
 //! audio thread and the finished player is handed over with a command. The audio thread only

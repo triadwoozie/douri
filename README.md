@@ -166,6 +166,17 @@ Dōri is free software licensed under the **GNU General Public License v3.0 or l
 - **[aubio/aubio](https://github.com/aubio/aubio)** (GPL-3.0, Paul Brossier): Fast YIN pitch estimation and spectral-flux onset detection algorithms (`audio_cleanup.rs`).
 - **[audacity/audacity](https://github.com/audacity/audacity)** (GPL-2.0/3.0, Audacity Team): DC offset removal, click removal, and spectral noise reduction DSP (`audio_cleanup.rs`).
 - **[geoffmyers/apple-loops-scripts](https://github.com/geoffmyers/apple-loops-scripts)**: tagged loop CAF/AIFF chunk and metadata layout references (`apple_loops.rs`).
+- **[AcademySoftwareFoundation/OpenTimelineIO](https://github.com/AcademySoftwareFoundation/OpenTimelineIO)** (Apache-2.0): the public `.otio` interchange schema. The reader and writer in `otio.rs` are original Rust implementations.
+- **[pdeljanov/Symphonia](https://github.com/pdeljanov/Symphonia)** (MPL-2.0): Matroska (`.mka`, `.mkv`) demuxing and audio decoding through the Rust dependency.
+- **[git-moss/ConvertWithMoss](https://github.com/git-moss/ConvertWithMoss)** (LGPL-3.0): format tables for AKP, PGM, and GIG multisample programs (`sampler_akai.rs`, `sampler_gig.rs`). No source code copied.
+- **[turican0/AWE32Emu](https://github.com/turican0/AWE32Emu)**: public format notes used to cross-check the E-Mu `.sbk` bank layout (`sampler_sbk.rs`).
+- **[mzuther/K-Meter](https://github.com/mzuther/K-Meter)** (GPL-3.0): reference for the K-System scale modes and meter response in the MultiMeter.
+- **[D4p0up/eq1979](https://github.com/D4p0up/eq1979)** and **[consint/Pult-EQ](https://github.com/consint/Pult-EQ)** (GPL-3.0): references for the vintage and passive EQ curves in the Channel EQ and Pult EQ.
+- **[Chowdhury-DSP/BYOD](https://github.com/Chowdhury-DSP/BYOD)** and **[jatinchowdhury18/AnalogTapeModel](https://github.com/jatinchowdhury18/AnalogTapeModel)** (GPL-3.0): circuit and hysteresis references for the diode and tape stages in the Guitar Amp / Pedalboard (`guitar_saturation.rs`).
+- **[sonos/tract](https://github.com/sonos/tract)** (MIT / Apache-2.0): the Rust ONNX runtime used for background stem separation (`stems_onnx.rs`). Models are obtained separately.
+- **[yuribeats/nih-plug](https://github.com/yuribeats/nih-plug)** and **[robbert-vdh/vst3-sys](https://github.com/robbert-vdh/vst3-sys)** (ISC; GPL-3.0): Rust host ABI dependencies for the Philosopher's Stone standalone, CLAP, and VST3 plugin target.
+- **[pichenettes/eurorack (Beads)](https://github.com/pichenettes/eurorack)** (MIT, Emilie Gillet): the granular texture effect is a Rust port of the Beads granular engine (`native_fx/texture/`). The module's hardware and panel designs are not used.
+- **[rustysynth](https://github.com/sinshu/rustysynth)** (MIT): pure Rust SoundFont synthesizer used for `.sf2` playback (`soundfont.rs`).
 
 See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for full attributions and [`LICENSE`](LICENSE) for complete license terms.
 

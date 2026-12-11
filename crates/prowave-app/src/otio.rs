@@ -1,5 +1,9 @@
 //! OpenTimelineIO JSON interchange. Times are evaluated in seconds before being mapped to
 //! arrangement beats so a tempo change cannot move a cut off its editorial frame.
+//!
+//! The `.otio` schema is the public OpenTimelineIO interchange format
+//! (https://github.com/AcademySoftwareFoundation/OpenTimelineIO, Apache-2.0). The reader and
+//! writer here are original Rust implementations; no upstream source code is copied.
 
 use crate::i18n::{tr, trf};
 use crate::model::{Marker, Project, Region, TempoPoint, Track, TrackKind};

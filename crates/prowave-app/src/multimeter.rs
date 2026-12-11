@@ -4,7 +4,9 @@
 //! MultiMeter: ITU-R BS.1770 / EBU R128 Loudness and True Peak Analyzer.
 //!
 //! Provides real-time momentary (400 ms), short-term (3 s), and gated integrated LUFS
-//! measurements alongside 4× polyphase oversampled True Peak (dBTP) detection.
+//! measurements alongside 4× polyphase oversampled True Peak (dBTP) detection. The optional
+//! K-System scale modes (K-12, K-14, K-20) follow the reference scales described in
+//! mzuther/K-Meter (https://github.com/mzuther/K-Meter, GPL-3.0).
 
 use egui::{pos2, vec2, Color32, CornerRadius, Rect, RichText, Sense, Stroke, Ui};
 
