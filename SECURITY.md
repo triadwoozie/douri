@@ -1,170 +1,189 @@
-# SECURITY.md — ProWave 
+# SECURITY.md — Dōri
 
 ## 1. Overview
-`prowave` is a DAW that handles untrusted inputs by design: audio files from internet (wav, aiff, caf, mp3, flac, Apple Loops), MIDI files, third-party plugins (CLAP/VST3/AU), project files (`.prowave`, optional `.logicx` import), IRs for Space Designer, sampler instruments (SFZ, EXS), and user patches. A compromise = code execution with mic access, disk access, network exfiltration.
 
-Our posture: **Rust memory safety is necessary but not sufficient.** We need sandboxing, parsing guards, and supply chain integrity.
+**Dōri** (`triadwoozie/douri`) is a cross-platform digital audio workstation written in Rust that processes untrusted inputs by design: audio and container files downloaded from the internet (`.wav`, `.aiff`, `.caf` Apple Loops, `.mp3`, `.flac`, `.ogg`, `.mka`/`.mkv`), MIDI files, third-party plugins (CLAP, VST3, LV2, LADSPA), project and editorial files (`.douri`, `.prowave`, `.logicx`/`.band` bundles, `.otio`), impulse responses for Convolution Reverb, multisample instruments (`.sfz`, `.exs`, `.sf2`, `.gig`, Akai, E-Mu), `.zip` sample packs, local IPC/OSC messages, and ONNX models for Aria vocal synthesis and stem separation. A compromise in any of these surfaces could expose microphone input, local files, or network access.
+
+Our security posture: **Rust memory safety is necessary but not sufficient.** Dōri combines compile-time memory safety and `#![forbid(alloc)]` real-time audio isolation with out-of-process plugin sandboxing, strict parser resource limits, and supply chain verification.
+
+---
 
 ## 2. Threat Model
 
-| Threat | Actor | Impact | Mitigation |
-| :--- | :--- | :--- | :--- |
-| **Malicious audio file** (wav with huge chunk, mp3 with XXE, Apple Loop with malformed metadata, IR with huge size) | Internet download, Loop Browser | RCE via decoder, DoS (OOM), zip bomb | `symphonia` (Rust, no C FFI), chunk size limits, `rkyv` validation, IR size limit 500MB |
-| **Malicious plugin** (cracked VST, CLAP with RCE) | Cracked plugins, malicious CLAP | RCE, keylogging, mic exfiltration, ransomware | Out-of-process sandbox, no FS/network by default, explicit user consent for FS access, quarantine |
-| **Malicious project file** (.prowave zip slip, .logicx import with path traversal, sampler instrument with path traversal) | Shared project from internet, collab | RCE via deserialization, path traversal, overwrite `~/.ssh/` | Schema validation, Zip Slip check (`path.starts_with(canonical_project_dir)`), no `unsafe` deserialization, limit file count |
-| **Malicious MIDI file** (SysEx bomb, huge file) | MIDI file import | DoS, RCE via Scripter (Rhai) | SysEx size limit, Rhai sandbox (no FS/network), MIDI file size limit 100MB |
-| **Supply chain** (crates.io compromise) | Malicious crate | Backdoor | `cargo-deny`, `cargo-vet`, pinned deps, `Cargo.lock` committed, `deny.toml` bans build.rs network |
-| **WASM escape** (XSS via project name, OPFS leak) | Browser context, shared project | XSS, OPFS leak, SharedArrayBuffer leak | CSP `script-src 'self' wasm-unsafe-eval`, COOP/COEP headers, no eval, worklet isolation, sanitize project names |
+| Threat | Vector / Actor | Impact | Mitigation |
+| --- | --- | --- | --- |
+| **Malicious audio, container, or IR file** (oversized chunks, malformed `.caf`/`.aiff` Apple Loop tags, corrupt Matroska blocks, multi-GB IRs) | Internet downloads, File Browser, Tagged User Loops | RCE in decoder, OOM DoS, audio thread stall | Pure-Rust `symphonia` + custom bounded Apple Loop parser (zero C/C++ media FFI), strict chunk/sample-rate/channel limits, `500 MB` IR cap, off-audio-thread decoding |
+| **Malicious third-party plugin** (compromised or buggy CLAP, VST3, LV2, or LADSPA binary) | Untrusted plugin downloads | Arbitrary code execution, keylogging, mic capture, file encryption | Out-of-process plugin host, OS-level FS/network sandboxing, heartbeat watchdog + auto-restart, quarantine after repeated crashes, explicit user consent for external folder access |
+| **Malicious project, bundle, or sample archive** (`.douri`, `.logicx`/`.band`, `.otio`, `.zip` sample pack, sampler patch with path traversal) | Shared projects, online sample packs, editorial interchange | Zip Slip file overwrite (`~/.ssh/`, startup scripts), deserialization DoS | Canonical path containment checks (`canonical_dest.starts_with(&canonical_root)`), rejection of `..` and symlinks, file count/size caps, safe `serde` deserialization |
+| **Malicious MIDI file or Rhai / MCP script** (SysEx flood, infinite loop, memory exhaustion) | Imported `.mid`, MIDI FX scripting, MCP automation | UI/audio freeze, unauthorized file/command execution | MIDI file (`100 MB`) and SysEx size limits, sandboxed Rhai engine (no FS, network, or process APIs), strict operation count and `10 ms` execution timeout |
+| **Malicious IPC or OSC packet** (oversized Alloy timeline snapshot, malformed UDP OSC flood, `NaN`/`Inf` parameter injection) | Local process or LAN peer (`alloy_sync`, OSC UDP) | Memory exhaustion, transport desync, invalid DSP state | Disabled-by-default OSC bound to `127.0.0.1`, user-only socket/pipe permissions, `4 MiB` IPC / `64 KiB` UDP frame limits, finite float clamping |
+| **Supply chain or model compromise** (malicious crate update, tampered Sound Library archive or ONNX weights) | `crates.io`, external pack mirrors | Backdoor in release binary or build script | Committed `Cargo.lock`, `cargo deny`, `cargo vet`, `build.rs` network ban, SHA-256 verification on downloaded packs and ONNX models |
+
+---
 
 ## 3. Secure Coding Rules
 
-### 3.1 Rust-Specific
-- Workspace root: `#![forbid(unsafe_code)]` by default. Allow `unsafe` ONLY in:
-  - `prowave-engine/src/driver/cpal_shim.rs` (audio driver FFI)
-  - `prowave-plugin-host/src/ffi/clap.rs`, `vst3.rs`, `au.rs` (plugin FFI)
-  - `prowave-dsp/src/simd.rs` (SIMD intrinsics)
-  - Each `unsafe` block must have `// SAFETY:` comment + `cargo miri` test + comment explaining why safe
-- Forbid `unwrap()` / `expect()` in engine, dsp, instruments, plugin-host: `clippy::unwrap_used` = deny, `clippy::expect_used` = deny
-- All audio buffers validated: `debug_assert!(buffer.len() <= MAX_BLOCK_SIZE)` where `MAX_BLOCK_SIZE = 8192`
-- No `std::process::Command` except in `xtask` and sandbox launcher
-- No `std::fs` in audio thread crates
+### 3.1 Rust & Real-Time Audio Engine Guarantees
 
-### 3.2 Audio File Parsing (Critical Attack Surface) — Clone Logic's robustness
-We parse untrusted files on a **non-audio, non-UI thread** with strict limits:
+* **Workspace `unsafe` Restriction:** `#![forbid(unsafe_code)]` is enabled across workspace crates by default. `unsafe` is permitted only in low-level platform FFI boundaries:
+* `crates/prowave-engine/` audio backend / PipeWire / shared-memory ring-buffer shims
+* Out-of-process plugin host C ABI boundaries (CLAP, VST3, LV2, LADSPA)
+* Explicit SIMD kernels where benchmarked and necessary
+* Every `unsafe` block requires a `// SAFETY:` comment documenting upheld invariants and verification under `cargo miri` where applicable.
+
+
+* **Zero Real-Time Allocations (`#![forbid(alloc)]`):** `crates/prowave-engine/` enforces `#![forbid(alloc)]`. The real-time audio callback must never allocate heap memory, block on mutexes, touch the filesystem, or perform network/IPC I/O.
+* **Panic Prevention:** `clippy::unwrap_used` and `clippy::expect_used` are denied in engine, DSP, instrument, and plugin-host crates.
+* **Buffer & Process Boundaries:**
+* All audio process buffers are validated against `MAX_BLOCK_SIZE = 8192`.
+* `std::process::Command` is forbidden outside `xtask`, the out-of-process plugin host launcher, and explicit user-triggered OS file-manager actions.
+* `std::fs` is forbidden inside real-time audio processing modules.
+
+
+
+### 3.2 Audio, Container & Project Parsing
+
+All untrusted files are probed and decoded on **background worker threads** (never on the audio or UI thread) with hard resource ceilings:
+
 ```rust
-const MAX_WAV_CHUNK_SIZE: u64 = 500 * 1024 * 1024; // 500 MB
+const MAX_AUDIO_CHUNK_SIZE: u64 = 500 * 1024 * 1024; // 500 MB
 const MAX_SAMPLE_RATE: u32 = 192_000;
 const MAX_CHANNELS: u16 = 64;
 const MAX_IR_SIZE: u64 = 500 * 1024 * 1024;
 const MAX_PROJECT_FILES: usize = 10_000;
 const MAX_MIDI_FILE_SIZE: u64 = 100 * 1024 * 1024;
+const MAX_IPC_FRAME_SIZE: usize = 4 * 1024 * 1024; // 4 MB
 
-fn decode(path: &Path) -> Result<AudioBuffer> {
+fn decode_audio(path: &Path) -> Result<AudioBuffer> {
     let file = File::open(path)?;
-    let limit_reader = file.take(MAX_WAV_CHUNK_SIZE);
-    // symphonia with probe that rejects > MAX_SAMPLE_RATE, > MAX_CHANNELS
+    let bounded_reader = file.take(MAX_AUDIO_CHUNK_SIZE);
+    // Probe with pure-Rust symphonia; reject > MAX_SAMPLE_RATE or > MAX_CHANNELS
 }
-```
-- Use `symphonia` (pure Rust) over `ffmpeg` (C FFI)
-- Fuzz all parsers with `cargo fuzz` — corpus in `/fuzz/corpora/` (wav, aiff, caf, mp3, flac, midi, prowave project)
-- Zip projects `.prowave`: Prevent Zip Slip via `path.starts_with(canonical_project_dir)` + canonicalize + reject `..` + limit file count to `MAX_PROJECT_FILES`
-- Apple Loops: Parse metadata with `symphonia` + custom Apple Loops parser (fuzzed)
-- Sampler instruments (SFZ, EXS): Parse with size limits, path traversal check for sample references
 
-### 3.3 Plugin Sandboxing — The Biggest Risk (Logic runs plugins in-process, we will NOT)
-```
-[ ProWave Main Process ] <--SHM ringbuf (rtrb) + IPC (postcard)--> [ Plugin Sandbox Process per plugin ]
-                                                                        seccomp-bpf (Linux) + landlock
-                                                                        seatbelt (macOS) + hardened runtime
-                                                                        AppContainer + Low IL (Windows)
-                                                                        No FS except temp dir, No network, No mic except via DAW SHM
-                                                                        5s scan timeout, heartbeat, auto-restart on crash
 ```
 
-- **Linux:** `seccomp` filter (allow only read/write/futex/mmap), `landlock` FS restriction, optional separate UID, no network
-- **macOS:** `sandbox-exec` profile, hardened runtime + `com.apple.security.app-sandbox` for sandbox process only, no JIT in main, JIT only in sandbox if needed for VST3
-- **Windows:** Low integrity level + `JOB_OBJECT_SECURITY_NO_GC` + no admin, no network
-- Each plugin crash is isolated: engine detects via heartbeat timeout (2s), restarts plugin, project keeps playing, logs to `~/.prowave-studio/logs/sandbox.log`
-- Plugin scanner runs in sandbox too, with 5s timeout per plugin. Quarantine on 3 repeated crashes, stored in `quarantine.json`
-- Permissions UI: Like Logic, user must approve FS access for sample-based plugins (Kontakt, Sampler with external samples). Explicit prompt: "Vital wants to access ~/Documents - Allow? Deny? Allow Once?" with Remember checkbox
+* **Pure-Rust Media Demuxing:** Use `symphonia` (`.wav`, `.aiff`, `.mp3`, `.flac`, `.ogg`, and Matroska `.mka`/`.mkv`) and Dōri's pure-Rust `.caf`/`.aiff` Apple Loop reader rather than C/C++ multimedia libraries.
+* **Archive & Bundle Extraction (Zip Slip Guard):** When opening `.douri`, `.prowave`, `.logicx`/`.band`, `.h2drumkit`, or `.zip` sample packs, reject entries containing `..`, root prefixes, or symlinks, canonicalize target paths, verify `canonical_dest.starts_with(&canonical_root)`, and cap extracted entries at `MAX_PROJECT_FILES`.
+* **Editorial & Multisample Parsers:** Validate OpenTimelineIO (`.otio`) JSON depth/size and sanitize external sample references inside `.sfz`, `.exs`, `.sf2`, `.gig`, Akai (`.akp`/`.pgm`/`.xpm`), and E-Mu (`.sbk`/`.ebk`) instruments so relative paths cannot escape the instrument's base directory.
 
-### 3.4 Scripter MIDI FX Security (Rhai/WASM scripting)
-Logic's Scripter uses JavaScript. We will use Rhai (embedded, Rust) for MIDI FX scripting:
-- Sandbox: No FS, no network, no `eval`, max execution time 10ms per block, max memory 1MB
-- For WASM scripting: WASM sandbox with no WASI FS/network except logging
-- Fuzz Rhai scripts with `cargo fuzz`
+### 3.3 Out-of-Process Plugin Hosting & Sandboxing
 
-### 3.5 WebAssembly Security
-- WASM module runs inside `AudioWorkletGlobalScope` — no DOM access, no `fetch`, no `XMLHttpRequest`
-- Build with ES modules + CSP: `script-src 'self' wasm-unsafe-eval; object-src 'none'; base-uri 'self'`
-- Require COOP/COEP for `SharedArrayBuffer`: `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, `Cross-Origin-Resource-Policy: same-origin`
-- No `eval`, no `Function()` constructor, no `new Function()`
-- OPFS project storage: validate all files before load, same limits as native, sanitize filenames (no `..`, no `/`)
-- WASM plugins: capability-based, no WASI `fd_write` except logging to console
-- Web Remote (Logic Remote clone): WebSocket with authentication token, no unauthenticated control
+Third-party plugins are never loaded in-process inside the main Dōri DAW binary:
+
+```text
+[ Dōri Main Process ] <-- Lock-Free SHM Ringbuf + IPC --> [ Out-of-Process Plugin Host ]
+                                                            - CLAP / VST3 / LV2 / LADSPA
+                                                            - seccomp-bpf + landlock (Linux)
+                                                            - Low IL + Job Object (Windows)
+                                                            - No network, restricted FS
+                                                            - 5s scan timeout & heartbeat watchdog
+
+```
+
+* **Linux:** Apply `landlock` filesystem rules (read-only access to plugin bundle and approved sample directories; read/write restricted to a per-instance temp directory) and `seccomp-bpf` syscall filtering with network socket creation blocked by default.
+* **Windows:** Launch plugin host workers at Low Integrity Level inside a restricted Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, UI/desktop isolation) without administrative privileges or network access.
+* **Crash Isolation & Quarantine:** The engine monitors plugin workers via a `2 s` heartbeat. If a plugin crashes or hangs, Dōri isolates the fault, keeps project playback running, logs diagnostics to `<config_dir>/douri/logs/sandbox.log`, and quarantines plugins in `quarantine.json` after 3 consecutive crashes. Plugin scanning enforces a `5 s` timeout per binary.
+* **Folder Access Consent:** Plugins requesting access to external sample folders prompt the user explicitly (*"Allow [Plugin Name] read access to ~/Music/Samples? Allow / Allow Once / Deny"*).
+
+### 3.4 Rhai Scripting & MCP Server Security (`mcp_server.rs`)
+
+* **Rhai MIDI FX & Automation Sandbox:** Disable all filesystem, environment, network, and process modules in the Rhai `Engine`. Enforce strict AST depth limits, maximum operation counts (`max_operations`), `1 MB` script memory ceilings, and a `10 ms` execution timeout per processing quantum.
+* **MCP Server:** Exposed over local stdio / loopback transport only. Validate all JSON-RPC payloads against strict schemas, require explicit user enablement for mutating project actions, and confine file operations to the active project directory.
+
+### 3.5 Local IPC & OSC Security (`alloy_sync.rs` & OSC)
+
+* **Alloy Live-Sync IPC:** Unix domain socket (`/tmp/douri_blender.sock`, created with `0600` owner-only permissions) and Windows named pipe (`\\.\pipe\douri_blender`, ACL restricted to the current user SID). Enforce `MAX_IPC_FRAME_SIZE` (`4 MiB`), `protocol_version` validation, and monotonic `seq` deduplication. Media paths referenced inside incoming `.otio` snapshots are validated before loading.
+* **OSC UDP Listener:** Disabled by default. Binds to `127.0.0.1` unless the user explicitly configures a LAN interface. Caps datagrams at `64 KiB`, validates OSC address syntax, and clamps incoming float values while rejecting `NaN` and `±Inf`.
+
+---
 
 ## 4. Platform Hardening
 
-**macOS:**
-- Hardened Runtime, entitlements: `com.apple.security.device.audio-input`, `com.apple.security.files.user-selected.read-write` only, no `com.apple.security.network.client` in main (only in updater process)
-- Notarize all binaries, stapled
-- AU hosting requires `com.apple.security.cs.allow-unsigned-executable-memory` ONLY in sandbox process, NOT in main DAW process
-- Gatekeeper: Developer ID cert
+### Linux
 
-**Windows:**
-- ASLR, CFG, DEP, CET Shadow Stack enabled (`/DYNAMICBASE /GUARD:CF /NXCOMPAT /CETCOMPAT`)
-- Code signing with EV cert, timestamped
-- Installer does not require admin (per-user install to `%LOCALAPPDATA%`), no service
+* Ship zero SUID/SGID binaries.
+* Create runtime IPC sockets under user-owned runtime paths with `0600` permissions.
+* Provide minimal Flatpak / AppImage sandbox permissions (`--socket=pipewire`, `--socket=pulseaudio`, `--filesystem=xdg-music:rw`, `--filesystem=xdg-videos:ro` for video-scoring interchange) and an optional AppArmor profile.
 
-**Linux:**
-- No SUID, no SUID binaries
-- Flatpak manifest with minimal permissions: `--socket=pulseaudio --filesystem=xdg-Music:rw --filesystem=xdg-Videos:ro` (for video track)
-- AppArmor profile optional
+### Windows
 
-## 5. Supply Chain
+* Compile release binaries with ASLR, DEP, Control Flow Guard, and CET Shadow Stack (`/DYNAMICBASE /GUARD:CF /NXCOMPAT /CETCOMPAT`).
+* Support per-user installation under `%LOCALAPPDATA%\Douri` without requiring administrator elevation or background Windows services.
+* Scope named pipes to the interactive user session.
 
-- Commit `Cargo.lock` (for binary)
-- `cargo deny check advisories bans licenses sources` in CI — fail on `GPL-3.0` in engine (we are MIT/Apache-2.0), fail on unmaintained crates, fail on crates with known advisories
-- `cargo vet` — vet all new crates, maintained in `supply-chain/config.toml`, require 2 audits for critical crates (symphonia, cpal, rtrb)
-- No build scripts that download from network (`deny.toml` bans `build.rs` network access: `allow = []`)
-- Reproducible builds: `cargo xtask build --locked`, verify with `cargo-deterministic`
-- Dependency update: Renovate bot, but require `cargo vet` pass
+---
 
-## 6. Cryptography & Project Files
+## 5. Supply Chain & Licensing Compliance
 
-- Project file `.prowave` is a zip: `project.json` (rkyv + serde), `media/` (wavs), `sampler_instruments/` (SFZ/EXS), `irs/` (Space Designer IRs), `bounces/`, `plugins.json` (plugin states)
-- `project.json` signed with Ed25519 if user enables signing (prevents tampering in collab, verify on load)
-- No encryption at rest for v1.0 (DAW projects are large, encryption overhead high), but media can be optionally encrypted via `age` crate for sharing (password-protected bounce)
-- Keychain: Use OS keychain for storing plugin licenses? No, let plugins handle themselves, we don't store licenses
+* **Locked Dependencies:** Commit `Cargo.lock` for reproducible release builds (`cargo build --release --locked`).
+* **Automated Audits (`cargo xtask check`):**
+* Run `cargo deny check advisories bans licenses sources` and `cargo vet` in CI.
+* Ban network access inside `build.rs` scripts (`allow = []` in `deny.toml`).
+* Fail CI on unvetted crates or known RustSec advisories.
+
+
+* **GPL-3.0 License Boundary:** Dōri is licensed under **GPL-3.0**. `deny.toml` permits `GPL-3.0`, `LGPL-2.1`, `LGPL-3.0`, `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `MPL-2.0`, `ISC`, and `Zlib`, while explicitly **banning** `GPL-2.0-only` and `AGPL-3.0` crates from linking into Dōri binaries (plugins under those licenses run solely out-of-process via LV2/LADSPA).
+* **Content & Model Integrity:** Verify SHA-256 checksums on Sound Library packs and Aria/stem-separation ONNX model downloads before unpacking or loading.
+
+---
+
+## 6. Cryptography & Project Integrity
+
+* **Project Bundles (`.douri`):** Structured archives containing `project.json`, `media/`, `sampler_instruments/`, `irs/`, `bounces/`, and `plugins.json`.
+* **Optional Project Signing:** Support Ed25519 manifest signatures on `project.json` so collaborators can verify project authenticity on load.
+* **Optional Export Encryption:** Support passphrase-based `age` encryption when exporting stems or mixes for external sharing.
+* **Credentials:** Dōri does not store third-party plugin license keys; external plugins manage their own activation within user-approved storage boundaries.
+
+---
 
 ## 7. Privacy
 
-- No telemetry by default. Opt-in only, with explicit dialog on first run: "Help improve ProWave by sending anonymous usage stats? No/Yes"
-- If opt-in: Use `metrics` crate, no PII, no audio data, only counts (e.g., "Channel EQ used", "Project with 24 tracks bounced")
-- Mic access indicator: Always show red dot + "● REC" when engine is capturing, like Logic
-- No network calls from engine. Update check is separate process (`prowave-updater`) + opt-in, checks GitHub releases
-- GDPR: No data collection without consent, data deletion request honored
+* **Zero Telemetry by Default:** Dōri collects no usage analytics, crash telemetry, or hardware fingerprints without explicit user opt-in.
+* **Local-First AI & DSP:** Aria vocal synthesis, Chord ID, and 4-stem separation run 100% locally via ONNX Runtime—no audio, MIDI, or lyrics leave the user's machine.
+* **Active Capture Indicator:** The transport bar displays an unmistakable `REC` indicator whenever audio input recording is armed or capturing.
+* **Offline Audio Engine:** `prowave-engine` makes zero network calls. Sound Library catalog refreshes and release checks occur only when triggered by the user or explicitly enabled in Settings.
+
+---
 
 ## 8. Vulnerability Disclosure
 
-**Please report vulnerabilities responsibly.**
+Please report security issues privately rather than opening public GitHub issues:
 
-Email: security@prowave.studio (replace with real when repo public)
-Or open a private security advisory on GitHub: Security tab -> Report a vulnerability
+* **GitHub Security Advisory:** Open a private report at `[https://github.com/triadwoozie/douri/security/advisories/new](https://github.com/triadwoozie/douri/security/advisories/new)`
 
-We follow 90-day disclosure (Google Project Zero style):
-1. Acknowledge within 48h
-2. Patch within 14 days for RCE, 30 days for DoS, 90 days for low severity
-3. Credit reporter in `SECURITY.md` Hall of Fame (opt-in), with CVE if applicable
-4. Publish advisory after patch
+### Disclosure Timeline (90-Day Coordinated Disclosure)
 
-### What to include in report:
-- Crate + version, OS + version, Rust version, repro file (wav/midi/project) minimal, steps to reproduce
-- If plugin-related: plugin name + version, OS, sandbox logs from `~/.prowave-studio/logs/sandbox.log` + `quarantine.json`
-- If WASM-related: browser + version, console logs, project file
-- CVSS score if known
+1. **Acknowledge** receipt within **48 hours**.
+2. **Patch & Advisory** target within **14 days** for critical/RCE/sandbox-escape bugs, **30 days** for DoS/parser crashes, and **90 days** for low-severity issues.
+3. **Credit** the reporter in release notes and `SECURITY.md` (opt-in), requesting a CVE identifier when applicable.
 
-## 9. Security Testing Checklist (for qa-agent and Claude)
+### What to Include in a Report
 
-- [ ] `cargo fuzz run wav_parser -- -max_total_time=300` (corpus: wav, aiff, caf, mp3, flac)
-- [ ] `cargo fuzz run midi_parser -- -max_total_time=300`
-- [ ] `cargo fuzz run project_deser -- -max_total_time=300` (zip with path traversal, huge files)
-- [ ] `cargo fuzz run apple_loops_parser`
-- [ ] `cargo fuzz run sampler_instrument_parser` (SFZ, EXS)
-- [ ] `cargo xtask audit` (cargo audit + deny + vet)
-- [ ] Plugin crash test: load 100 random plugins from quarantine corpus (include Vital, Serum, Kontakt, FabFilter), ensure main process stays alive, no FD leak
-- [ ] WASM CSP test: `npm run test:csp` — ensure no unsafe-eval except wasm-unsafe-eval, no eval, no Function constructor
-- [ ] Zip Slip test: project with `../../etc/passwd`, `/etc/passwd`, `C:\Windows\System32\` entries must be rejected
-- [ ] Sandbox escape test: Try to open `/etc/passwd` from sandbox process, try to `socket()` from sandbox, must fail
-- [ ] Rhai script timeout test: Infinite loop in Scripter MIDI FX must be killed after 10ms
-- [ ] Supply chain: `cargo deny check` must pass, `cargo vet` must pass
-
-## 10. Non-Goals / Known Risks We Accept (for transparency)
-
-- We cannot fully prevent a malicious CLAP/VST3 plugin that is granted FS access (user clicked Allow) from stealing files. User consent is the boundary, like Logic. We will show explicit warning: "Allowing FS access gives plugin full read access to that folder. Only allow if you trust plugin."
-- Real-time audio requires `mlock` / high priority thread (`SCHED_FIFO` on Linux, `THREAD_TIME_CONSTRAINT_POLICY` on macOS, `AvSetMmThreadCharacteristics` on Windows), which increases DoS risk if engine hangs (audio thread spin). Watchdog thread will kill and restart audio thread if >2x block time (e.g., 2*128/48000 = 5.3ms) for 3 consecutive callbacks
-- We cannot prevent user from loading a 10-hour long wav file that OOMs. We have 500MB limit, but user can override in settings with warning
-- WASM SharedArrayBuffer requires COOP/COEP headers, which break some third-party integrations (e.g., YouTube embed). We will document this
+* Dōri version or commit SHA, OS/kernel/distro (or Windows build), audio backend (PipeWire/JACK/ALSA/WASAPI), and Rust toolchain version.
+* Minimal reproduction input (`.wav`, `.caf`, `.mid`, `.douri`, `.otio`, or Rhai script) and step-by-step instructions.
+* For plugin-host issues: plugin format (CLAP/VST3/LV2/LADSPA), plugin version, and `<config_dir>/douri/logs/sandbox.log` + `quarantine.json`.
 
 ---
-If you find `unsafe` without `// SAFETY:` comment, open a PR immediately. Security > performance. Audio thread safety > features.
+
+## 9. Security Testing Checklist
+
+* [ ] `cargo xtask check` passes (`cargo fmt`, strict `clippy`, `#![forbid(alloc)]` check, and full test suite).
+* [ ] `cargo deny check advisories bans licenses sources` and `cargo vet` pass with zero errors.
+* [ ] `cargo fuzz run wav_parser -- -max_total_time=300` (corpus: `.wav`, `.aiff`, `.mp3`, `.flac`, `.mka`).
+* [ ] `cargo fuzz run caf_apple_loop_parser -- -max_total_time=300` (malformed `uuid`, `basc`, `cate`, and `-1` EOF `data` chunks).
+* [ ] `cargo fuzz run midi_parser -- -max_total_time=300` (SysEx floods, truncated tracks, huge variable-length quantities).
+* [ ] `cargo fuzz run project_bundle_deser -- -max_total_time=300` (Zip Slip `../../`, symlink entries, oversized manifests).
+* [ ] `cargo fuzz run otio_and_sampler_parser -- -max_total_time=300` (deeply nested `.otio` JSON, path traversal in `.sfz`/`.exs`/`.sf2`/Akai/E-Mu patches).
+* [ ] Zip Slip regression test: archives containing `../../etc/passwd`, `/etc/passwd`, or `C:\Windows\System32\` are rejected cleanly.
+* [ ] Plugin sandbox & crash test: crashing/hanging CLAP, VST3, LV2, and LADSPA test plugins are isolated, restarted/quarantined cleanly, and blocked from unauthorized network/FS access.
+* [ ] Rhai & MCP timeout test: infinite loops and oversized allocations in Rhai scripts terminate within `10 ms`.
+* [ ] IPC & OSC fuzz/boundary test: oversized (`> 4 MiB`) Alloy socket frames and malformed/`NaN` OSC UDP packets are dropped without affecting audio playback.
+
+---
+
+## 10. Non-Goals & Accepted Risks
+
+* **User-Approved Plugin Folder Access:** Once a user explicitly clicks *Allow* to grant a third-party plugin read access to a sample directory, Dōri cannot prevent that plugin from reading files within that approved folder.
+* **Real-Time Thread Priority:** Low-latency audio requires elevated thread scheduling (`SCHED_FIFO` / RealtimeKit on Linux, MMCSS `Pro Audio` on Windows). A runaway DSP loop could starve CPU cores if unguarded; Dōri mitigates this with a watchdog timer that trips and bypasses processing if callbacks exceed `2x` buffer duration for 3 consecutive blocks.
+* **Extreme Uncompressed File Sizes:** Users who manually override the `500 MB` audio/IR safety ceiling in Settings to load multi-hour uncompressed recordings accept the corresponding RAM usage.
+* **Local Loopback IPC / OSC:** When the user enables Alloy timeline sync or OSC control, any process running under the same local user account can send transport/parameter messages over the user-scoped socket or localhost UDP port.
