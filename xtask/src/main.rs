@@ -293,6 +293,8 @@ fn check(full: bool) -> bool {
     }
 }
 
+mod website_shots;
+
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let task = args.next().unwrap_or_default();
@@ -319,6 +321,13 @@ fn main() -> ExitCode {
             }
         }
         "bench" => bench::bench(&root()),
+        "website-shots" => match website_shots::run(&root(), args) {
+            Ok(()) => true,
+            Err(e) => {
+                eprintln!("xtask website-shots: {e}");
+                false
+            }
+        },
         "status" => match status::run(&root()) {
             Ok(()) => true,
             Err(e) => {
@@ -336,7 +345,7 @@ fn main() -> ExitCode {
         "package-installers" => package_installers::run(&root()),
         "package-rpm" => package_installers::build_rpm(&root()),
         _ => {
-            eprintln!("usage: cargo xtask <check [--full]|miri|rt-check|test-crate <crate>|bench|status|package-philosophers-stone|package-installers|package-rpm>");
+            eprintln!("usage: cargo xtask <check [--full]|miri|rt-check|test-crate <crate>|bench|website-shots|status|package-philosophers-stone|package-installers|package-rpm>");
             false
         }
     };

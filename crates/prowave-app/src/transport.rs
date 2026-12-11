@@ -1788,13 +1788,7 @@ pub fn control_bar(
     // Right of LCD: master volume, then List Editors / Note Pads / Loop Browser / Browsers.
     let rx = |dx: f32| pos2(lcd_rect.right() + dx, cy);
     let right_left = bar.right() - 140.0;
-    let alloy_available = right_left - lcd_rect.right() - RIGHT_REACH - 12.0;
-    let alloy_width = if alloy_available >= 30.0 {
-        alloy_available.min(if alloy_available > 200.0 { 104.0 } else { 30.0 })
-    } else {
-        0.0
-    };
-    let (vol_left, vol_w) = volume_span(rx(10.0).x, bar.right() - 136.0 - alloy_width);
+    let (vol_left, vol_w) = volume_span(rx(10.0).x, bar.right() - 136.0);
     if vol_w > 0.0 {
         let vol = Rect::from_min_size(pos2(vol_left, cy - 11.0), vec2(vol_w, 22.0));
         master_volume(
@@ -1808,20 +1802,13 @@ pub fn control_bar(
         );
     }
 
-    // Right panel toggles floating glass pill (zero MCP badges)
+    // Right panel toggles.
     let right_items = [
         (icon_list_editors as IconFn, s.bottom == Bottom::Lists),
         (icon_note_pad, s.show_notes),
         (icon_loops, s.browser.open == Some(Tab::Loops)),
         (icon_browsers, s.browser.open == Some(Tab::Files)),
     ];
-    if alloy_width > 0.0 {
-        let alloy_rect = Rect::from_min_size(
-            pos2(right_left - 6.0 - alloy_width, cy - 12.0),
-            vec2(alloy_width, 24.0),
-        );
-        crate::alloy_sync::popover(ui, alloy_rect, p, s);
-    }
     match segmented(
         ui,
         &g,

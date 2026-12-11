@@ -124,15 +124,19 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
     let mut open = true;
     let mut picked = None;
     let title = format!("{} · {}", tr("Drum Machine"), p.tracks[ti].name);
-    egui::Window::new(title)
-        .id(egui::Id::unique("drum_machine_window"))
-        .open(&mut open)
-        .resizable(false)
-        .show(ctx, |ui| {
-            pads(ui, &edited, s, ti);
-            ui.separator();
-            picked = editor(ui, &mut edited, s);
-        });
+    crate::website_shots::position(
+        ctx,
+        egui::Window::new(title),
+        crate::website_shots::Window::DrumMachine,
+    )
+    .id(egui::Id::unique("drum_machine_window"))
+    .open(&mut open)
+    .resizable(false)
+    .show(ctx, |ui| {
+        pads(ui, &edited, s, ti);
+        ui.separator();
+        picked = editor(ui, &mut edited, s);
+    });
     if edited != kit {
         p.tracks[ti].drums = Some(edited.clone());
     }

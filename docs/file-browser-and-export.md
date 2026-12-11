@@ -32,7 +32,7 @@ Use **File > Import > Import .otio…** to bring in editorial cuts, clip boundar
 
 Choose **File > Export > Export .otio…** to write markers, tempo and frame-rate metadata, and audio regions with their source trims. Share the referenced recordings separately; an `.otio` file contains the edit, not the media.
 
-For live exchange, open **Alloy Sync** in the transport and connect to a local Alloy session. The popover shows the connection state, locked frame rate, and current timecode and frame. A timeline-protocol v1 peer can mirror transport and loop changes, exchange snapshots, and send marker edits. **Sync Markers** shares the current arrangement markers. **Import .otio…** and **Export .otio…** also work without a connection. Older peers can use the legacy transport bridge; they do not receive live marker updates.
+For live exchange, choose **Dōri > Alloy Sync** and turn on the connection to a local Alloy session. The window shows the connection state, locked frame rate, and current timecode and frame. A timeline-protocol v1 peer can mirror transport and loop changes, exchange snapshots, and send marker edits. **Sync Markers** shares the current arrangement markers. **Import .otio…** and **Export .otio…** work without a connection. Older peers can use the legacy transport bridge; they do not receive live marker updates.
 
 ## Save User Loops and bookmarks
 

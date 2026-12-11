@@ -428,6 +428,20 @@ fn search(ui: &mut Ui, v: &mut BrowserView) {
             }
         }
     });
+    if v.open == Some(Tab::Loops) && !v.capture_tags.is_empty() {
+        let mut filter = None;
+        ui.horizontal_wrapped(|ui| {
+            for tag in &v.capture_tags {
+                let selected = v.search().text == *tag;
+                if ui.selectable_label(selected, tag).clicked() {
+                    filter = Some(if selected { String::new() } else { tag.clone() });
+                }
+            }
+        });
+        if let Some(filter) = filter {
+            v.search_mut().text = filter;
+        }
+    }
     if v.conditions_open {
         conditions(ui, v.search_mut());
     }

@@ -155,17 +155,21 @@ pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
         .corner_radius(CornerRadius::same(14))
         .inner_margin(egui::Margin::same(14));
 
-    let win = egui::Window::new("Stem Splitter")
-        .id(egui::Id::unique("stem_splitter_sheet"))
-        .title_bar(false)
-        .frame(frame)
-        .open(&mut open)
-        .collapsible(false)
-        .movable(true)
-        .resizable(false)
-        .default_width(380.0)
-        .min_width(380.0)
-        .max_width(380.0);
+    let win = crate::website_shots::position(
+        ctx,
+        egui::Window::new("Stem Splitter"),
+        crate::website_shots::Window::Stems,
+    )
+    .id(egui::Id::unique("stem_splitter_sheet"))
+    .title_bar(false)
+    .frame(frame)
+    .open(&mut open)
+    .collapsible(false)
+    .movable(true)
+    .resizable(false)
+    .default_width(380.0)
+    .min_width(380.0)
+    .max_width(380.0);
     let window = win.show(ctx, |ui| {
         ui.set_width(352.0);
         ui.set_max_width(352.0);

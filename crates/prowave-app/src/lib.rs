@@ -193,6 +193,7 @@ mod updater;
 mod user_loops;
 mod vamp;
 mod vortex_ui;
+mod website_shots;
 mod widgets;
 mod window_chrome;
 mod window_place;
@@ -356,7 +357,7 @@ pub struct UiState {
     pub(crate) export_aaf_cmd: bool,
     pub(crate) aaf_export: Option<aaf_export::Job>,
     pub(crate) otio_file: otio::FileIo,
-    pub(crate) open_alloy_popover: bool,
+    pub(crate) show_alloy_sync: bool,
     /// File > Import > MusicXML / Guitar Pro / Hydrogen Song picked this frame.
     pub import_cmd: Option<score_import::ImportCmd>,
     /// Edit > Undo History… picked this frame: the history window is showing.
@@ -628,7 +629,7 @@ impl UiState {
             export_aaf_cmd: false,
             aaf_export: None,
             otio_file: otio::FileIo::default(),
-            open_alloy_popover: false,
+            show_alloy_sync: false,
             import_cmd: None,
             show_undo_history: false,
             import_audio_cmd: false,
@@ -2260,6 +2261,7 @@ impl eframe::App for App {
         }
 
         aria_editor::route(p, s);
+        website_shots::flex_panel(ui, p, s);
         if matches!(
             s.bottom,
             Bottom::PianoRoll | Bottom::PitchEditor | Bottom::SessionPlayer
@@ -2378,6 +2380,9 @@ impl eframe::App for App {
                     .max_size(max_h)
                     .default_size(match s.bottom {
                         Bottom::MacroControls => 260.0,
+                        Bottom::Aria if website_shots::is_scene(&ctx, "aria") => {
+                            (room * 0.76).clamp(400.0, 500.0)
+                        }
                         Bottom::Aria => (room * 0.57).clamp(350.0, 510.0),
                         Bottom::Score | Bottom::Lists => usual,
                         Bottom::SessionPlayer => {
@@ -2387,6 +2392,11 @@ impl eframe::App for App {
                                 96.0
                             }
                         }
+                        Bottom::Mixer if website_shots::is_scene(&ctx, "mixer") => {
+                            (room * 0.62).max(min_h)
+                        }
+                        Bottom::PianoRoll if website_shots::is_scene(&ctx, "beat") => 450.0,
+                        Bottom::PianoRoll if website_shots::is_scene(&ctx, "retro") => 355.0,
                         _ => 240.0,
                     })
                     .frame(opaque_panel_frame)
@@ -2527,6 +2537,7 @@ impl eframe::App for App {
         }
         mastering_ui::advance(p, s, &ctx);
         fx_ui::show(&ctx, p, s, &meters);
+        alloy_sync::show(&ctx, p, s);
         plugin_manager::show(&ctx, p, s);
         free_plugins::show(&ctx, s);
         track_drop_slice::show(&ctx, p, &mut s.track_drop_slice);
@@ -2768,6 +2779,7 @@ impl eframe::App for App {
             &mut self.ui.mixer.simple_instrument,
         );
         drum_machine_ui::show(&ctx, &mut self.project, &mut self.ui);
+        sampler_ui::show_website(&ctx);
         bass808_ui::show(&ctx, &mut self.project, &mut self.ui);
         marbble_panel_host::show_track_instrument_window(&ctx, &mut self.project, &mut self.ui);
         if let Some(track) = self
@@ -3639,6 +3651,9 @@ pub fn run() -> eframe::Result {
     // Measuring runs leave the user's settings (recent projects, size) alone.
     let measuring = bench_out.is_some() || shots_dir.is_some() || shot_out.is_some();
     let scene = std::env::var("PROWAVE_SHOT_SCENE").unwrap_or_default();
+    let website = shot_out
+        .as_ref()
+        .and_then(|_| scene.strip_prefix("website-"));
     // Release builds: on a crash, write a report to the temp folder instead of a raw panic.
     human_panic::setup_panic!(human_panic::Metadata::new(
         "Dōri",
@@ -3714,12 +3729,18 @@ pub fn run() -> eframe::Result {
             .and_then(|size| size.split_once('x'))
             .and_then(|(w, h)| Some((w.parse::<u16>().ok()?, h.parse::<u16>().ok()?)))
         {
-            let size = egui::vec2(f32::from(width.max(1)), f32::from(height.max(1))).min(mon);
+            let requested = egui::vec2(f32::from(width.max(1)), f32::from(height.max(1)));
+            let (size, position) = if website.is_some() {
+                (requested, egui::Pos2::ZERO)
+            } else {
+                let size = requested.min(mon);
+                (size, window_place::restored(None, size, mon, (0.0, 0.0)))
+            };
             viewport = viewport
                 .with_inner_size(size)
                 .with_min_inner_size(size.min(init_min_size))
                 .with_maximized(false)
-                .with_position(window_place::restored(None, size, mon, (0.0, 0.0)));
+                .with_position(position);
         }
     }
     let wgpu_options = graphics::config();
@@ -3762,10 +3783,22 @@ pub fn run() -> eframe::Result {
             // also keeps the fit for small windows.
             cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
             // Show cached plug-ins immediately while scanning for changes in the background.
-            hosted_plugins::set_repaint(&cc.egui_ctx);
-            hosted_plugins::scan(false);
+            if website.is_none() {
+                hosted_plugins::set_repaint(&cc.egui_ctx);
+                hosted_plugins::scan(false);
+            }
             // Every start begins clean; the picture runs need something to show.
-            let project = if shots_dir.is_some() || shot_out.is_some() {
+            let mut project = if let Some(id) = website {
+                website_shots::load(
+                    id,
+                    all_args
+                        .iter()
+                        .find(|a| is_project_path(a.as_os_str()))
+                        .map(std::path::Path::new),
+                    &cc.egui_ctx,
+                )
+                .map_err(std::io::Error::other)?
+            } else if shots_dir.is_some() || shot_out.is_some() {
                 Project::demo()
             } else {
                 Project::empty()
@@ -3775,27 +3808,31 @@ pub fn run() -> eframe::Result {
             let prefs = audio_prefs::AudioPrefs::load();
             let keymap_prefs = key_commands::KeymapPrefs::load();
             key_commands::set_active_prefs(keymap_prefs.clone());
-            let sync = match open_output(&prefs) {
-                Ok((e, fell_back)) => {
-                    if fell_back {
-                        audio_error = Some(
+            let mut sync = if website.is_some() {
+                None
+            } else {
+                match open_output(&prefs) {
+                    Ok((e, fell_back)) => {
+                        if fell_back {
+                            audio_error = Some(
                             i18n::tr(
                                 "The saved output device is not available; using the system default",
                             )
                             .to_string(),
                         );
+                        }
+                        let mut sync = engine_sync::EngineSync::new(e, &project);
+                        if !measuring {
+                            midi_out = start_midi_out(&mut sync);
+                        }
+                        Some(sync)
                     }
-                    let mut sync = engine_sync::EngineSync::new(e, &project);
-                    if !measuring {
-                        midi_out = start_midi_out(&mut sync);
+                    Err(err) => {
+                        tracing::warn!("audio disabled: {err}");
+                        audio_error =
+                            Some(i18n::trf("No sound: {}. Check your audio device.", &[&err]));
+                        None
                     }
-                    Some(sync)
-                }
-                Err(err) => {
-                    tracing::warn!("audio disabled: {err}");
-                    audio_error =
-                        Some(i18n::trf("No sound: {}. Check your audio device.", &[&err]));
-                    None
                 }
             };
             let (mcp_tx, mcp_rx) = std::sync::mpsc::channel();
@@ -3807,8 +3844,11 @@ pub fn run() -> eframe::Result {
                 );
             }
             let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
-            let control_server =
-                control::requested_port(&args).and_then(
+            let control_server = website
+                .is_none()
+                .then(|| control::requested_port(&args))
+                .flatten()
+                .and_then(
                     |port| match control::ControlServer::start(port, cc.egui_ctx.clone()) {
                         Ok(srv) => Some(srv),
                         Err(e) => {
@@ -3817,11 +3857,17 @@ pub fn run() -> eframe::Result {
                         }
                     },
                 );
-            let ui = UiState {
+            let mut ui = UiState {
                 audio_prefs: prefs,
                 keymap_prefs,
                 ..UiState::new()
             };
+            if let Some(id) = website {
+                sync = Some(
+                    website_shots::stage(id, &mut project, &mut ui, &cc.egui_ctx)
+                        .map_err(std::io::Error::other)?,
+                );
+            }
             let midi = (!measuring)
                 .then(|| midi_in::MidiIn::new(ui.app_settings.controllers.controller_input()));
             let mut app = App {
@@ -3856,6 +3902,9 @@ pub fn run() -> eframe::Result {
                 window_pos: None,
                 window_pos_saved: std::time::Instant::now(),
             };
+            if website.is_some() {
+                return Ok(Box::new(app));
+            }
             app.ui.lcd_mode = app.ui.app_settings.lcd_mode;
             app.ui.lcd_custom = app.ui.app_settings.lcd_custom;
             if let Some(sync) = app.sync.as_mut() {
@@ -4435,7 +4484,7 @@ pub fn run() -> eframe::Result {
                 app.ui.sample_packs.open();
             }
             if measuring && scene == "alloy-sync" {
-                app.ui.open_alloy_popover = true;
+                menus::apply("Alloy Sync", &mut app.project, &mut app.ui);
             }
             if measuring && scene == "surround-panner" {
                 use prowave_engine::surround::Layout;

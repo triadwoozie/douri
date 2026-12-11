@@ -3562,7 +3562,7 @@ impl EngineCore {
         shown.recording = self.recording;
         shown.counting_in = self.counting;
         for (state, row) in shown.live_cells.iter_mut().zip(&self.live_rows) {
-            *state = row.status();
+            *state = row.status(self.live_clock);
         }
         // Peak with simple decay so the UI meter does not flicker between callbacks.
         let (ol, or) = shown.peaks;
@@ -5141,6 +5141,10 @@ mod tests {
         assert!(core.voices.iter().any(|v| v.active && v.grid));
         assert!(!core.voices.iter().any(|v| v.active && !v.grid));
         assert!(output.as_chunks::<2>().0.iter().any(|[l, r]| l - r > 0.22));
+        let progress = core.shown.live_cells[0].progress_percent;
+        assert!((1..80).contains(&progress));
+        assert_no_alloc::assert_no_alloc(|| core.process(&mut output));
+        assert!(core.shown.live_cells[0].progress_percent > progress);
 
         assert!(tx
             .push(Command::QueueLiveCell {

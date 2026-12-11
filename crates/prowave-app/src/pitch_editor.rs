@@ -137,6 +137,93 @@ pub struct PitchView {
     pub plot: Rect,
     pub pitchnet_status: Option<String>,
     pub panel_height: f32,
+    capture_pitch: Option<std::sync::Arc<PitchCapture>>,
+}
+
+#[derive(Debug)]
+struct PitchCapture {
+    notes: Vec<prowave_engine::DetectedNote>,
+    pitches: Vec<Option<f32>>,
+}
+
+impl PitchView {
+    pub(crate) fn analyze_for_capture(&mut self, file: &AudioFile) -> Result<(), String> {
+        let samples = file
+            .read_stereo_up_to(8.0, |_, _| true)
+            .map_err(|e| e.to_string())?
+            .ok_or("no pitch preview samples")?;
+        let mono: Vec<_> = samples
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|[l, r]| (l + r) * 0.5)
+            .collect();
+        let notes = prowave_engine::detect_notes(&mono, file.sample_rate, &[]);
+        if notes.is_empty() {
+            return Err("no pitch detected in the vocal fixture".into());
+        }
+        let pitches = prowave_engine::pitch_track(&mono, file.sample_rate)
+            .into_iter()
+            .map(|f| f.map(prowave_engine::hz_to_midi))
+            .collect();
+        self.capture_pitch = Some(std::sync::Arc::new(PitchCapture { notes, pitches }));
+        Ok(())
+    }
+}
+
+impl PitchCapture {
+    fn paint(&self, g: &egui::Painter, plot: Rect, x_of: impl Fn(f64) -> f32) {
+        use prowave_engine::PITCH_RATE;
+        let low = self
+            .notes
+            .iter()
+            .map(|n| n.pitch)
+            .fold(f32::INFINITY, f32::min)
+            .floor()
+            - 1.0;
+        let high = self
+            .notes
+            .iter()
+            .map(|n| n.pitch)
+            .fold(f32::NEG_INFINITY, f32::max)
+            .ceil()
+            + 1.0;
+        let y_of = |pitch| egui::remap_clamp(pitch, low..=high, plot.bottom()..=plot.top());
+        for n in (low as u8)..=(high as u8) {
+            let y = y_of(f32::from(n));
+            g.hline(plot.x_range(), y, crate::theme::BORDER_STROKE);
+        }
+        for note in &self.notes {
+            let y = y_of(note.pitch.round());
+            let block = Rect::from_min_max(
+                pos2(x_of(note.start), y - 5.0),
+                pos2(x_of(note.end), y + 5.0),
+            )
+            .intersect(plot);
+            if block.is_positive() {
+                g.rect_filled(block, 2, crate::theme::TRACK_TEAL.gamma_multiply(0.5));
+                g.rect_stroke(
+                    block,
+                    2,
+                    Stroke::new(1.0, crate::theme::TRACK_TEAL),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            let points = self
+                .pitches
+                .iter()
+                .enumerate()
+                .skip((note.start * PITCH_RATE) as usize)
+                .map(|(i, pitch)| (i as f64 / PITCH_RATE, pitch))
+                .take_while(|(time, _)| *time < note.end)
+                .filter_map(|(time, pitch)| Some(pos2(x_of(time), y_of((*pitch)?))))
+                .collect();
+            g.add(egui::Shape::line(
+                points,
+                Stroke::new(1.1, crate::theme::ACCENT_CYAN),
+            ));
+        }
+    }
 }
 
 impl Default for PitchView {
@@ -152,6 +239,7 @@ impl Default for PitchView {
             plot: Rect::NOTHING,
             pitchnet_status: None,
             panel_height: 360.0,
+            capture_pitch: None,
         }
     }
 }
@@ -936,7 +1024,16 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
 
     // Center line & crisp waveform overview
     let gp = ui.painter_at(plot);
-    let mid_y = plot.center().y;
+    let pitch = s.pitch_ed.capture_pitch.as_deref();
+    let mid_y = if pitch.is_some() {
+        plot.bottom() - 23.0
+    } else {
+        plot.center().y
+    };
+    if let Some(pitch) = pitch {
+        let chart = Rect::from_min_max(plot.min, pos2(plot.right(), mid_y - 30.0));
+        pitch.paint(&ui.painter_at(chart), chart, x_of);
+    }
     gp.line_segment(
         [pos2(plot.left(), mid_y), pos2(plot.right(), mid_y)],
         Stroke::new(1.0, BORDER),
@@ -944,7 +1041,11 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     if let Some(peaks) = audio_peaks.get() {
         if !peaks.is_empty() && duration > 0.0 {
             let gain_lin = 10f32.powf(region.params.gain_db / 20.0).clamp(0.05, 4.0);
-            let amp_h = (plot.height() * 0.44).max(24.0);
+            let amp_h = if pitch.is_some() {
+                34.0
+            } else {
+                (plot.height() * 0.44).max(24.0)
+            };
             let mut x = plot.left();
             while x < plot.right() {
                 let sec = sec_of(x);

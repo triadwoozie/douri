@@ -584,7 +584,7 @@ pub(crate) fn render(
 /// Sends every change of `project` the engine has not taken yet. The engine takes its queue only
 /// while it renders, so the blocks made meanwhile are thrown away (the transport is stopped, so no
 /// time passes in them). `Ok(false)`: cancelled.
-fn settle(
+pub(crate) fn settle(
     sync: &mut EngineSync,
     project: &mut Project,
     block: &mut [f32],

@@ -205,6 +205,28 @@ pub fn sample_parameters() -> &'static [Param] {
     &sampler::PARAMS[..13]
 }
 
+/// Measures a single Alchemist filter with a small impulse on the calling thread.
+pub fn alchemist_filter_impulse(
+    filter_type: usize,
+    [cutoff, resonance, drive]: [f32; 3],
+    rate: u32,
+    out: &mut [f32],
+) {
+    use lg_synth::alchemy_filter::{cutoff_hz, AFilt};
+    let mut filter = AFilt::default();
+    filter.set(
+        filter_type,
+        cutoff_hz(cutoff),
+        resonance,
+        drive,
+        rate as f32,
+    );
+    const IMPULSE: f32 = 0.015625;
+    for (i, sample) in out.iter_mut().enumerate() {
+        *sample = filter.run(if i == 0 { IMPULSE } else { 0.0 }) / IMPULSE;
+    }
+}
+
 pub const MOD_ROUTES: usize = alchemy_mod::ROUTES;
 
 /// Target, source, enable, and depth parameter IDs for a row of the Alchemist modulation matrix.

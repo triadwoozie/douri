@@ -11,7 +11,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
-pub(crate) const SCENES: usize = 4;
+pub(crate) const SCENES: usize = 8;
+const INITIAL_SCENES: usize = 4;
 
 #[derive(Clone)]
 pub(crate) struct Cells {
@@ -114,6 +115,41 @@ pub(crate) struct Grid {
 }
 
 impl Grid {
+    pub(crate) fn launch_for_capture(
+        &self,
+        p: &Project,
+        sync: &mut EngineSync,
+        scene: u8,
+    ) -> Result<(), String> {
+        let mut budget = u64::from(sync.engine.sample_rate()) * 120;
+        let cancel = AtomicBool::new(false);
+        for (track, row) in p.tracks.iter().enumerate().take(MAX_TRACKS) {
+            let Some(region) = row.live_cells.get(scene) else {
+                continue;
+            };
+            let source = Source {
+                scene,
+                region: region.clone(),
+            };
+            let cell = prepare(
+                p,
+                track,
+                &source,
+                sync.engine.sample_rate(),
+                &mut budget,
+                &cancel,
+            )?;
+            if !sync.engine.send(Command::QueueLiveCell {
+                track: track as u16,
+                cell: Some(Box::new(cell)),
+                quantize: false,
+            }) {
+                return Err("engine queue filled while staging Live Loops".into());
+            }
+        }
+        Ok(())
+    }
+
     fn state(&self, track: usize) -> LiveCellStatus {
         let mut state = self.states.get(track).copied().unwrap_or_default();
         if let Some(req) = self.latest.get(&track) {
@@ -436,8 +472,14 @@ pub(crate) fn show(
         [header.left_bottom(), header.right_bottom()],
         theme::BORDER_STROKE,
     );
-    let scene_w = (header.width() - 26.0) / SCENES as f32;
-    for scene in 0..SCENES as u8 {
+    let scenes = p
+        .tracks
+        .iter()
+        .filter_map(|t| t.live_cells.iter().last())
+        .map(|(scene, _)| usize::from(scene) + 1)
+        .fold(INITIAL_SCENES, usize::max);
+    let scene_w = (header.width() - 26.0) / scenes as f32;
+    for scene in 0..scenes as u8 {
         let r = Rect::from_min_size(
             header.min + vec2(f32::from(scene) * scene_w, 0.0),
             vec2(scene_w, header.height()),
@@ -482,7 +524,7 @@ pub(crate) fn show(
                 };
                 p.tracks[audio].regions.push(audio_region);
                 assert!(copy_selected(&mut p, Some((0, midi)), 0, 3));
-                assert!(copy_selected(&mut p, Some((audio, 0)), audio, 1));
+                assert!(copy_selected(&mut p, Some((audio, 0)), audio, 7));
                 p.tracks[0].regions.clear();
                 p.tracks[audio].regions.clear();
                 let (doc, files) = crate::project_io::to_doc(&p);
@@ -498,7 +540,7 @@ pub(crate) fn show(
                 assert_eq!(p.tracks[0].live_cells.get(3).unwrap().notes[0].pitch, 65);
                 let audio = p.tracks[audio]
                     .live_cells
-                    .get(1)
+                    .get(7)
                     .unwrap()
                     .audio
                     .as_ref()
@@ -548,7 +590,7 @@ pub(crate) fn show(
             theme::BORDER_STROKE,
         );
         let state = grid.state(track);
-        for scene in 0..SCENES as u8 {
+        for scene in 0..scenes as u8 {
             let r = Rect::from_min_size(
                 pos2(area.left() + f32::from(scene) * scene_w, y),
                 vec2(scene_w, height),
@@ -574,6 +616,7 @@ pub(crate) fn show(
                 theme::BORDER
             };
             let g = ui.painter_at(r);
+            let tint = cell.map(|cell| cell.params.color.unwrap_or(p.tracks[track].color));
             g.rect_filled(
                 r,
                 4,
@@ -583,6 +626,9 @@ pub(crate) fn show(
                     theme::CARD_BG
                 },
             );
+            if let Some(tint) = tint {
+                g.rect_filled(r, 4, tint.gamma_multiply(if active { 0.40 } else { 0.25 }));
+            }
             g.rect_stroke(
                 r,
                 4,
@@ -590,11 +636,18 @@ pub(crate) fn show(
                 egui::StrokeKind::Inside,
             );
             if let Some(cell) = cell {
+                let font = FontId::proportional(11.0);
+                let label = if active && r.height() >= 44.0 && r.width() >= 24.0 {
+                    paint_progress(&g, r.center() - vec2(0.0, 10.0), state.progress_percent);
+                    r.center() + vec2(0.0, 12.0)
+                } else {
+                    r.center()
+                };
                 g.text(
-                    r.center(),
+                    label,
                     Align2::CENTER_CENTER,
-                    &cell.name,
-                    FontId::proportional(11.0),
+                    crate::mixer::elide(&g, &cell.name, &font, (r.width() - 8.0).max(0.0)),
+                    font,
                     theme::TEXT,
                 );
                 if resp.clicked() {
@@ -628,4 +681,25 @@ pub(crate) fn show(
             });
         }
     }
+}
+
+fn paint_progress(g: &egui::Painter, center: egui::Pos2, percent: u8) {
+    const SEGMENTS: u8 = 24;
+    let radius = 9.0;
+    g.circle_stroke(center, radius, egui::Stroke::new(1.5, theme::BORDER));
+    if percent == 0 {
+        return;
+    }
+    let sweep = f32::from(percent) * std::f32::consts::TAU / 100.0;
+    let points = (0..=SEGMENTS)
+        .map(|segment| {
+            let angle =
+                f32::from(segment) * sweep / f32::from(SEGMENTS) - std::f32::consts::FRAC_PI_2;
+            center + vec2(angle.cos(), angle.sin()) * radius
+        })
+        .collect();
+    g.add(egui::Shape::line(
+        points,
+        egui::Stroke::new(2.0, theme::ACCENT_EMERALD),
+    ));
 }

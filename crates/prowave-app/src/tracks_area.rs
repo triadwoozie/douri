@@ -3537,7 +3537,12 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
     s.tracks_headers_rect = Some(headers);
     let full_lanes = Rect::from_min_max(pos2(area.left() + header_w, tracks_y), area.max);
     let (loops_area, splitter_r, lanes) = if s.tracks.show_live_loops {
-        let max_w = (full_lanes.width() - 250.0).max(180.0);
+        let timeline = if crate::website_shots::is_scene(ui.ctx(), "loops") {
+            120.0
+        } else {
+            250.0
+        };
+        let max_w = (full_lanes.width() - timeline).max(180.0);
         let split_w = s.tracks.live_loops_split.clamp(180.0, max_w);
         let loops_r = Rect::from_min_size(full_lanes.min, vec2(split_w, full_lanes.height()));
         let split_r = Rect::from_min_size(

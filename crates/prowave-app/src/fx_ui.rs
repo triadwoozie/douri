@@ -166,6 +166,29 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState, meters: &Mete
         plugin_window(ctx, p, s, ti, slot, insert);
         return;
     }
+    native_window(ctx, p, s, meters, ti, slot, insert);
+    if let Some((track, slot)) = crate::website_shots::companion(ctx) {
+        if let Some(insert) = p
+            .tracks
+            .get(track)
+            .and_then(|t| t.inserts.get(slot))
+            .copied()
+        {
+            native_window(ctx, p, s, meters, track, slot, insert);
+        }
+    }
+}
+
+fn native_window(
+    ctx: &egui::Context,
+    p: &mut Project,
+    s: &mut UiState,
+    meters: &Meters,
+    ti: usize,
+    slot: usize,
+    insert: Insert,
+) {
+    let master = ti == crate::mixer::MASTER_STRIP;
     let stand_in;
     let track: &Track = if master {
         stand_in = Project::empty().tracks[0].clone();
@@ -268,80 +291,119 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState, meters: &Mete
         .stroke(stroke)
         .corner_radius(CornerRadius::same(8))
         .inner_margin(egui::Margin::ZERO);
+    use crate::website_shots::{is_scene, paired_face_width, position, Window};
+    let paired = match edited.kind {
+        FxKind::ChannelEq | FxKind::GuitarBoard => is_scene(ctx, "effects"),
+        FxKind::MasteringAssistant => is_scene(ctx, "mastering"),
+        _ => false,
+    };
     let width = window_width(edited.kind);
-    crate::window_place::floating(
-        ctx,
-        egui::Window::new(title),
-        vec2(width + 26.0, 520.0),
-        vec2(270.0, 170.0),
-    )
-    .id(plumbline
-        .as_ref()
-        .map_or_else(|| egui::Id::unique("fx_window"), |(id, _)| *id))
-    .open(&mut open)
-    .frame(frame)
-    .show(ctx, |ui| {
-        header(ui, &mut edited, family_name, accent);
-        egui::Frame::NONE
-            .inner_margin(egui::Margin::symmetric(12, 10))
-            .show(ui, |ui| {
-                let face_width = if matches!(edited.kind, FxKind::Amp | FxKind::GuitarBoard) {
-                    ui.available_width().clamp(220.0, width)
-                } else {
-                    width
-                };
-                ui.set_width(face_width);
-                if edited.kind == FxKind::ChannelEq {
-                    channel_eq_window(ui, &mut edited, track, slot, beat, input_level, &mut edits);
-                } else if edited.kind == FxKind::PitchCorrection {
-                    pitch_correction_window(ui, &mut edited, track, slot, beat, accent, &mut edits);
-                } else if let Some((_, hist)) = &plumbline {
-                    crate::plumbline_ui::face(ui, &edited, track, slot, beat, hist, &mut edits);
-                } else if matches!(
-                    edited.kind,
-                    FxKind::Amp | FxKind::GuitarBoard | FxKind::MasteringAssistant
-                ) {
-                    let mut face = RigFace {
-                        insert: &edited,
-                        track,
-                        slot,
-                        beat,
-                        edits: &mut edits,
-                    };
-                    match edited.kind {
-                        FxKind::Amp => amp_faceplate(ui, &mut face),
-                        FxKind::GuitarBoard => guitar_board_face(ui, &mut face),
-                        FxKind::MasteringAssistant => {
-                            mastering_face(ui, &mut face, reduction);
-                            if master {
-                                analyze_master = s.mastering.controls(ui);
-                            }
-                        }
-                        _ => (),
-                    }
-                } else {
-                    let mut displayed = edited;
-                    if edited.kind == FxKind::Delay {
-                        for (param, info) in edited.kind.params().iter().enumerate() {
-                            let target = AutoTarget::Fx {
-                                slot: slot as u8,
-                                param: param as u8,
-                            };
-                            if let Some(norm) = track.auto.played(target, beat) {
-                                displayed.params[param] = info.from_norm(norm);
-                            }
-                        }
-                    }
-                    visual(ui, &displayed, reduction, beat, accent);
-                    ui.add_space(10.0);
-                    if edited.kind == FxKind::Plugin {
-                        plugin_rack(ui, &edited, track, slot, beat, accent, &mut edits);
+    let width = if paired {
+        paired_face_width(ctx, width, 26.0)
+    } else {
+        width
+    };
+    let window = egui::Window::new(title);
+    let window = match edited.kind {
+        FxKind::ChannelEq => position(ctx, window, Window::Eq),
+        FxKind::GuitarBoard => position(ctx, window, Window::Pedalboard),
+        FxKind::MasteringAssistant => position(ctx, window, Window::Mastering),
+        _ => window,
+    };
+    let default_id = if crate::website_shots::companion(ctx).is_some() {
+        egui::Id::unique(("fx_window", ti, slot))
+    } else {
+        egui::Id::unique("fx_window")
+    };
+    let window =
+        crate::window_place::floating(ctx, window, vec2(width + 26.0, 520.0), vec2(270.0, 170.0));
+    let window = if paired {
+        window.max_width(width + 26.0)
+    } else {
+        window
+    };
+    window
+        .id(plumbline.as_ref().map_or(default_id, |(id, _)| *id))
+        .open(&mut open)
+        .frame(frame)
+        .show(ctx, |ui| {
+            header(ui, &mut edited, family_name, accent);
+            egui::Frame::NONE
+                .inner_margin(egui::Margin::symmetric(12, 10))
+                .show(ui, |ui| {
+                    let face_width = if matches!(edited.kind, FxKind::Amp | FxKind::GuitarBoard) {
+                        ui.available_width().clamp(220.0, width)
                     } else {
-                        knob_rack(ui, &mut edited, track, slot, beat, accent, &mut edits);
+                        width
+                    };
+                    ui.set_width(face_width);
+                    if edited.kind == FxKind::ChannelEq {
+                        channel_eq_window(
+                            ui,
+                            &mut edited,
+                            track,
+                            slot,
+                            beat,
+                            input_level,
+                            &mut edits,
+                        );
+                    } else if edited.kind == FxKind::PitchCorrection {
+                        pitch_correction_window(
+                            ui,
+                            &mut edited,
+                            track,
+                            slot,
+                            beat,
+                            accent,
+                            &mut edits,
+                        );
+                    } else if let Some((_, hist)) = &plumbline {
+                        crate::plumbline_ui::face(ui, &edited, track, slot, beat, hist, &mut edits);
+                    } else if matches!(
+                        edited.kind,
+                        FxKind::Amp | FxKind::GuitarBoard | FxKind::MasteringAssistant
+                    ) {
+                        let mut face = RigFace {
+                            insert: &edited,
+                            track,
+                            slot,
+                            beat,
+                            edits: &mut edits,
+                        };
+                        match edited.kind {
+                            FxKind::Amp => amp_faceplate(ui, &mut face),
+                            FxKind::GuitarBoard => guitar_board_face(ui, &mut face),
+                            FxKind::MasteringAssistant => {
+                                mastering_face(ui, &mut face, reduction);
+                                if master {
+                                    analyze_master = s.mastering.controls(ui);
+                                }
+                            }
+                            _ => (),
+                        }
+                    } else {
+                        let mut displayed = edited;
+                        if edited.kind == FxKind::Delay {
+                            for (param, info) in edited.kind.params().iter().enumerate() {
+                                let target = AutoTarget::Fx {
+                                    slot: slot as u8,
+                                    param: param as u8,
+                                };
+                                if let Some(norm) = track.auto.played(target, beat) {
+                                    displayed.params[param] = info.from_norm(norm);
+                                }
+                            }
+                        }
+                        visual(ui, &displayed, reduction, beat, accent);
+                        ui.add_space(10.0);
+                        if edited.kind == FxKind::Plugin {
+                            plugin_rack(ui, &edited, track, slot, beat, accent, &mut edits);
+                        } else {
+                            knob_rack(ui, &mut edited, track, slot, beat, accent, &mut edits);
+                        }
                     }
-                }
-            });
-    });
+                });
+        });
     finish(p, s, ti, slot, insert, edited, edits, open);
     if analyze_master {
         if let Some(error) = s.mastering.analyze(p, slot) {
@@ -1908,7 +1970,10 @@ fn guitar_board_face(ui: &mut Ui, face: &mut RigFace<'_>) {
         tr("Circuit Clip"),
         tr("Tape Saturation"),
     ];
-    let columns = ((ui.available_width() / 194.0) as usize).clamp(1, 3);
+    let gap = ui.spacing().item_spacing.x;
+    let total_width = ui.available_width();
+    let columns = (((total_width + gap) / (196.0 + gap)) as usize).clamp(1, 3);
+    let card_width = (total_width + gap) / columns as f32 - gap;
     for (line, row) in order.chunks(columns).enumerate() {
         ui.horizontal(|ui| {
             for (j, &n) in row.iter().enumerate() {
@@ -1916,7 +1981,7 @@ fn guitar_board_face(ui: &mut Ui, face: &mut RigFace<'_>) {
                 let base = CONFIG + n * STRIDE;
                 ui.push_id(n, |ui| {
                     rig_card().show(ui, |ui| {
-                        ui.set_min_width(178.0);
+                        ui.set_width((card_width - 18.0).max(154.0));
                         ui.horizontal(|ui| {
                             for (delta, icon) in [(-1, "<"), (1, ">")] {
                                 let swap = j
@@ -1965,7 +2030,7 @@ fn guitar_board_face(ui: &mut Ui, face: &mut RigFace<'_>) {
 
 fn mastering_face(ui: &mut Ui, face: &mut RigFace<'_>, reduction: f32) {
     use prowave_engine::master_assist::{BANDS, BAND_START, LEVEL};
-    let (rect, _) = ui.allocate_exact_size(vec2(502.0, 118.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 118.0), Sense::hover());
     let g = ui.painter_at(rect);
     g.rect_filled(rect, 5.0, theme::CANVAS_BG);
     g.rect_stroke(rect, 5.0, theme::BORDER_STROKE, StrokeKind::Inside);
@@ -2391,7 +2456,36 @@ fn eq_set_param(
     }
 }
 
-/// Authentic Logic Pro 8-Band Channel EQ window.
+fn capture_spectrum_id() -> egui::Id {
+    egui::Id::unique("capture-channel-eq-spectrum")
+}
+
+pub(crate) fn set_capture_spectrum(
+    ctx: &egui::Context,
+    samples: &[f32],
+    rate: u32,
+) -> Result<(), String> {
+    let n = 8192;
+    let mut frames = vec![0.0; n];
+    for (i, (out, &[l, r])) in frames
+        .iter_mut()
+        .zip(samples.as_chunks::<2>().0)
+        .enumerate()
+    {
+        let w = 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / (n - 1) as f32).cos();
+        *out = (l + r) * 0.5 * w;
+    }
+    let levels = crate::website_shots::spectrum(&mut frames, rate, 160)?
+        .into_iter()
+        .map(|bin| {
+            let db = 20.0 * (bin * 4.0 / n as f32).max(1e-6).log10();
+            ((db + 85.0) / 78.0).clamp(0.0, 1.0)
+        })
+        .collect::<std::sync::Arc<[f32]>>();
+    ctx.data_mut(|d| d.insert_temp(capture_spectrum_id(), levels));
+    Ok(())
+}
+
 fn channel_eq_window(
     ui: &mut Ui,
     insert: &mut Insert,
@@ -2420,7 +2514,8 @@ pub(crate) fn render_channel_eq_editor(
         .data_mut(|d| *d.get_temp_mut_or_insert_with(sel_id, || 3))
         .min(7);
 
-    let band_btn_size = if compact {
+    let narrow = ui.available_width() < 636.0;
+    let band_btn_size = if compact || narrow {
         vec2(32.0, 22.0)
     } else {
         vec2(38.0, 26.0)
@@ -2435,7 +2530,7 @@ pub(crate) fn render_channel_eq_editor(
     // -------------------------------------------------------------
     // Top Filter Icon Strip & Global Toolbar
     // -------------------------------------------------------------
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
 
         // 8 Band Filter Buttons
@@ -2497,6 +2592,9 @@ pub(crate) fn render_channel_eq_editor(
             resp.on_hover_text(format!("{} (double-click to toggle)", tr(meta.name)));
         }
 
+        if narrow {
+            ui.end_row();
+        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             // Processing mode selector
             let proc_mode = insert.params[eq_idx::PROCESSING].clamp(0.0, 4.0).round() as usize;
@@ -2702,6 +2800,8 @@ pub(crate) fn render_channel_eq_editor(
     let graph_w = (full_w - fader_w - 8.0).max(100.0);
     let graph_h = if compact {
         (ui.available_height() - matrix_h - gap_v * 2.0 - 4.0).clamp(72.0, 210.0)
+    } else if narrow {
+        178.0
     } else {
         210.0
     };
@@ -2809,8 +2909,24 @@ pub(crate) fn render_channel_eq_editor(
             }
         }
 
-        // Live Analyzer Spectrum Display
-        if insert.params[eq_idx::ANALYZER] > 0.5 && input_level > 0.001 {
+        let measured = ui.data(|d| d.get_temp::<std::sync::Arc<[f32]>>(capture_spectrum_id()));
+        if let Some(measured) = measured.filter(|_| insert.params[eq_idx::ANALYZER] > 0.5) {
+            let points: Vec<_> = measured
+                .iter()
+                .enumerate()
+                .map(|(i, &level)| {
+                    let t = i as f32 / (measured.len() - 1) as f32;
+                    pos2(
+                        egui::lerp(plot_rect.x_range(), t),
+                        plot_rect.bottom() - plot_rect.height() * level,
+                    )
+                })
+                .collect();
+            g.add(egui::Shape::line(
+                points,
+                Stroke::new(1.1, theme::ACCENT_CYAN.gamma_multiply(0.82)),
+            ));
+        } else if insert.params[eq_idx::ANALYZER] > 0.5 && input_level > 0.001 {
             let bars = 48;
             for b in 0..bars {
                 let frac = b as f32 / bars as f32;

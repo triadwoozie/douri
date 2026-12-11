@@ -120,6 +120,15 @@ pub(super) struct Preview {
 }
 
 impl Preview {
+    pub(super) fn load_for_capture(&mut self, path: &Path) -> Result<(), String> {
+        self.audio = Audio::decode(path, || false).map_err(|err| match err {
+            DecodeError::File(e) => e.to_string(),
+            DecodeError::Empty => "loop preview contains no audio".into(),
+        })?;
+        self.path = Some(path.to_owned());
+        Ok(())
+    }
+
     pub fn select(
         &mut self,
         path: Option<&Path>,

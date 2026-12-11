@@ -105,6 +105,20 @@ cargo build --release --bin douri
 cargo xtask check                # fmt, clippy, workspace tests, and rt-check
 ```
 
+### Website screenshots
+
+On Linux, install Xvfb and a software OpenGL driver (such as Mesa). If Xvfb is not on `PATH`, set `DOURI_XVFB` to its executable path.
+
+```bash
+cargo xtask website-shots
+cargo xtask website-shots --project ~/Downloads/Untitled.douri \
+    --only hero,alchemist,mixer --out .local/verify/website-shots/preview --scale 1 --webp
+```
+
+The default run writes 14 PNGs at 2× scale to `.local/verify/website-shots/`. It opens a temporary copy of `/home/triadwoozie/Downloads/untitled.douri` (also accepting `Untitled.douri`) and uses a generated studio session if that file is absent. Specialist shots use generated or augmented sessions. Playback and meters are rendered offline, the stems use signals from the generated source mix, and Alloy Sync is shown disconnected.
+
+Use `cargo xtask website-shots --help` for shot IDs. `--scale 1` halves the pixel dimensions, and `--webp` adds lossless WebP copies beside the PNGs.
+
 ## Sound Libraries
 
 - **SoundFonts (`.sf2`):** Drop `.sf2` files into `~/.local/share/soundfonts/` or load via **Inspector > SoundFont > Load SoundFont…**.

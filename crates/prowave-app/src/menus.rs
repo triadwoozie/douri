@@ -1550,22 +1550,7 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
         }
         "About Dōri" => s.show_about = true,
         crate::manual_viewer::COMMAND => s.manual_viewer.open(),
-        "Alloy Sync" => {
-            let sample_rate = s
-                .audio_info
-                .as_ref()
-                .map_or(48_000, |info| info.sample_rate);
-            let buffer_size = s
-                .audio_info
-                .as_ref()
-                .and_then(|info| info.buffer_frames)
-                .unwrap_or(512);
-            s.alloy_sync.toggle(p, sample_rate, buffer_size);
-            if let Some(error) = s.alloy_sync.error() {
-                s.status = Some(error.to_string());
-                s.status_at = Some(std::time::Instant::now());
-            }
-        }
+        "Alloy Sync" => s.show_alloy_sync = true,
         "Resync with Alloy" => {
             if s.alloy_sync.is_enabled() {
                 s.alloy_sync.resync();
@@ -2211,10 +2196,20 @@ fn entries(ui: &mut egui::Ui, items: &[&str], p: &mut Project, s: &mut crate::Ui
             continue;
         }
         if it == "Alloy Sync" {
-            let resp = row(ui, &alloy_sync_menu_label(s), true, false, None, true, look);
-            egui::containers::menu::SubMenu::new().show(ui, &resp, |ui| {
-                crate::alloy_sync::sync_controls(ui, p, s);
-            });
+            if row(
+                ui,
+                &alloy_sync_menu_label(s),
+                true,
+                false,
+                None,
+                false,
+                look,
+            )
+            .clicked()
+            {
+                apply(it, p, s);
+                ui.close();
+            }
             continue;
         }
         if let Some(children) = submenu(it) {
@@ -2484,7 +2479,7 @@ mod tests {
                     s.bottom == Bottom::Lists,
                     s.show_collaborate,
                     s.collaborate_enabled,
-                    s.alloy_sync.is_enabled(),
+                    s.show_alloy_sync,
                     s.collaborate_trigger_snapshot,
                     s.collaborate_creating_alt,
                     s.collaborate_showing_link_modal,
@@ -2578,6 +2573,17 @@ mod tests {
                 ),
             )
         )
+    }
+
+    #[test]
+    fn alloy_menu_opens_settings_without_enabling_sync() {
+        let mut p = Project::empty();
+        let mut s = crate::UiState::new();
+        assert!(enabled("Alloy Sync", &p, &s));
+        assert!(!s.show_alloy_sync);
+        apply("Alloy Sync", &mut p, &mut s);
+        assert!(s.show_alloy_sync);
+        assert!(!s.alloy_sync.is_enabled());
     }
 
     #[test]

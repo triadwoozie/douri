@@ -192,6 +192,11 @@ pub struct PianoView {
 }
 
 impl PianoView {
+    pub(crate) fn pitch_expression_for_capture(&mut self) {
+        self.key_h = 12.0;
+        self.catch_playhead = false;
+    }
+
     pub(crate) fn tool_menu_open(&self) -> bool {
         false
     }
@@ -1900,6 +1905,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
             );
         }
     }
+    let show_expression = crate::website_shots::is_scene(ui.ctx(), "retro");
     for (i, n) in notes.iter().enumerate() {
         let r = Rect::from_min_size(
             pos2(x_of(n.start), y_of(n.pitch as i32) + 1.0),
@@ -1929,6 +1935,29 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         };
         gg.rect_filled(r, 1.5, fill);
         gg.rect_stroke(r, 1.5, Stroke::new(1.0, edge), StrokeKind::Inside);
+        if show_expression && !n.expression.is_empty() {
+            let [pitch, slide, _] = n.expression.points();
+            let rect = r.shrink2(vec2(2.0, 1.0));
+            for (points, color, range) in [
+                (pitch, theme::CANVAS_BG, -135.0..=160.0),
+                (slide, theme::ACCENT_CYAN, 0.0..=127.0),
+            ] {
+                let curve = points
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, value)| {
+                        pos2(
+                            egui::lerp(rect.x_range(), i as f32 / 3.0),
+                            egui::lerp(
+                                rect.bottom()..=rect.top(),
+                                egui::remap_clamp(value as f32, range.clone(), 0.0..=1.0),
+                            ),
+                        )
+                    })
+                    .collect();
+                gg.add(egui::Shape::line(curve, Stroke::new(0.95, color)));
+            }
+        }
     }
     if let Drag::Move { primary, .. } = v.drag {
         if let (Some(note), Some(pointer)) = (notes.get(primary), hover) {

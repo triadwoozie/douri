@@ -101,6 +101,14 @@ impl Default for AriaDock {
 }
 
 impl AriaDock {
+    pub(crate) fn stage_for_capture(&mut self) {
+        self.select(3, false);
+        self.parameter = Parameter::PitchBend;
+        self.center_pitch = Some(66.5);
+        self.key_h = 19.0;
+        self.beat_px = 66.0;
+    }
+
     pub fn reset_notes(&mut self) {
         self.selected.clear();
         self.focus = None;

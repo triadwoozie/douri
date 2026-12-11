@@ -145,6 +145,16 @@ pub struct StepView {
     selected_step: Option<(usize, usize)>,
 }
 
+impl StepView {
+    pub(crate) fn select_repeat_for_capture(&mut self) {
+        self.mode = EditMode::Velocity;
+        self.show_inspector = true;
+        self.inspector_tab = InspectorTab::Step;
+        self.selected_row = 2;
+        self.selected_step = Some((2, 7));
+    }
+}
+
 fn rotate_vec<T: Clone>(v: &mut Vec<T>, len: usize, right: bool) {
     let n = len.min(v.len());
     if n <= 1 {

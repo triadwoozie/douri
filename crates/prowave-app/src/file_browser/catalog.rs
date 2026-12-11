@@ -622,7 +622,7 @@ impl Drop for Worker {
     }
 }
 
-fn scan(request: Request, cancelled: impl Fn() -> bool) -> Listing {
+pub(super) fn scan(request: Request, cancelled: impl Fn() -> bool) -> Listing {
     let mut listing = Listing::default();
     let query = request.search.compile();
     let recursive = request.search.active();

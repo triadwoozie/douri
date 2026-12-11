@@ -735,47 +735,27 @@ impl Drop for SyncService {
     }
 }
 
-pub(crate) fn popover(
-    ui: &mut egui::Ui,
-    rect: egui::Rect,
-    p: &mut crate::model::Project,
-    s: &mut crate::UiState,
-) {
-    use crate::i18n::tr;
-    use crate::theme;
-    let status = s.alloy_sync.status();
-    let label = if rect.width() >= 92.0 {
-        tr("Alloy Sync")
-    } else {
-        phosphor_egui::regular::LINK_SIMPLE
-    };
-    let response = ui
-        .put(
-            rect,
-            egui::Button::new(egui::RichText::new(label).size(11.5).color(
-                if status == SyncStatus::Synced {
-                    theme::ACCENT_EMERALD
-                } else {
-                    theme::TEXT
-                },
-            ))
-            .fill(theme::CARD_BG)
-            .corner_radius(12.0),
-        )
-        .on_hover_text(format!("{}: {}", tr("Alloy Sync"), status_label(status)));
-    let popup = egui::Popup::from_toggle_button_response(&response);
-    if s.open_alloy_popover {
-        egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&response));
-        s.open_alloy_popover = false;
+pub(crate) fn show(ctx: &egui::Context, p: &mut crate::model::Project, s: &mut crate::UiState) {
+    if !s.show_alloy_sync {
+        return;
     }
-    popup.show(|ui| {
-        ui.label(
-            egui::RichText::new(tr("Alloy Sync"))
-                .strong()
-                .color(theme::TEXT),
-        );
-        sync_controls(ui, p, s);
-    });
+    let mut open = true;
+    let window = crate::website_shots::position(
+        ctx,
+        egui::Window::new(crate::i18n::tr("Alloy Sync"))
+            .id(egui::Id::unique("alloy-sync-settings"))
+            .default_pos(ctx.content_rect().right_top() + egui::vec2(-290.0, 84.0)),
+        crate::website_shots::Window::Alloy,
+    );
+    crate::window_place::floating(
+        ctx,
+        window,
+        egui::vec2(260.0, 220.0),
+        egui::vec2(212.0, 160.0),
+    )
+    .open(&mut open)
+    .show(ctx, |ui| sync_controls(ui, p, s));
+    s.show_alloy_sync = open;
 }
 
 pub(crate) fn status_label(status: SyncStatus) -> &'static str {
@@ -787,11 +767,7 @@ pub(crate) fn status_label(status: SyncStatus) -> &'static str {
     }
 }
 
-pub(crate) fn sync_controls(
-    ui: &mut egui::Ui,
-    p: &mut crate::model::Project,
-    s: &mut crate::UiState,
-) {
+fn sync_controls(ui: &mut egui::Ui, p: &mut crate::model::Project, s: &mut crate::UiState) {
     use crate::i18n::{tr, trf};
     use crate::theme;
     ui.set_min_width(212.0);
@@ -799,7 +775,16 @@ pub(crate) fn sync_controls(
     ui.label(status_label(status));
     let mut enabled = s.alloy_sync.is_enabled();
     if ui.checkbox(&mut enabled, tr("On")).changed() {
-        crate::menus::apply("Alloy Sync", p, s);
+        let rate = s
+            .audio_info
+            .as_ref()
+            .map_or(48_000, |info| info.sample_rate);
+        let block = s
+            .audio_info
+            .as_ref()
+            .and_then(|info| info.buffer_frames)
+            .unwrap_or(512);
+        s.alloy_sync.toggle(p, rate, block);
     }
     ui.separator();
     let position = frame_position(p.position_beats, p);
@@ -813,11 +798,9 @@ pub(crate) fn sync_controls(
     ui.add_enabled_ui(!s.otio_file.busy(), |ui| {
         if ui.button(tr("Import .otio…")).clicked() {
             s.otio_file.queued = Some(crate::otio::FileCommand::Import { audio: false });
-            ui.close();
         }
         if ui.button(tr("Export .otio…")).clicked() {
             s.otio_file.queued = Some(crate::otio::FileCommand::Export);
-            ui.close();
         }
     });
     if ui

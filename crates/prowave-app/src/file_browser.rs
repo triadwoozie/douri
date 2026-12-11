@@ -102,6 +102,7 @@ pub struct BrowserView {
     scroll_columns: bool,
     scroll_breadcrumb: bool,
     conditions_open: bool,
+    capture_tags: Vec<String>,
     notice: Option<String>,
     preview: Preview,
     manage_bookmarks: bool,
@@ -112,6 +113,36 @@ pub struct BrowserView {
 }
 
 impl BrowserView {
+    pub(crate) fn open_for_capture(
+        &mut self,
+        project: &Project,
+        folder: PathBuf,
+        selected: PathBuf,
+    ) -> Result<(), String> {
+        self.load_preferences();
+        self.open = Some(Tab::Loops);
+        self.active = self.open;
+        self.loop_library_rev = crate::user_loops::library_revision();
+        self.loop_navigation = Some(History::new(Place::folder(folder)));
+        self.listing = catalog::scan(self.request(project), || false);
+        self.table.capture = true;
+        self.capture_tags = self
+            .listing
+            .columns
+            .iter()
+            .flat_map(|(_, rows)| rows)
+            .filter_map(|row| Some(row.tags.as_ref()?.category.clone()))
+            .filter(|tag| !tag.is_empty())
+            .collect();
+        self.capture_tags.sort_unstable();
+        self.capture_tags.dedup();
+        self.select(Key::Path(selected));
+        let path = self
+            .play_path()
+            .ok_or("cannot find the tagged loop for preview")?;
+        self.preview.load_for_capture(&path)
+    }
+
     pub fn toggle(&mut self, tab: Tab) {
         self.open = (self.open != Some(tab)).then_some(tab);
     }

@@ -32,6 +32,8 @@ pub(super) struct TableState {
     files: [f32; 4],
     project: [f32; 6],
     loops: [f32; 8],
+    capture_loops: [f32; 5],
+    pub(super) capture: bool,
 }
 
 impl Default for TableState {
@@ -40,6 +42,8 @@ impl Default for TableState {
             files: [0.43, 0.40, 0.10, 0.07],
             project: [0.33, 0.25, 0.12, 0.06, 0.06, 0.18],
             loops: [0.36, 0.0, 0.0, 0.0, 0.36, 0.28, 0.0, 0.0],
+            capture_loops: [0.51, 0.03, 0.03, 0.03, 0.4],
+            capture: false,
         }
     }
 }
@@ -97,6 +101,8 @@ pub(super) fn list(
 ) -> Option<RowAction> {
     let (columns, proportions): (&[_], &mut [f32]) = if project {
         (&PROJECT_COLS, &mut state.project)
+    } else if loops && state.capture {
+        (&LOOP_COLS[..5], &mut state.capture_loops)
     } else if loops || rows.iter().any(|row| row.tags.is_some()) {
         (&LOOP_COLS, &mut state.loops)
     } else {
@@ -583,6 +589,12 @@ fn paint_cell(ui: &Ui, rect: Rect, row: &Row, col: Column, loops: bool, selected
         }
     };
     if let Some(text) = text {
+        if !text.is_empty() && matches!(col, Column::Bpm | Column::Key | Column::Beats) {
+            let chip = rect.shrink2(vec2((rect.width() * 0.13).min(6.0), 4.0));
+            ui.painter().rect_filled(chip, 4.0, theme::CARD_HOVER);
+            draw_text(ui, chip, &text, 11.0, theme::TEXT, Align::Center, false);
+            return;
+        }
         let align = if matches!(
             col,
             Column::Size | Column::Uses | Column::Bpm | Column::Beats

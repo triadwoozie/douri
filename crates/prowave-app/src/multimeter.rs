@@ -23,6 +23,10 @@ fn k_scale_id() -> egui::Id {
     egui::Id::unique("multimeter_k_scale")
 }
 
+pub(crate) fn set_k_scale(ctx: &egui::Context, scale: u8) {
+    ctx.data_mut(|data| data.insert_temp(k_scale_id(), Some(scale)));
+}
+
 /// Renders the MultiMeter analyzer window.
 pub fn show(ctx: &egui::Context, open: &mut bool, meters: &Meters, sync: &mut Option<EngineSync>) {
     if !*open {
@@ -35,11 +39,27 @@ pub fn show(ctx: &egui::Context, open: &mut bool, meters: &Meters, sync: &mut Op
         .corner_radius(CornerRadius::same(10))
         .inner_margin(egui::Margin::symmetric(16, 14));
 
-    crate::liquid_glass::glass_window(tr("MultiMeter · Loudness & True Peak"))
+    let paired = crate::website_shots::is_scene(ctx, "mastering");
+    let width = if paired {
+        crate::website_shots::paired_face_width(ctx, 440.0, 34.0)
+    } else {
+        440.0
+    };
+    let window = crate::website_shots::position(
+        ctx,
+        crate::liquid_glass::glass_window(tr("MultiMeter · Loudness & True Peak")),
+        crate::website_shots::Window::Multimeter,
+    );
+    let window = if paired {
+        window.max_width(width)
+    } else {
+        window
+    };
+    window
         .id(egui::Id::unique("multimeter_window"))
         .open(open)
-        .default_width(440.0)
-        .min_width(400.0)
+        .default_width(width)
+        .min_width(width.min(400.0))
         .resizable(true)
         .frame(frame)
         .show(ctx, |ui| {

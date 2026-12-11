@@ -55,6 +55,8 @@ pub struct LiveCellStatus {
     pub active: Option<u8>,
     pub queued: Option<u8>,
     pub stopping: bool,
+    /// Elapsed percentage of the active cell's current iteration.
+    pub progress_percent: u8,
 }
 
 #[derive(Default)]
@@ -69,11 +71,16 @@ pub(crate) struct LiveRow {
 }
 
 impl LiveRow {
-    pub fn status(&self) -> LiveCellStatus {
+    pub fn status(&self, clock: f64) -> LiveCellStatus {
+        let active = self.since.zip(self.active.as_deref());
         LiveCellStatus {
-            active: self.since.and(self.active.as_ref()).map(|c| c.scene),
+            active: active.map(|(_, c)| c.scene),
             queued: self.at.and(self.queued.as_ref()).map(|c| c.scene),
             stopping: self.at.is_some() && self.queued.is_none(),
+            progress_percent: active.map_or(0, |(since, cell)| {
+                let offset = (clock - since).max(0.0).rem_euclid(cell.beats);
+                (100.0 * offset / cell.beats) as u8
+            }),
         }
     }
 }

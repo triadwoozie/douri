@@ -1618,7 +1618,13 @@ fn surround_panner(ui: &Ui, rect: Rect, id: egui::Id, p: &mut Project, track: Op
     {
         egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&response));
     }
-    egui::Popup::from_toggle_button_response(&response)
+    let popup = egui::Popup::from_toggle_button_response(&response);
+    let popup = if track.is_none() && crate::website_shots::is_scene(ui.ctx(), "mixer") {
+        popup.anchor(ui.ctx().content_rect().right_bottom() - vec2(300.0, 340.0))
+    } else {
+        popup
+    };
+    popup
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
             ui.set_min_width(198.0);
