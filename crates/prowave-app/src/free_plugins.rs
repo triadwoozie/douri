@@ -1096,7 +1096,7 @@ mod tests {
                 "Digital Suburban",
                 "auto",
                 "",
-                "Six-operator FM synth that reads DX7 patches",
+                "Six-operator FM synth that reads SysEx patches",
             ),
             (
                 "vital",

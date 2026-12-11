@@ -52,6 +52,7 @@ pub struct Note {
     pub phoneme: crate::lyrics::Lyric,
     /// Key into the region's Aria note data; ordinary MIDI notes have no key.
     pub aria_id: Option<std::num::NonZeroU32>,
+    pub expression: prowave_engine::note_expression::NoteExpression,
 }
 
 /// One pass of a cycle recording.
@@ -961,6 +962,7 @@ pub struct Track {
     pub aux_bus: u16,
     pub volume_db: f32,
     pub pan: f32,
+    pub surround_pan: Option<[f32; 2]>,
     pub inserts: Vec<Insert>,
     pub instrument: Option<&'static str>,
     pub regions: Vec<Region>,
@@ -994,6 +996,7 @@ pub struct Track {
     pub midi_bank: Option<u16>,
     /// MIDI FX: effects that change the notes the track plays (see `midi_fx.rs`).
     pub midi_fx: Vec<crate::midi_fx::FxSlot>,
+    pub macro_midi_cc: [Option<u8>; 8],
     /// A SoundFont (`.sf2`) instrument the track plays instead of its synth patch.
     pub soundfont: Option<SoundFontUse>,
     /// The Sampler the track plays instead of its synth patch or SoundFont (it wins over a
@@ -1133,6 +1136,7 @@ impl Track {
             aux_bus: 0,
             volume_db: 0.0,
             pan: 0.0,
+            surround_pan: None,
             inserts: vec![],
             instrument,
             regions: vec![],
@@ -1165,6 +1169,7 @@ impl Track {
             midi_program: None,
             midi_bank: None,
             midi_fx: Vec::new(),
+            macro_midi_cc: [None; 8],
             summing_stack: false,
             au_instrument: None,
             au_effects: Vec::new(),
@@ -1329,6 +1334,7 @@ pub struct Project {
     pub playhead_drag_was_playing: bool,
     pub selected_track: usize,
     pub master_vol: f32,
+    pub surround: prowave_engine::surround::Config,
     /// The effects on the Stereo Out strip, in order (they process the whole mix).
     pub master_inserts: Vec<Insert>,
     /// Mix groups; a track's `group` is an index into this list.
@@ -1464,6 +1470,7 @@ impl Project {
             aux_bus: 0,
             volume_db: 0.0,
             pan: 0.0,
+            surround_pan: None,
             inserts: vec![],
             instrument: Some("Sampler"),
             regions: vec![],
@@ -1499,6 +1506,7 @@ impl Project {
             midi_program: None,
             midi_bank: None,
             midi_fx: Vec::new(),
+            macro_midi_cc: [None; 8],
         }];
         p.position_beats = 0.0;
         p.cycle = false;
@@ -1531,6 +1539,7 @@ impl Project {
             aux_bus: 0,
             volume_db: vol,
             pan: 0.0,
+            surround_pan: None,
             inserts: inserts_from_names(&ins),
             instrument: inst,
             live_cells: Default::default(),
@@ -1582,6 +1591,7 @@ impl Project {
             midi_program: None,
             midi_bank: None,
             midi_fx: Vec::new(),
+            macro_midi_cc: [None; 8],
         };
         let tracks = vec![
             mk(
@@ -1606,8 +1616,8 @@ impl Project {
                 "Analog Pad",
                 TrackKind::Instrument,
                 green,
-                Some("Alchemy"),
-                vec!["Chorus", "Space D"],
+                Some("Alchemist"),
+                vec!["Chorus", "Convolution Reverb"],
                 3,
                 -5.6,
             ),
@@ -1634,7 +1644,7 @@ impl Project {
                 TrackKind::Audio,
                 purple,
                 None,
-                vec!["Channel EQ", "Compressor", "Space D"],
+                vec!["Channel EQ", "Compressor", "Convolution Reverb"],
                 6,
                 -7.8,
             ),
@@ -1676,6 +1686,7 @@ impl Project {
             playhead_drag_was_playing: false,
             selected_track: 0,
             master_vol: 1.0,
+            surround: prowave_engine::surround::Config::default(),
             master_inserts: Vec::new(),
             groups: Vec::new(),
             song_rev: 0,
@@ -1762,13 +1773,17 @@ impl Project {
             .find(|b| *b < beat - 1e-6)
     }
 
-    /// Sorts the markers and drops invalid ones (negative or non-finite positions, a second
-    /// marker on the same beat).
+    /// Sorts markers and drops invalid or identical entries. Editorial cuts and cues can share
+    /// a frame without representing the same marker.
     pub fn tidy_markers(&mut self) {
         self.markers.retain(|m| m.beat.is_finite() && m.beat >= 0.0);
-        self.markers.sort_by(|a, b| a.beat.total_cmp(&b.beat));
-        self.markers
-            .dedup_by(|b, a| (a.beat - b.beat).abs() <= 1e-6);
+        self.markers.sort_by(|a, b| {
+            a.beat
+                .total_cmp(&b.beat)
+                .then_with(|| a.name.cmp(&b.name))
+                .then_with(|| a.color.to_array().cmp(&b.color.to_array()))
+        });
+        self.markers.dedup();
     }
 
     /// The Tempo track as (beat, bpm, ramps to the next) points; the first is the start tempo.

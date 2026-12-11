@@ -65,7 +65,7 @@ impl SettingsTab {
             "Metronome…" => Self::Metronome,
             "Tuning…" => Self::Tuning,
             "Keymap / Shortcuts…"
-            | "Logic-style Key Commands…"
+            | "Key Commands…"
             | "Key Commands…"
             | "Edit Assignments…"
             | "Keymap…"
@@ -237,8 +237,8 @@ impl MiddleCDisplay {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::C4LogicApple => "C4 (Apple / Logic Pro Standard)",
-            Self::C3YamahaRoland => "C3 (Yamaha / Roland Standard)",
+            Self::C4LogicApple => "C4",
+            Self::C3YamahaRoland => "C3",
         }
     }
 }
@@ -283,7 +283,7 @@ impl TrackColorsPalette {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Logic24Colors => "24 Studio Colors (Logic Pro Standard)",
+            Self::Logic24Colors => "24 Studio Colors",
             Self::Fine96Colors => "96 Fine Colors Palette",
             Self::MonochromeSlate => "Monochrome Slate Palette",
         }
@@ -354,7 +354,7 @@ impl ClickSound {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Klopfgeist => "Logic Klopfgeist (Default)",
+            Self::Klopfgeist => "Woodblock (Default)",
             Self::WoodBlock => "Traditional Wood Block",
             Self::SyntheticClick => "High-Contrast Synthetic Click",
         }

@@ -227,9 +227,15 @@ pub mod eq_idx {
     pub const HQ: usize = 34;
     pub const ANALYZER: usize = 35;
     pub const PROCESSING: usize = 36;
+    pub const CURVE: usize = 37;
+    pub const LOW_ATTEN: usize = 38;
+    pub const HIGH_ATTEN: usize = 39;
+    pub const DYNAMIC: usize = 40;
+    pub const DYNAMIC_THRESHOLD: usize = 46;
+    pub const SIDECHAIN: usize = 47;
 }
 
-const EQ_PARAMS: [ParamInfo; 37] = [
+const EQ_PARAMS: [ParamInfo; 48] = [
     // 1. HPF (High Pass Filter)
     p("HPF On", 0.0, 1.0, 0.0, ""),
     pl("HPF Freq", 20.0, 20000.0, 50.0, "Hz"),
@@ -276,6 +282,17 @@ const EQ_PARAMS: [ParamInfo; 37] = [
     p("HQ", 0.0, 1.0, 1.0, ""),
     p("Analyzer", 0.0, 2.0, 0.0, ""),
     p("Processing", 0.0, 4.0, 0.0, ""),
+    p("EQ Curve", 0.0, 2.0, 0.0, ""),
+    p("Low Atten", 0.0, 16.0, 0.0, "dB"),
+    p("High Atten", 0.0, 16.0, 0.0, "dB"),
+    p("Dynamic Low Shelf", 0.0, 24.0, 0.0, "dB"),
+    p("Dynamic Low-Mid", 0.0, 24.0, 0.0, "dB"),
+    p("Dynamic Mid", 0.0, 24.0, 0.0, "dB"),
+    p("Dynamic High-Mid", 0.0, 24.0, 0.0, "dB"),
+    p("Dynamic Upper-Mid", 0.0, 24.0, 0.0, "dB"),
+    p("Dynamic High Shelf", 0.0, 24.0, 0.0, "dB"),
+    p("Threshold", -60.0, 0.0, -24.0, "dB"),
+    p("Side Chain", 0.0, crate::MAX_BUSES as f32, 0.0, ""),
 ];
 const COMP_PARAMS: [ParamInfo; 5] = [
     p("Threshold", -60.0, 0.0, -18.0, "dB"),
@@ -284,9 +301,9 @@ const COMP_PARAMS: [ParamInfo; 5] = [
     pl("Release", 10.0, 1000.0, 120.0, "ms"),
     p("Make-up", 0.0, 24.0, 0.0, "dB"),
 ];
-/// The Multi-Band Compressor: three bands with their own threshold, ratio and make-up gain,
-/// the two crossovers between them, and one attack and release for all three.
-const MULTICOMP_PARAMS: [ParamInfo; 13] = [
+/// The original three bands and an optional fourth band. The first thirteen controls retain
+/// their saved positions in older sessions.
+const MULTICOMP_PARAMS: [ParamInfo; 18] = [
     p("Low Threshold", -60.0, 0.0, -18.0, "dB"),
     p("Low Ratio", 1.0, 20.0, 3.0, ":1"),
     p("Low Gain", 0.0, 24.0, 0.0, "dB"),
@@ -300,7 +317,19 @@ const MULTICOMP_PARAMS: [ParamInfo; 13] = [
     p("High Gain", 0.0, 24.0, 0.0, "dB"),
     pl("Attack", 0.1, 100.0, 10.0, "ms"),
     pl("Release", 10.0, 1000.0, 120.0, "ms"),
+    p("Four Bands", 0.0, 1.0, 0.0, ""),
+    pl("Upper Crossover", 1500.0, 18000.0, 8000.0, "Hz"),
+    p("Top Threshold", -60.0, 0.0, -18.0, "dB"),
+    p("Top Ratio", 1.0, 20.0, 3.0, ":1"),
+    p("Top Gain", 0.0, 24.0, 0.0, "dB"),
 ];
+pub mod multicomp_idx {
+    pub const FOUR_BANDS: usize = 13;
+    pub const UPPER_CROSSOVER: usize = 14;
+    pub const TOP_THRESHOLD: usize = 15;
+    pub const TOP_RATIO: usize = 16;
+    pub const TOP_GAIN: usize = 17;
+}
 /// Space Designer (Logic's own ranges and starting values): see [`crate::convolver::sd`] for
 /// where each one sits.
 const REVERB_PARAMS: [ParamInfo; 30] = [
@@ -525,7 +554,7 @@ const PLUMBLINE_PARAMS: [ParamInfo; crate::plumbline::MIXER_PARAMS] = [
     p("Mix", 0.0, 100.0, 100.0, "%"),
     p("Output Gain", -24.0, 12.0, 0.0, "dB"),
 ];
-const AMP_PARAMS: [ParamInfo; 10] = [
+const AMP_PARAMS: [ParamInfo; 12] = [
     p("Amp", 0.0, AMP_MODELS.len() as f32 - 1.0, 0.0, ""),
     p("Gain", 0.0, 40.0, 12.0, "dB"),
     p("Bass", -12.0, 12.0, 0.0, "dB"),
@@ -536,8 +565,11 @@ const AMP_PARAMS: [ParamInfo; 10] = [
     p("Cabinet", 0.0, 3.0, 0.0, ""),
     p("Mic", 0.0, 1.0, 0.5, ""),
     p("Mic Distance", 0.0, 100.0, 0.0, "%"),
+    p("Circuit Clip", 0.0, 100.0, 0.0, "%"),
+    p("Tape Saturation", 0.0, 100.0, 0.0, "%"),
 ];
-const BOARD_PARAMS: [ParamInfo; 23] = [
+const BOARD_PARAMS: [ParamInfo;
+    crate::guitar_board::CONFIG + crate::guitar_board::PEDALS.len() * crate::guitar_board::STRIDE] = [
     p("Routing", 0.0, 2.0, 0.0, ""),
     pl("Crossover", 80.0, 8_000.0, 800.0, "Hz"),
     p("Mix", 0.0, 1.0, 0.5, ""),
@@ -545,22 +577,28 @@ const BOARD_PARAMS: [ParamInfo; 23] = [
     p("Bus B", -1.0, 1.0, 0.0, ""),
     p("Fuzz", 0.0, 36.0, 24.0, "dB"),
     p("Routing", 0.0, 2.0, 0.0, ""),
-    p("Order", 0.0, 5.0, 0.0, ""),
+    p("Order", 0.0, 7.0, 0.0, ""),
     p("Overdrive", 0.0, 36.0, 14.0, "dB"),
     p("Routing", 0.0, 2.0, 1.0, ""),
-    p("Order", 0.0, 5.0, 1.0, ""),
+    p("Order", 0.0, 7.0, 1.0, ""),
     p("Wah", 0.0, 1.0, 0.4, ""),
     p("Routing", 0.0, 2.0, 0.0, ""),
-    p("Order", 0.0, 5.0, 2.0, ""),
+    p("Order", 0.0, 7.0, 2.0, ""),
     p("Chorus", 0.0, 1.0, 0.45, ""),
     p("Routing", 0.0, 2.0, 0.0, ""),
-    p("Order", 0.0, 5.0, 3.0, ""),
+    p("Order", 0.0, 7.0, 3.0, ""),
     p("Phaser", 0.0, 1.0, 0.55, ""),
     p("Routing", 0.0, 2.0, 0.0, ""),
-    p("Order", 0.0, 5.0, 4.0, ""),
+    p("Order", 0.0, 7.0, 4.0, ""),
     pl("Delay", 30.0, 900.0, 255.0, "ms"),
     p("Routing", 0.0, 2.0, 0.0, ""),
-    p("Order", 0.0, 5.0, 5.0, ""),
+    p("Order", 0.0, 7.0, 5.0, ""),
+    p("Circuit Clip", 0.0, 100.0, 50.0, "%"),
+    p("Routing", 0.0, 2.0, 0.0, ""),
+    p("Order", 0.0, 7.0, 6.0, ""),
+    p("Tape Saturation", 0.0, 100.0, 50.0, "%"),
+    p("Routing", 0.0, 2.0, 0.0, ""),
+    p("Order", 0.0, 7.0, 7.0, ""),
 ];
 const MASTER_ASSIST_PARAMS: [ParamInfo; 15] = [
     p("Target LUFS", -24.0, -7.0, -14.0, "LUFS"),
@@ -958,7 +996,7 @@ impl FxKind {
             FxKind::ChannelEq => "Channel EQ",
             FxKind::Compressor => "Compressor",
             FxKind::MultiComp => "Multi-Band Compressor",
-            FxKind::Reverb => "Space D",
+            FxKind::Reverb => "Convolution Reverb",
             FxKind::Delay => "Tape Delay",
             FxKind::Chorus => "Chorus",
             FxKind::Phaser => "Phaser",
@@ -967,7 +1005,7 @@ impl FxKind {
             FxKind::Gate => "Noise Gate",
             FxKind::Limiter => "Limiter",
             FxKind::MultiEq => "Multi-Band EQ",
-            FxKind::Amp => "Amp Designer",
+            FxKind::Amp => "Guitar Amp",
             FxKind::GuitarBoard => "Guitar Board",
             FxKind::MasteringAssistant => "Mastering Assistant",
             FxKind::Plugin => "Plug-in",
@@ -1038,7 +1076,7 @@ impl FxKind {
             | "multiband compressor"
             | "multi band compressor"
             | "multipressor" => FxKind::MultiComp,
-            "space d" | "space designer" | "reverb" => FxKind::Reverb,
+            "space d" | "space designer" | "convolution reverb" | "reverb" => FxKind::Reverb,
             "tape delay" | "delay" | "echo" => FxKind::Delay,
             "chorus" => FxKind::Chorus,
             "phaser" => FxKind::Phaser,
@@ -1309,8 +1347,10 @@ impl Biquad {
 /// - 8: Upper-Mid Bell
 /// - 9: High Shelf
 /// - 10..13: LPF (up to 4 biquads for 6/12/18/24/36/48 dB/Oct slope)
-pub(crate) fn eq_filters(params: &[f32; MAX_FX_PARAMS], sr: f32) -> [Biquad; 14] {
-    let mut out = [Biquad::unity(); 14];
+const EQ_FILTERS: usize = 16;
+
+pub(crate) fn eq_filters(params: &[f32; MAX_FX_PARAMS], sr: f32) -> [Biquad; EQ_FILTERS] {
+    let mut out = [Biquad::unity(); EQ_FILTERS];
     let q_couple = params[eq_idx::Q_COUPLE] > 0.5;
 
     // Helper to compute coupled Q for bell and shelf filters
@@ -1412,6 +1452,70 @@ pub(crate) fn eq_filters(params: &[f32; MAX_FX_PARAMS], sr: f32) -> [Biquad; 14]
         out[10..10 + stages].fill(b);
     }
 
+    match params[eq_idx::CURVE].round() as u8 {
+        1 => {
+            for (i, on, freq, gain, shape, q) in [
+                (
+                    4,
+                    eq_idx::LOW_SHELF_ON,
+                    params[eq_idx::LOW_SHELF_FREQ],
+                    eq_idx::LOW_SHELF_GAIN,
+                    Shape::LowShelf,
+                    0.9,
+                ),
+                (
+                    6,
+                    eq_idx::MID_ON,
+                    params[eq_idx::MID_FREQ],
+                    eq_idx::MID_GAIN,
+                    Shape::Peak,
+                    0.8,
+                ),
+                (
+                    9,
+                    eq_idx::HIGH_SHELF_ON,
+                    12_000.0,
+                    eq_idx::HIGH_SHELF_GAIN,
+                    Shape::HighShelf,
+                    0.7,
+                ),
+            ] {
+                if params[on] > 0.5 {
+                    out[i] = Biquad::make(shape, freq, q, params[gain], sr);
+                }
+            }
+        }
+        2 => {
+            if params[eq_idx::LOW_SHELF_ON] > 0.5 {
+                let gain = params[eq_idx::LOW_SHELF_GAIN];
+                [out[4], out[14]] = crate::pult_eq::low_pair(
+                    params[eq_idx::LOW_SHELF_FREQ],
+                    gain.max(0.0),
+                    params[eq_idx::LOW_ATTEN] + (-gain).max(0.0),
+                    sr,
+                );
+            }
+            if params[eq_idx::HIGH_SHELF_ON] > 0.5 {
+                let f = params[eq_idx::HIGH_SHELF_FREQ];
+                let gain = params[eq_idx::HIGH_SHELF_GAIN];
+                out[9] = Biquad::make(
+                    Shape::Peak,
+                    f,
+                    params[eq_idx::HIGH_SHELF_Q],
+                    gain.max(0.0),
+                    sr,
+                );
+                out[15] = Biquad::make(
+                    Shape::HighShelf,
+                    f * 0.5,
+                    0.55,
+                    -params[eq_idx::HIGH_ATTEN] + gain.min(0.0),
+                    sr,
+                );
+            }
+        }
+        _ => {}
+    }
     out
 }
 
@@ -1461,20 +1565,26 @@ pub fn eq_band_response_db(
     sr: f32,
 ) -> Vec<f32> {
     let all = eq_filters(&params, sr);
-    let slice: &[Biquad] = match band {
-        0 => &all[0..4],
-        1 => &all[4..5],
-        2 => &all[5..6],
-        3 => &all[6..7],
-        4 => &all[7..8],
-        5 => &all[8..9],
-        6 => &all[9..10],
-        7 => &all[10..14],
-        _ => &[],
+    let (slice, extra) = match band {
+        0 => (&all[0..4], None),
+        1 => (&all[4..5], Some(&all[14])),
+        2 => (&all[5..6], None),
+        3 => (&all[6..7], None),
+        4 => (&all[7..8], None),
+        5 => (&all[8..9], None),
+        6 => (&all[9..10], Some(&all[15])),
+        7 => (&all[10..14], None),
+        _ => (&all[0..0], None),
     };
     freqs
         .iter()
-        .map(|f| slice.iter().map(|b| b.response_db(*f, sr)).sum())
+        .map(|f| {
+            slice
+                .iter()
+                .chain(extra)
+                .map(|b| b.response_db(*f, sr))
+                .sum()
+        })
         .collect()
 }
 
@@ -1605,8 +1715,8 @@ struct MultiCompState {
     mid: [[Biquad; 4]; 2],
     /// High band: two high-pass sections at the mid/high crossover, per channel.
     high: [[Biquad; 2]; 2],
-    /// Gain reduction per band (low, mid, high) in dB.
-    reduction: [f32; 3],
+    four: FourBand,
+    reduction: [f32; 4],
     att_k: f32,
     rel_k: f32,
 }
@@ -1617,10 +1727,97 @@ impl MultiCompState {
             low: [[Biquad::unity(); 2]; 2],
             mid: [[Biquad::unity(); 4]; 2],
             high: [[Biquad::unity(); 2]; 2],
-            reduction: [0.0; 3],
+            four: FourBand::default(),
+            reduction: [0.0; 4],
             att_k: 0.0,
             rel_k: 0.0,
         }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+struct Crossover([[Biquad; 4]; 2]);
+
+impl Crossover {
+    fn tune(&mut self, hz: f32, sr: f32) {
+        let q = std::f32::consts::FRAC_1_SQRT_2;
+        let lo = Biquad::make(Shape::Low, hz, q, 0.0, sr);
+        let hi = Biquad::make(Shape::High, hz, q, 0.0, sr);
+        for channel in &mut self.0 {
+            for (old, next) in channel.iter_mut().zip([lo, lo, hi, hi]) {
+                *old = old.retuned(next);
+            }
+        }
+    }
+
+    fn split(&mut self, x: [f32; 2]) -> ([f32; 2], [f32; 2]) {
+        let mut lo = [0.0; 2];
+        let mut hi = [0.0; 2];
+        for (ch, [lo_a, lo_b, hi_a, hi_b]) in self.0.iter_mut().enumerate() {
+            lo[ch] = lo_b.tick(lo_a.tick(x[ch]));
+            hi[ch] = hi_b.tick(hi_a.tick(x[ch]));
+        }
+        (lo, hi)
+    }
+
+    fn allpass(&mut self, x: [f32; 2]) -> [f32; 2] {
+        let (lo, hi) = self.split(x);
+        [lo[0] + hi[0], lo[1] + hi[1]]
+    }
+
+    fn reset(&mut self) {
+        self.0.iter_mut().flatten().for_each(|b| *b = b.cleared());
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+struct FourBand {
+    crossover: [Crossover; 3],
+    phase: [Crossover; 3],
+    enabled: bool,
+}
+
+impl FourBand {
+    fn tune(&mut self, p: &[f32; MAX_FX_PARAMS], sr: f32) {
+        let enabled = p[multicomp_idx::FOUR_BANDS] >= 0.5;
+        if enabled != self.enabled {
+            self.reset();
+            self.enabled = enabled;
+        }
+        if !enabled {
+            return;
+        }
+        let top = sr * 0.45;
+        let a = p[3].min(top * 0.9);
+        let b = p[7].clamp(a * 1.04, top * 0.95);
+        let c = p[multicomp_idx::UPPER_CROSSOVER].clamp(b * 1.04, top);
+        for (filter, hz) in self.crossover.iter_mut().zip([a, b, c]) {
+            filter.tune(hz, sr);
+        }
+        for (filter, hz) in self.phase.iter_mut().zip([b, c, c]) {
+            filter.tune(hz, sr);
+        }
+    }
+
+    fn split(&mut self, signal: [f32; 2]) -> [[f32; 2]; 4] {
+        let (low, tail) = self.crossover[0].split(signal);
+        let (mid, tail) = self.crossover[1].split(tail);
+        let (high, top) = self.crossover[2].split(tail);
+        // Give bands removed early the phase rotation of the later stages.
+        let low = self.phase[0].allpass(low);
+        [
+            self.phase[1].allpass(low),
+            self.phase[2].allpass(mid),
+            high,
+            top,
+        ]
+    }
+
+    fn reset(&mut self) {
+        self.crossover
+            .iter_mut()
+            .chain(&mut self.phase)
+            .for_each(Crossover::reset);
     }
 }
 
@@ -1631,8 +1828,9 @@ fn multicomp_filters(
 ) -> ([Biquad; 2], [Biquad; 4], [Biquad; 2]) {
     // A 4th-order Linkwitz-Riley crossover: two Butterworth (Q = 0.71) sections in a row.
     let q = std::f32::consts::FRAC_1_SQRT_2;
-    let low = pr[3].clamp(20.0, sr * 0.45);
-    let high = pr[7].clamp(low * 1.05, sr * 0.45);
+    let top = sr * 0.45;
+    let low = pr[3].min(top / 1.05);
+    let high = pr[7].clamp(low * 1.05, top);
     let low_pass = Biquad::make(Shape::Low, low, q, 0.0, sr);
     let low_high_pass = Biquad::make(Shape::High, low, q, 0.0, sr);
     let high_pass = Biquad::make(Shape::High, high, q, 0.0, sr);
@@ -1792,6 +1990,9 @@ struct AmpState {
     bias: f32,
     bias_dc: f32,
     master: f32,
+    clip: crate::guitar_saturation::DiodeClip,
+    tape: crate::guitar_saturation::Tape,
+    saturation: [f32; 2],
 }
 
 impl AmpState {
@@ -1812,12 +2013,16 @@ impl AmpState {
             bias: 0.0,
             bias_dc: 0.0,
             master: 1.0,
+            clip: Default::default(),
+            tape: Default::default(),
+            saturation: [0.0; 2],
         }
     }
 
     /// One sample through the four valve stages, at twice the sample rate.
     #[inline]
     fn distort(&mut self, ch: usize, mut x: f32) -> f32 {
+        x = self.clip.tick(ch, x, self.saturation[0]);
         for stage in 0..4 {
             // The coupling capacitor between the valves takes out the DC the bias adds.
             if stage > 0 {
@@ -1825,7 +2030,7 @@ impl AmpState {
             }
             x = (x * self.stage_gain[stage] + self.bias).tanh() - self.bias_dc;
         }
-        x
+        self.tape.tick(ch, x, self.saturation[1])
     }
 }
 
@@ -2155,19 +2360,144 @@ impl LemonReverbState {
 }
 
 #[derive(Clone, Debug)]
+struct DynamicBand {
+    detector: [Biquad; 2],
+    filter: [Biquad; 2],
+    amount: f32,
+    envelope: f32,
+    gain_db: f32,
+    hz: f32,
+    q: f32,
+}
+
+impl Default for DynamicBand {
+    fn default() -> Self {
+        Self {
+            detector: [Biquad::unity(); 2],
+            filter: [Biquad::unity(); 2],
+            amount: 0.0,
+            envelope: 0.0,
+            gain_db: 0.0,
+            hz: 1000.0,
+            q: 0.71,
+        }
+    }
+}
+
+fn eq_dynamic_shape(i: usize) -> (Shape, Shape) {
+    match i {
+        0 => (Shape::Low, Shape::LowShelf),
+        5 => (Shape::High, Shape::HighShelf),
+        _ => (Shape::Band, Shape::Peak),
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct EqState {
-    pub(crate) filters: [[Biquad; 14]; 2],
+    pub(crate) filters: [[Biquad; EQ_FILTERS]; 2],
     pub(crate) gain: f32,
     pub(crate) mode: usize,
+    dynamic: [DynamicBand; 6],
+    dynamic_on: bool,
+    attack: f32,
+    release: f32,
+    frame: u32,
 }
 
 impl EqState {
     pub(crate) fn new() -> Self {
         Self {
-            filters: [[Biquad::unity(); 14]; 2],
+            filters: [[Biquad::unity(); EQ_FILTERS]; 2],
             gain: 1.0,
             mode: 0,
+            dynamic: std::array::from_fn(|_| DynamicBand::default()),
+            dynamic_on: false,
+            attack: 0.0,
+            release: 0.0,
+            frame: 0,
         }
+    }
+
+    fn tune_detector(&mut self, p: &[f32; MAX_FX_PARAMS], sr: f32) {
+        self.attack = 1.0 - (-1.0 / (0.008 * sr)).exp();
+        self.release = 1.0 - (-1.0 / (0.100 * sr)).exp();
+        self.dynamic_on = false;
+        for (i, band) in self.dynamic.iter_mut().enumerate() {
+            let on = eq_idx::LOW_SHELF_ON + i * 4;
+            let amount = if p[on] > 0.5 {
+                p[eq_idx::DYNAMIC + i]
+            } else {
+                0.0
+            };
+            if amount <= 0.0 {
+                if band.amount > 0.0 {
+                    *band = DynamicBand::default();
+                }
+                continue;
+            }
+            self.dynamic_on = true;
+            let hz = p[on + 1];
+            let q = p[on + 3];
+            let (shape, filter) = eq_dynamic_shape(i);
+            if band.hz != hz || band.q != q || band.amount == 0.0 {
+                band.hz = hz;
+                band.q = q;
+                let detector = Biquad::make(shape, hz, q, 0.0, sr);
+                let cut = Biquad::make(filter, hz, q, band.gain_db, sr);
+                for ch in 0..2 {
+                    band.detector[ch] = band.detector[ch].retuned(detector);
+                    band.filter[ch] = band.filter[ch].retuned(cut);
+                }
+            }
+            band.amount = amount;
+        }
+    }
+
+    fn follow_key(&mut self, left: f32, right: f32, threshold: f32, sr: f32) {
+        if !self.dynamic_on {
+            return;
+        }
+        let retune = self.frame.is_multiple_of(32);
+        self.frame = self.frame.wrapping_add(1);
+        for (i, band) in self
+            .dynamic
+            .iter_mut()
+            .enumerate()
+            .filter(|(_, b)| b.amount > 0.0)
+        {
+            let amplitude = band.detector[0]
+                .tick(left)
+                .abs()
+                .max(band.detector[1].tick(right).abs());
+            let speed = if amplitude > band.envelope {
+                self.attack
+            } else {
+                self.release
+            };
+            band.envelope += (amplitude - band.envelope) * speed;
+            if retune {
+                let above = 20.0 * band.envelope.max(1.0e-8).log10() - threshold;
+                let gain = -(0.65 * above.max(0.0)).min(band.amount);
+                if (gain - band.gain_db).abs() >= 0.02 || (gain == 0.0 && band.gain_db != 0.0) {
+                    band.gain_db = gain;
+                    let cut = Biquad::make(eq_dynamic_shape(i).1, band.hz, band.q, gain, sr);
+                    band.filter.iter_mut().for_each(|b| *b = b.retuned(cut));
+                }
+            }
+        }
+    }
+
+    #[inline]
+    fn tick(&mut self, channel: usize, input: f32) -> f32 {
+        let mut out = self.filters[channel]
+            .iter_mut()
+            .fold(input, |x, f| f.tick(x));
+        if self.dynamic_on {
+            for band in self.dynamic.iter_mut().filter(|b| b.amount > 0.0) {
+                out = band.filter[channel].tick(out);
+            }
+        }
+        out * self.gain
     }
 }
 
@@ -2575,6 +2905,7 @@ impl Fx {
                 }
                 s.gain = 10.0f32.powf(pr[eq_idx::MASTER_GAIN] / 20.0);
                 s.mode = pr[eq_idx::PROCESSING].clamp(0.0, 4.0).round() as usize;
+                s.tune_detector(&pr, sr);
             }
             State::Reverb(s) => {
                 let new = space_eq(&pr, sr);
@@ -2627,6 +2958,10 @@ impl Fx {
                 }
                 s.att_k = 1.0 - (-1.0 / (pr[11].max(0.1) * 0.001 * sr)).exp();
                 s.rel_k = 1.0 - (-1.0 / (pr[12].max(1.0) * 0.001 * sr)).exp();
+                if s.four.enabled != (pr[multicomp_idx::FOUR_BANDS] >= 0.5) {
+                    s.reduction = [0.0; 4];
+                }
+                s.four.tune(&pr, sr);
             }
             State::Filter(f) => {
                 let shape = match pr[2].round() as i32 {
@@ -2666,6 +3001,9 @@ impl Fx {
                 let mic = pr[8];
                 // The coupling capacitors sit between valves, so they run at the doubled rate.
                 let sr2 = sr * 2.0;
+                s.clip.retune(sr2);
+                s.tape.retune(sr2);
+                s.saturation = [pr[10] * 0.01, pr[11] * 0.01];
                 let input_hp = Biquad::make(Shape::High, model.input_hp, 0.7, 0.0, sr);
                 let pre_lp = Biquad::make(Shape::Low, model.pre_lp, 0.7, 0.0, sr);
                 let coupling = [Biquad::make(Shape::High, model.coupling_hz, 0.7, 0.0, sr2); 3];
@@ -2798,6 +3136,10 @@ impl Fx {
     /// One stereo sample through the effect.
     #[inline]
     pub fn process(&mut self, l: f32, r: f32) -> (f32, f32) {
+        self.process_with_buses(l, r, &[])
+    }
+
+    fn process_with_buses(&mut self, l: f32, r: f32, keys: &[[f32; 2]]) -> (f32, f32) {
         if self.bypass {
             return (l, r);
         }
@@ -2805,42 +3147,30 @@ impl Fx {
         let sr = self.sr;
         let (ol, or) = match &mut self.state {
             State::Eq(s) => {
-                let g = s.gain;
+                let bus = pr[eq_idx::SIDECHAIN].round() as usize;
+                let [key_l, key_r] = bus
+                    .checked_sub(1)
+                    .map_or([l, r], |i| keys.get(i).copied().unwrap_or([0.0; 2]));
+                s.follow_key(key_l, key_r, pr[eq_idx::DYNAMIC_THRESHOLD], sr);
                 match s.mode {
                     // 0: Stereo
-                    0 => {
-                        let a = s.filters[0].iter_mut().fold(l, |x, filter| filter.tick(x)) * g;
-                        let b = s.filters[1].iter_mut().fold(r, |x, filter| filter.tick(x)) * g;
-                        (a, b)
-                    }
+                    0 => (s.tick(0, l), s.tick(1, r)),
                     // 1: Left only
-                    1 => {
-                        let a = s.filters[0].iter_mut().fold(l, |x, filter| filter.tick(x)) * g;
-                        (a, r)
-                    }
+                    1 => (s.tick(0, l), r),
                     // 2: Right only
-                    2 => {
-                        let b = s.filters[1].iter_mut().fold(r, |x, filter| filter.tick(x)) * g;
-                        (l, b)
-                    }
+                    2 => (l, s.tick(1, r)),
                     // 3: Mid only
                     3 => {
                         let mid = (l + r) * 0.5;
                         let side = (l - r) * 0.5;
-                        let mid_filtered = s.filters[0]
-                            .iter_mut()
-                            .fold(mid, |x, filter| filter.tick(x))
-                            * g;
+                        let mid_filtered = s.tick(0, mid);
                         (mid_filtered + side, mid_filtered - side)
                     }
                     // 4: Side only
                     4 => {
                         let mid = (l + r) * 0.5;
                         let side = (l - r) * 0.5;
-                        let side_filtered = s.filters[1]
-                            .iter_mut()
-                            .fold(side, |x, filter| filter.tick(x))
-                            * g;
+                        let side_filtered = s.tick(1, side);
                         (mid + side_filtered, mid - side_filtered)
                     }
                     _ => (l, r),
@@ -2860,30 +3190,40 @@ impl Fx {
                 (l * g, r * g)
             }
             State::MultiComp(s) => {
-                let [ll, lr] = &mut s.low;
-                let [ml, mr] = &mut s.mid;
-                let [hl, hr] = &mut s.high;
-                // Filter each channel once into its three bands.
-                let bands = [
+                let bands = if s.four.enabled {
+                    s.four.split([l, r])
+                } else {
+                    let [ll, lr] = &mut s.low;
+                    let [ml, mr] = &mut s.mid;
+                    let [hl, hr] = &mut s.high;
                     [
-                        ll.iter_mut().fold(l, |v, f| f.tick(v)),
-                        lr.iter_mut().fold(r, |v, f| f.tick(v)),
-                    ],
-                    [
-                        ml.iter_mut().fold(l, |v, f| f.tick(v)),
-                        mr.iter_mut().fold(r, |v, f| f.tick(v)),
-                    ],
-                    [
-                        hl.iter_mut().fold(l, |v, f| f.tick(v)),
-                        hr.iter_mut().fold(r, |v, f| f.tick(v)),
-                    ],
-                ];
+                        [
+                            ll.iter_mut().fold(l, |v, f| f.tick(v)),
+                            lr.iter_mut().fold(r, |v, f| f.tick(v)),
+                        ],
+                        [
+                            ml.iter_mut().fold(l, |v, f| f.tick(v)),
+                            mr.iter_mut().fold(r, |v, f| f.tick(v)),
+                        ],
+                        [
+                            hl.iter_mut().fold(l, |v, f| f.tick(v)),
+                            hr.iter_mut().fold(r, |v, f| f.tick(v)),
+                        ],
+                        [0.0; 2],
+                    ]
+                };
                 let mut out = [0.0f32; 2];
-                for (band, [left, right]) in bands.iter().enumerate() {
+                let count = if s.four.enabled { 4 } else { 3 };
+                for (band, [left, right]) in bands[..count].iter().enumerate() {
                     let (threshold, ratio, make_up) = match band {
                         0 => (pr[0], pr[1], pr[2]),
                         1 => (pr[4], pr[5], pr[6]),
-                        _ => (pr[8], pr[9], pr[10]),
+                        2 => (pr[8], pr[9], pr[10]),
+                        _ => (
+                            pr[multicomp_idx::TOP_THRESHOLD],
+                            pr[multicomp_idx::TOP_RATIO],
+                            pr[multicomp_idx::TOP_GAIN],
+                        ),
                     };
                     // Both channels share one reduction, so the stereo image holds.
                     let level = left.abs().max(right.abs()).max(1e-6);
@@ -3135,11 +3475,14 @@ impl Fx {
     pub fn reset(&mut self) {
         let sr = self.sr;
         match &mut self.state {
-            State::Eq(s) => s
-                .filters
-                .iter_mut()
-                .flatten()
-                .for_each(|b| *b = b.cleared()),
+            State::Eq(s) => {
+                s.filters
+                    .iter_mut()
+                    .flatten()
+                    .for_each(|b| *b = b.cleared());
+                s.dynamic = std::array::from_fn(|_| DynamicBand::default());
+                s.tune_detector(&self.params, sr);
+            }
             State::Filter(f) => f.iter_mut().for_each(|b| *b = b.cleared()),
             State::MultiEq(f) => f.iter_mut().flatten().for_each(|b| *b = b.cleared()),
             State::Gate(g) => {
@@ -3151,7 +3494,8 @@ impl Fx {
             State::Limiter(l) => **l = LimiterState::new(sr),
             State::Comp(c) => c.reduction = 0.0,
             State::MultiComp(c) => {
-                c.reduction = [0.0; 3];
+                c.reduction = [0.0; 4];
+                c.four.reset();
                 for b in c
                     .low
                     .iter_mut()
@@ -3210,6 +3554,8 @@ impl Fx {
                 s.proximity.iter_mut().for_each(|b| *b = b.cleared());
                 s.up.iter_mut().for_each(Halfband::clear);
                 s.down.iter_mut().for_each(Halfband::clear);
+                s.clip.reset();
+                s.tape.reset();
                 s.dc_in = [0.0; 2];
                 s.dc_out = [0.0; 2];
             }
@@ -3250,6 +3596,19 @@ impl Chain {
     pub fn process(&mut self, mut l: f32, mut r: f32) -> (f32, f32) {
         for f in self.fx.iter_mut() {
             (l, r) = f.process(l, r);
+        }
+        (l, r)
+    }
+
+    #[inline]
+    pub(crate) fn process_with_buses(
+        &mut self,
+        mut l: f32,
+        mut r: f32,
+        keys: &[[f32; 2]],
+    ) -> (f32, f32) {
+        for f in &mut self.fx {
+            (l, r) = f.process_with_buses(l, r, keys);
         }
         (l, r)
     }
@@ -3463,6 +3822,86 @@ mod tests {
         };
         assert!(level(60.0) < 0.3, "{}", level(60.0));
         assert!((level(8_000.0) - 1.0).abs() < 0.05, "{}", level(8_000.0));
+    }
+
+    #[test]
+    fn four_band_crossover_recombines_flat_and_independently_compresses_the_top_band() {
+        use multicomp_idx::*;
+        let level = |hz: f32, top_ratio| {
+            let mut fx = with(
+                FxKind::MultiComp,
+                &[
+                    (FOUR_BANDS, 1.0),
+                    (TOP_THRESHOLD, -42.0),
+                    (TOP_RATIO, top_ratio),
+                    (1, 1.0),
+                    (5, 1.0),
+                    (9, 1.0),
+                ],
+            );
+            let input = sine(hz, 0.5, 0.5);
+            let mut output = vec![0.0; input.len()];
+            assert_no_alloc::assert_no_alloc(|| {
+                for (&x, y) in input.iter().zip(&mut output) {
+                    *y = fx.process(x, x).0;
+                }
+            });
+            rms(&output[4800..]) / rms(&input[4800..])
+        };
+        for f in [100.0, 250.0, 1100.0, 3000.0, 8000.0, 14000.0] {
+            let gain = level(f, 1.0);
+            assert!((gain - 1.0).abs() < 0.015, "{f} Hz: {gain}");
+        }
+        assert!(level(14_000.0, 20.0) < 0.5);
+        assert!((level(150.0, 20.0) - 1.0).abs() < 0.015);
+    }
+
+    #[test]
+    fn dynamic_eq_uses_only_the_selected_key_and_cuts_only_the_enabled_band() {
+        let mut fx = with(
+            FxKind::ChannelEq,
+            &[
+                (eq_idx::DYNAMIC + 2, 18.0),
+                (eq_idx::DYNAMIC_THRESHOLD, -30.0),
+                (eq_idx::MID_Q, 4.0),
+                (eq_idx::SIDECHAIN, 2.0),
+            ],
+        );
+        let key = sine(1000.0, 0.6, 0.9);
+        let run_keyed = |fx: &mut Fx, hz, selected_bus_has_audio| {
+            fx.reset();
+            let input = sine(hz, 0.6, 0.25);
+            let mut out = vec![0.0; input.len()];
+            assert_no_alloc::assert_no_alloc(|| {
+                for ((&x, &k), y) in input.iter().zip(&key).zip(&mut out) {
+                    let buses = [
+                        [k, k],
+                        if selected_bus_has_audio {
+                            [k, k]
+                        } else {
+                            [0.0, 0.0]
+                        },
+                    ];
+                    *y = fx.process_with_buses(x, x, &buses).0;
+                }
+            });
+            rms(&out[12_000..]) / rms(&input[12_000..])
+        };
+        assert!(run_keyed(&mut fx, 1000.0, true) < 0.45);
+        assert!((run_keyed(&mut fx, 1000.0, false) - 1.0).abs() < 0.02);
+        assert!((run_keyed(&mut fx, 250.0, true) - 1.0).abs() < 0.04);
+    }
+
+    #[test]
+    fn passive_eq_keeps_boost_and_attenuation_independent() {
+        let mut eq = FxKind::ChannelEq.defaults();
+        eq[eq_idx::CURVE] = 2.0;
+        eq[eq_idx::LOW_SHELF_FREQ] = 60.0;
+        eq[eq_idx::LOW_SHELF_GAIN] = 8.0;
+        eq[eq_idx::LOW_ATTEN] = 8.0;
+        let gains = eq_response_db(eq, &[25.0, 100.0, 1000.0], SR);
+        assert!(gains[1] < gains[0] - 2.0, "{gains:?}");
+        assert!(gains[2].abs() < 0.5, "{gains:?}");
     }
 
     #[test]

@@ -1,5 +1,8 @@
-//! Local Blender transport bridge. All socket work runs on this worker, never in the audio
+//! Local Alloy transport bridge. All socket work runs on this worker, never in the audio
 //! callback; changes return to the project thread through a bounded SPSC queue.
+
+#[path = "alloy_timeline.rs"]
+mod editor;
 
 use prowave_engine::{Smpte, SmpteRate};
 use rtrb::{Consumer, Producer, RingBuffer};
@@ -26,14 +29,9 @@ pub enum TransportState {
 }
 
 fn smpte_rate(fps: Fps) -> Option<SmpteRate> {
-    match (fps.numerator, fps.denominator, fps.drop_frame) {
-        (24, 1, false) => Some(SmpteRate::Fps24),
-        (25, 1, false) => Some(SmpteRate::Fps25),
-        (30_000, 1_001, false) => Some(SmpteRate::Fps29_97NonDrop),
-        (30_000, 1_001, true) => Some(SmpteRate::Fps29_97Drop),
-        (30, 1, false) => Some(SmpteRate::Fps30),
-        _ => None,
-    }
+    SmpteRate::ALL
+        .into_iter()
+        .find(|&rate| Fps::from(rate) == fps)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -48,6 +46,8 @@ pub struct SyncMarker {
     pub subframe: f64,
     pub label: String,
     pub kind: MarkerKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<[u8; 4]>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,12 +67,7 @@ pub struct Fps {
 
 impl From<SmpteRate> for Fps {
     fn from(rate: SmpteRate) -> Self {
-        let (numerator, denominator) = match rate {
-            SmpteRate::Fps24 => (24, 1),
-            SmpteRate::Fps25 => (25, 1),
-            SmpteRate::Fps29_97NonDrop | SmpteRate::Fps29_97Drop => (30_000, 1_001),
-            SmpteRate::Fps30 => (30, 1),
-        };
+        let (numerator, denominator) = rate.fraction();
         Self {
             numerator,
             denominator,
@@ -415,12 +410,13 @@ impl SyncStatus {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
 enum UiUpdate {
     Transport(TransportSync),
     Markers(Vec<SyncMarker>),
     Spatial(SpatialPoseSync),
     Snapshot(StateSnapshot),
+    Editor(editor::Edit),
+    Editorial(crate::otio::Prepared),
 }
 
 pub struct SyncService {
@@ -431,6 +427,8 @@ pub struct SyncService {
     resync: Arc<AtomicU64>,
     revision: Arc<AtomicU64>,
     local_writer: Arc<std::sync::atomic::AtomicBool>,
+    editor: Arc<editor::Link>,
+    editor_tempo: Vec<crate::model::TempoPoint>,
     last_published: Option<StateSnapshot>,
     session_id: String,
     project_id: String,
@@ -467,6 +465,8 @@ impl Default for SyncService {
             resync: Arc::new(AtomicU64::new(0)),
             revision: Arc::new(AtomicU64::new(0)),
             local_writer: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            editor: Arc::new(editor::Link::default()),
+            editor_tempo: Vec::new(),
             last_published: None,
             session_id: String::new(),
             project_id: String::new(),
@@ -523,8 +523,18 @@ impl SyncService {
         }
     }
 
-    pub fn update_project(&mut self, project: &mut crate::model::Project) {
+    pub fn update_project(
+        &mut self,
+        project: &mut crate::model::Project,
+        ctx: &egui::Context,
+    ) -> bool {
+        if !self.is_enabled() {
+            return false;
+        }
+        let editor_active = self.editor.active.load(Ordering::Acquire);
+        let before_remote = (editor_active && !self.updates.is_empty()).then(|| snapshot(project));
         let mut received_remote_update = false;
+        let mut received_markers = false;
         while let Ok(update) = self.updates.pop() {
             match update {
                 UiUpdate::Transport(transport) => {
@@ -534,6 +544,7 @@ impl SyncService {
                 UiUpdate::Markers(markers) => {
                     apply_markers(project, markers);
                     received_remote_update = true;
+                    received_markers = true;
                 }
                 UiUpdate::Spatial(pose) => {
                     self.spatial_pose = Some(pose);
@@ -544,20 +555,83 @@ impl SyncService {
                     apply_markers(project, state.markers);
                     self.spatial_pose = state.spatial_pose;
                     received_remote_update = true;
+                    received_markers = true;
+                }
+                UiUpdate::Editor(edit) => {
+                    received_markers |= matches!(edit, editor::Edit::Markers { .. });
+                    edit.apply(project);
+                    received_remote_update = true;
+                }
+                UiUpdate::Editorial(prepared) => {
+                    match prepared.apply(project, ctx, true) {
+                        Ok(_) => received_markers = true,
+                        Err(error) => self.error = Some(error),
+                    }
+                    received_remote_update = true;
                 }
             }
         }
         let mut snapshot = snapshot(project);
         snapshot.spatial_pose = self.spatial_pose.clone();
+        let editorial_changed = self.last_published.as_ref().is_none_or(|last| {
+            last.markers != snapshot.markers
+                || last.transport.fps != snapshot.transport.fps
+                || last.transport.timecode_origin != snapshot.transport.timecode_origin
+        });
+        if editor_active {
+            let tempo = project.tempo_points();
+            if editorial_changed || tempo != self.editor_tempo {
+                self.editor_tempo = tempo;
+                if let Ok(mut timeline) = self.editor.timeline.lock() {
+                    match crate::otio::from_project(project, false) {
+                        Ok(document) => *timeline = Some(document),
+                        Err(error) => self.error = Some(error),
+                    }
+                }
+            }
+        } else {
+            self.editor_tempo.clear();
+        }
+        if editor_active && (!received_remote_update || before_remote.is_some()) {
+            if let Some(previous) = &self.last_published {
+                let local = before_remote.as_ref().unwrap_or(&snapshot);
+                let (before, after) = (&previous.transport, &local.transport);
+                let discrete = before.state != after.state
+                    || before.fps != after.fps
+                    || before.loop_enabled != after.loop_enabled
+                    || before.loop_in != after.loop_in
+                    || before.loop_out != after.loop_out
+                    || (before.frame != after.frame
+                        && (after.state != TransportState::Playing
+                            || before.frame.abs_diff(after.frame) > 12))
+                    || self.editor_tempo.len() == 1 && before.tempo_bpm != after.tempo_bpm;
+                if discrete && !received_remote_update {
+                    self.local_writer.store(true, Ordering::Release);
+                }
+                if let Err(error) =
+                    self.editor
+                        .publish(previous, local, self.local_writer.load(Ordering::Acquire))
+                {
+                    self.error = Some(error);
+                }
+            }
+        }
         if self.last_published.as_ref() != Some(&snapshot) {
+            let marker_change = self
+                .last_published
+                .as_ref()
+                .is_none_or(|last| last.markers != snapshot.markers);
             if let Ok(mut latest) = self.latest.lock() {
                 *latest = snapshot.clone();
             }
-            if !received_remote_update && self.local_writer.load(Ordering::Acquire) {
+            if !received_remote_update
+                && (self.local_writer.load(Ordering::Acquire) || marker_change)
+            {
                 self.revision.fetch_add(1, Ordering::Release);
             }
             self.last_published = Some(snapshot);
         }
+        received_markers
     }
 
     fn start(
@@ -573,6 +647,9 @@ impl SyncService {
         let resync = Arc::new(AtomicU64::new(0));
         let revision = Arc::new(AtomicU64::new(1));
         let local_writer = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let editor = Arc::new(editor::Link::default());
+        *editor.timeline.lock().map_err(|e| e.to_string())? =
+            Some(crate::otio::from_project(project, false)?);
         let sequence = Arc::new(AtomicU64::new(0));
         let project_id = project.name.clone();
         let session_id = format!(
@@ -590,6 +667,7 @@ impl SyncService {
         let revision_thread = Arc::clone(&revision);
         let sequence_thread = Arc::clone(&sequence);
         let local_writer_thread = Arc::clone(&local_writer);
+        let editor_thread = Arc::clone(&editor);
         let session_thread = session_id.clone();
         let project_thread = project_id.clone();
         let rate = project.smpte_rate;
@@ -611,6 +689,7 @@ impl SyncService {
                     revision_thread,
                     sequence_thread,
                     local_writer_thread,
+                    editor_thread,
                     Arc::clone(&status_thread),
                     &status_tx,
                 );
@@ -630,6 +709,7 @@ impl SyncService {
                 self.resync = resync;
                 self.revision = revision;
                 self.local_writer = local_writer;
+                self.editor = editor;
                 self.worker = Some(worker);
                 self.session_id = session_id;
                 self.project_id = project_id;
@@ -655,12 +735,113 @@ impl Drop for SyncService {
     }
 }
 
+pub(crate) fn popover(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    p: &mut crate::model::Project,
+    s: &mut crate::UiState,
+) {
+    use crate::i18n::tr;
+    use crate::theme;
+    let status = s.alloy_sync.status();
+    let label = if rect.width() >= 92.0 {
+        tr("Alloy Sync")
+    } else {
+        phosphor_egui::regular::LINK_SIMPLE
+    };
+    let response = ui
+        .put(
+            rect,
+            egui::Button::new(egui::RichText::new(label).size(11.5).color(
+                if status == SyncStatus::Synced {
+                    theme::ACCENT_EMERALD
+                } else {
+                    theme::TEXT
+                },
+            ))
+            .fill(theme::CARD_BG)
+            .corner_radius(12.0),
+        )
+        .on_hover_text(format!("{}: {}", tr("Alloy Sync"), status_label(status)));
+    let popup = egui::Popup::from_toggle_button_response(&response);
+    if s.open_alloy_popover {
+        egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&response));
+        s.open_alloy_popover = false;
+    }
+    popup.show(|ui| {
+        ui.label(
+            egui::RichText::new(tr("Alloy Sync"))
+                .strong()
+                .color(theme::TEXT),
+        );
+        sync_controls(ui, p, s);
+    });
+}
+
+pub(crate) fn status_label(status: SyncStatus) -> &'static str {
+    use crate::i18n::tr;
+    match status {
+        SyncStatus::Disconnected => tr("Disconnected"),
+        SyncStatus::Listening => tr("Listening"),
+        SyncStatus::Synced => tr("Synced"),
+    }
+}
+
+pub(crate) fn sync_controls(
+    ui: &mut egui::Ui,
+    p: &mut crate::model::Project,
+    s: &mut crate::UiState,
+) {
+    use crate::i18n::{tr, trf};
+    use crate::theme;
+    ui.set_min_width(212.0);
+    let status = s.alloy_sync.status();
+    ui.label(status_label(status));
+    let mut enabled = s.alloy_sync.is_enabled();
+    if ui.checkbox(&mut enabled, tr("On")).changed() {
+        crate::menus::apply("Alloy Sync", p, s);
+    }
+    ui.separator();
+    let position = frame_position(p.position_beats, p);
+    let rate = crate::project_io::smpte_rate_name(p.smpte_rate);
+    ui.label(trf("{} fps", &[&rate]));
+    ui.monospace(format!("{} / {}", p.timecode(), position.frame));
+    if let Some(error) = s.alloy_sync.error() {
+        ui.colored_label(theme::ACCENT_AMBER, error);
+    }
+    ui.separator();
+    ui.add_enabled_ui(!s.otio_file.busy(), |ui| {
+        if ui.button(tr("Import .otio…")).clicked() {
+            s.otio_file.queued = Some(crate::otio::FileCommand::Import { audio: false });
+            ui.close();
+        }
+        if ui.button(tr("Export .otio…")).clicked() {
+            s.otio_file.queued = Some(crate::otio::FileCommand::Export);
+            ui.close();
+        }
+    });
+    if ui
+        .add_enabled(
+            status == SyncStatus::Synced,
+            egui::Button::new(tr("Sync Markers")),
+        )
+        .clicked()
+    {
+        s.alloy_sync.resync();
+    }
+}
+
 fn frame_position(beat: f64, project: &crate::model::Project) -> FramePosition {
     let frames = project.tempo_map().smpte_frames_at(
         beat.max(0.0),
         project.smpte_rate,
         project.smpte_offset_frames(),
     );
+    let frames = if frames.abs() < 1e12 {
+        (frames * 1e6).round() / 1e6
+    } else {
+        frames
+    };
     let frame = frames.floor() as i64;
     FramePosition {
         frame,
@@ -669,6 +850,7 @@ fn frame_position(beat: f64, project: &crate::model::Project) -> FramePosition {
 }
 
 fn snapshot(project: &crate::model::Project) -> StateSnapshot {
+    let position = frame_position(project.position_beats, project);
     let transport = TransportSync {
         state: if project.playing {
             TransportState::Playing
@@ -677,8 +859,8 @@ fn snapshot(project: &crate::model::Project) -> StateSnapshot {
         } else {
             TransportState::Stopped
         },
-        frame: frame_position(project.position_beats, project).frame,
-        subframe: frame_position(project.position_beats, project).subframe,
+        frame: position.frame,
+        subframe: position.subframe,
         loop_enabled: project.cycle,
         loop_in: project
             .cycle
@@ -700,6 +882,7 @@ fn snapshot(project: &crate::model::Project) -> StateSnapshot {
                 subframe: position.subframe,
                 label: marker.name.clone(),
                 kind: MarkerKind::Cue,
+                color: Some(marker.color.to_srgba_unmultiplied()),
             }
         })
         .collect();
@@ -742,12 +925,29 @@ fn apply_transport(project: &mut crate::model::Project, transport: &TransportSyn
 }
 
 fn apply_markers(project: &mut crate::model::Project, markers: Vec<SyncMarker>) {
+    let previous = std::mem::take(&mut project.markers);
     project.markers = markers
         .into_iter()
-        .map(|marker| crate::model::Marker {
-            beat: frame_to_beat(marker.frame, marker.subframe, project),
-            name: marker.label,
-            color: crate::theme::ACCENT_BLUE,
+        .map(|marker| {
+            let beat = frame_to_beat(marker.frame, marker.subframe, project);
+            let color = marker
+                .color
+                .map(|[r, g, b, a]| egui::Color32::from_rgba_unmultiplied(r, g, b, a))
+                .or_else(|| {
+                    previous
+                        .iter()
+                        .find(|p| p.name == marker.label && (p.beat - beat).abs() < 1e-6)
+                        .map(|p| p.color)
+                })
+                .unwrap_or_else(|| match marker.kind {
+                    MarkerKind::Cue => crate::theme::ACCENT_BLUE,
+                    MarkerKind::Cut => crate::theme::ACCENT_CYAN,
+                });
+            crate::model::Marker {
+                beat,
+                name: marker.label,
+                color,
+            }
         })
         .collect();
     project.tidy_markers();
@@ -794,6 +994,7 @@ fn run_server(
     revision: Arc<AtomicU64>,
     sequence: Arc<AtomicU64>,
     local_writer: Arc<std::sync::atomic::AtomicBool>,
+    editor: Arc<editor::Link>,
     status: Arc<AtomicU8>,
     ready: &std::sync::mpsc::SyncSender<Result<(), String>>,
 ) -> Result<(), String> {
@@ -847,7 +1048,7 @@ fn run_server(
                 stream
                     .set_nonblocking(true)
                     .map_err(|error| error.to_string())?;
-                serve_connection(
+                serve_peer(
                     &mut stream,
                     session_id,
                     project_id,
@@ -863,6 +1064,7 @@ fn run_server(
                     &revision,
                     &sequence,
                     &local_writer,
+                    &editor,
                     &mut last_resync,
                     &status,
                 );
@@ -887,6 +1089,116 @@ fn run_server(
         }
     }
     Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn serve_peer(
+    stream: &mut (impl Read + Write),
+    session_id: &str,
+    project_id: &str,
+    sample_rate: u32,
+    buffer_size: u32,
+    rate: SmpteRate,
+    origin: [u8; 4],
+    gate: &mut SequenceGate,
+    poses: &mut PoseCoalescer,
+    updates: &mut Producer<UiUpdate>,
+    latest: &Arc<Mutex<StateSnapshot>>,
+    resync: &Arc<AtomicU64>,
+    revision: &Arc<AtomicU64>,
+    sequence: &Arc<AtomicU64>,
+    local_writer: &Arc<std::sync::atomic::AtomicBool>,
+    editor: &editor::Link,
+    last_resync: &mut u64,
+    status: &AtomicU8,
+) {
+    struct Prefixed<'a, S> {
+        inner: &'a mut S,
+        first: Option<u8>,
+    }
+    impl<S: Read> Read for Prefixed<'_, S> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if let Some((slot, first)) = buf.first_mut().zip(self.first.take()) {
+                *slot = first;
+                return Ok(1);
+            }
+            self.inner.read(buf)
+        }
+    }
+    impl<S: Write> Write for Prefixed<'_, S> {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.inner.write(buf)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            self.inner.flush()
+        }
+    }
+    let started = std::time::Instant::now();
+    let first = loop {
+        let mut byte = [0];
+        if status.load(Ordering::Acquire) == SyncStatus::Disconnected as u8 {
+            return;
+        }
+        match stream.read(&mut byte) {
+            Ok(0) => return,
+            Ok(_) => break Some(byte[0]),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+                ) =>
+            {
+                if started.elapsed() >= Duration::from_millis(250) {
+                    break None;
+                }
+                thread::sleep(Duration::from_millis(4));
+            }
+            Err(error) => {
+                tracing::warn!("Alloy Sync peer could not be read: {error}");
+                return;
+            }
+        }
+    };
+    let mut stream = Prefixed {
+        inner: stream,
+        first,
+    };
+    if first.is_some_and(|byte| byte == b'{' || byte.is_ascii_whitespace()) {
+        let result = editor::serve(
+            &mut stream,
+            session_id,
+            editor,
+            latest,
+            resync,
+            status,
+            local_writer,
+            updates,
+        );
+        editor.active.store(false, Ordering::Release);
+        if let Err(error) = result {
+            tracing::warn!("Alloy editorial connection ended: {error}");
+        }
+    } else {
+        serve_connection(
+            &mut stream,
+            session_id,
+            project_id,
+            sample_rate,
+            buffer_size,
+            rate,
+            origin,
+            gate,
+            poses,
+            updates,
+            latest,
+            resync,
+            revision,
+            sequence,
+            local_writer,
+            last_resync,
+            status,
+        );
+    }
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -940,6 +1252,7 @@ fn serve_connection(
     let mut pending = VecDeque::<(Vec<u8>, usize)>::new();
     let mut handshake_done = false;
     let mut can_write_transport = false;
+    let mut can_write_markers = false;
     let mut peer_snapshot_recovery = false;
     let mut peer_transport_v1 = false;
     let mut peer_markers_v1 = false;
@@ -1016,6 +1329,8 @@ fn serve_connection(
                                     peer_can_write,
                                 );
                                 can_write_transport = !local_is_writer && peer_can_write;
+                                can_write_markers = can_write_transport
+                                    || capabilities.iter().any(|c| c == "markers.write");
                                 local_writer.store(local_is_writer, Ordering::Release);
                                 status.store(SyncStatus::Synced as u8, Ordering::Release);
                                 let mut granted_capabilities =
@@ -1080,7 +1395,7 @@ fn serve_connection(
                             }
                             BridgeMessage::MarkerSync { markers }
                                 if handshake_done
-                                    && can_write_transport
+                                    && can_write_markers
                                     && valid_markers(&markers) =>
                             {
                                 if updates.push(UiUpdate::Markers(markers)).is_err() {
@@ -1119,7 +1434,7 @@ fn serve_connection(
                                 }
                             }
                             BridgeMessage::Marker { frame, label }
-                                if handshake_done && can_write_transport =>
+                                if handshake_done && can_write_markers =>
                             {
                                 let mut markers = latest
                                     .lock()
@@ -1131,6 +1446,7 @@ fn serve_connection(
                                     subframe: 0.0,
                                     label,
                                     kind: MarkerKind::Cue,
+                                    color: None,
                                 });
                                 if valid_markers(&markers)
                                     && updates.push(UiUpdate::Markers(markers)).is_err()
@@ -1345,6 +1661,7 @@ fn run_server(
     revision: Arc<AtomicU64>,
     sequence: Arc<AtomicU64>,
     local_writer: Arc<std::sync::atomic::AtomicBool>,
+    editor: Arc<editor::Link>,
     status: Arc<AtomicU8>,
     ready: &std::sync::mpsc::SyncSender<Result<(), String>>,
 ) -> Result<(), String> {
@@ -1404,9 +1721,8 @@ fn run_server(
             }
             return Err(io::Error::from_raw_os_error(error as i32).to_string());
         }
-        status.store(SyncStatus::Synced as u8, Ordering::Release);
         let mut stream = PipeStream(handle);
-        serve_connection(
+        serve_peer(
             &mut stream,
             session_id,
             project_id,
@@ -1422,6 +1738,7 @@ fn run_server(
             &revision,
             &sequence,
             &local_writer,
+            &editor,
             &mut last_resync,
             &status,
         );
@@ -1598,12 +1915,13 @@ mod tests {
         let (mut incoming, updates) = RingBuffer::new(QUEUE_CAPACITY);
         let mut service = SyncService::default();
         service.updates = updates;
+        service.worker = Some(std::thread::spawn(|| {}));
         let mut project = crate::model::Project::empty();
         service.last_published = Some(snapshot(&project));
-        incoming
+        assert!(incoming
             .push(UiUpdate::Transport(transport.clone()))
-            .unwrap();
-        service.update_project(&mut project);
+            .is_ok());
+        service.update_project(&mut project, &egui::Context::default());
         assert!((project.position_beats - 20.02).abs() < 1e-9);
         assert_eq!(snapshot(&project).transport, transport);
         assert_eq!(service.revision.load(Ordering::Acquire), 0);
@@ -1702,6 +2020,7 @@ mod tests {
                 Arc::new(AtomicU64::new(1)),
                 Arc::new(AtomicU64::new(0)),
                 Arc::new(std::sync::atomic::AtomicBool::new(true)),
+                Arc::new(editor::Link::default()),
                 Arc::clone(&status_worker),
                 &ready,
             );

@@ -248,6 +248,7 @@ mod tests {
             pitch: 60,
             vel: 100,
             track: 0,
+            ..NoteEvent::default()
         }
     }
 
@@ -313,6 +314,7 @@ mod tests {
                 lyric: crate::lyrics::Lyric::default(),
                 phoneme: crate::lyrics::Lyric::NONE,
                 aria_id: None,
+                expression: Default::default(),
             })
             .collect();
         p.tracks[1].regions[0].notes = (0..8)
@@ -325,6 +327,7 @@ mod tests {
                 lyric: crate::lyrics::Lyric::default(),
                 phoneme: crate::lyrics::Lyric::NONE,
                 aria_id: None,
+                expression: Default::default(),
             })
             .collect();
         set_groove_track(&mut p, Some(0));

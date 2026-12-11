@@ -20,6 +20,20 @@ enum DecodeError {
     Empty,
 }
 
+#[cfg(test)]
+#[test]
+fn matroska_audio_and_video_containers_preview_the_audio_track() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../prowave-engine/tests/fixtures");
+    for file in ["tone.mka", "video-with-audio.mkv"] {
+        assert!(
+            Audio::decode(&fixtures.join(file), || false).is_ok_and(|result| {
+                result.is_some_and(|audio| audio.peaks.iter().any(|&(lo, hi)| hi - lo > 0.18))
+            }),
+            "{file}"
+        );
+    }
+}
+
 impl Audio {
     fn decode(path: &Path, cancelled: impl Fn() -> bool) -> Result<Option<Box<Self>>, DecodeError> {
         let file = AudioFile::open(path).map_err(DecodeError::File)?;

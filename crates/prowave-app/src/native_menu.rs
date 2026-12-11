@@ -209,7 +209,7 @@ mod mac {
                     "storytold/soundcraft".into(),
                     "Ardour".into(),
                 ]),
-                comments: Some("Pure-Rust digital audio workstation inspired by Logic Pro".into()),
+                comments: Some("Pure-Rust digital audio workstation".into()),
                 copyright: Some("GPL-3.0-or-later".into()),
                 license: Some("GPL-3.0-or-later".into()),
                 ..Default::default()

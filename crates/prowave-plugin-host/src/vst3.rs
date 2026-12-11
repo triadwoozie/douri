@@ -685,13 +685,31 @@ struct NoteOffEvent {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
+struct NoteExpressionTextLayout {
+    type_id: u32,
+    note_id: i32,
+    len: u32,
+    text: usize,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+union EventPayload {
+    note_on: NoteOnEvent,
+    note_off: NoteOffEvent,
+    _text_layout: NoteExpressionTextLayout,
+    _value_alignment: f64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
 struct RawVst3Event {
     bus_index: i32,
     sample_offset: i32,
     ppq_position: f64,
     flags: u16,
     type_: u16,
-    payload: [u8; 32],
+    payload: EventPayload,
 }
 
 #[repr(C)]
@@ -720,7 +738,16 @@ impl EventList {
                 ppq_position: 0.0,
                 flags: 0,
                 type_: 0,
-                payload: [0; 32],
+                payload: EventPayload {
+                    note_on: NoteOnEvent {
+                        channel: 0,
+                        pitch: 0,
+                        tuning: 0.0,
+                        velocity: 0.0,
+                        length: 0,
+                        note_id: -1,
+                    },
+                },
             }; MAX_MIDI_EVENTS],
         }
     }
@@ -2440,29 +2467,23 @@ impl Backend for Vst3Backend {
                     note,
                     velocity,
                 } => {
-                    let mut raw = RawVst3Event {
+                    let raw = RawVst3Event {
                         bus_index: 0,
                         sample_offset: time as i32,
                         ppq_position: 0.0,
                         flags: 1, // kIsLive
                         type_: 0, // kNoteOnEvent
-                        payload: [0; 32],
+                        payload: EventPayload {
+                            note_on: NoteOnEvent {
+                                channel: channel as i16,
+                                pitch: note as i16,
+                                tuning: 0.0,
+                                velocity: f32::from(velocity) / 127.0,
+                                length: 0,
+                                note_id: -1,
+                            },
+                        },
                     };
-                    let note_on = NoteOnEvent {
-                        channel: channel as i16,
-                        pitch: note as i16,
-                        tuning: 0.0,
-                        velocity: f32::from(velocity) / 127.0,
-                        length: 0,
-                        note_id: -1,
-                    };
-                    unsafe {
-                        std::ptr::copy_nonoverlapping(
-                            &note_on as *const NoteOnEvent as *const u8,
-                            raw.payload.as_mut_ptr(),
-                            std::mem::size_of::<NoteOnEvent>(),
-                        );
-                    }
                     audio.in_events.events[audio.in_events.count as usize] = raw;
                     audio.in_events.count += 1;
                 }
@@ -2472,28 +2493,22 @@ impl Backend for Vst3Backend {
                     note,
                     velocity,
                 } => {
-                    let mut raw = RawVst3Event {
+                    let raw = RawVst3Event {
                         bus_index: 0,
                         sample_offset: time as i32,
                         ppq_position: 0.0,
                         flags: 1, // kIsLive
                         type_: 1, // kNoteOffEvent
-                        payload: [0; 32],
+                        payload: EventPayload {
+                            note_off: NoteOffEvent {
+                                channel: channel as i16,
+                                pitch: note as i16,
+                                velocity: f32::from(velocity) / 127.0,
+                                note_id: -1,
+                                tuning: 0.0,
+                            },
+                        },
                     };
-                    let note_off = NoteOffEvent {
-                        channel: channel as i16,
-                        pitch: note as i16,
-                        velocity: f32::from(velocity) / 127.0,
-                        note_id: -1,
-                        tuning: 0.0,
-                    };
-                    unsafe {
-                        std::ptr::copy_nonoverlapping(
-                            &note_off as *const NoteOffEvent as *const u8,
-                            raw.payload.as_mut_ptr(),
-                            std::mem::size_of::<NoteOffEvent>(),
-                        );
-                    }
                     audio.in_events.events[audio.in_events.count as usize] = raw;
                     audio.in_events.count += 1;
                 }

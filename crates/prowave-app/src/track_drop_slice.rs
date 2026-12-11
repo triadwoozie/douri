@@ -1,5 +1,5 @@
 //! Drag-audio-to-track-header modal (`Create New Track using:`) and auto-slicing
-//! (`Quick Sampler (Original)`, `Quick Sampler (Optimized)`, `Drum Kit Designer`,
+//! (`Sample Player (Original)`, `Sample Player (Optimized)`, `Drum Kit Stack`,
 //! `Sampler (Zone Per Note)`).
 use crate::i18n::tr;
 use crate::model::{Note, Project, Region, SamplerUse, Track, TrackKind};
@@ -80,7 +80,7 @@ impl DropAudioSource {
 pub enum TrackCreateMode {
     QuickSamplerOriginal,
     QuickSamplerOptimized,
-    DrumKitDesigner,
+    DrumKitStack,
     SpectralSampler,
     SamplerZonePerNote,
 }
@@ -101,7 +101,7 @@ impl TrackDropSliceModal {
 
     pub fn open_at(&mut self, source: DropAudioSource, pos: Option<egui::Pos2>) {
         self.pending = Some(source);
-        self.selected = Some(TrackCreateMode::DrumKitDesigner);
+        self.selected = Some(TrackCreateMode::DrumKitStack);
         self.anchor_pos = pos;
         self.skip_outside_once = true;
         self.error = None;
@@ -166,13 +166,13 @@ pub fn show(ctx: &egui::Context, p: &mut Project, modal: &mut TrackDropSliceModa
                             let choices = [
                                 (
                                     TrackCreateMode::QuickSamplerOriginal,
-                                    tr("Quick Sampler (Original)"),
+                                    tr("Sample Player (Original)"),
                                 ),
                                 (
                                     TrackCreateMode::QuickSamplerOptimized,
-                                    tr("Quick Sampler (Optimized)"),
+                                    tr("Sample Player (Optimized)"),
                                 ),
-                                (TrackCreateMode::DrumKitDesigner, tr("Drum Kit Designer")),
+                                (TrackCreateMode::DrumKitStack, tr("Drum Kit Stack")),
                                 (TrackCreateMode::SpectralSampler, tr("Spectral Sampler")),
                                 (
                                     TrackCreateMode::SamplerZonePerNote,
@@ -252,7 +252,7 @@ pub fn apply_create_mode(
     let res = match mode {
         TrackCreateMode::QuickSamplerOriginal => create_quick_sampler_original(p, source, sample),
         TrackCreateMode::QuickSamplerOptimized => create_quick_sampler_optimized(p, source, sample),
-        TrackCreateMode::DrumKitDesigner => slice_sample_to_drum_kit_stack(p, source, sample, None),
+        TrackCreateMode::DrumKitStack => slice_sample_to_drum_kit_stack(p, source, sample, None),
         TrackCreateMode::SpectralSampler => create_spectral_sampler(p, source, sample),
         TrackCreateMode::SamplerZonePerNote => create_sampler_zone_per_note(p, source, sample),
     };
@@ -297,7 +297,7 @@ fn load_sample_from_source(source: &DropAudioSource) -> Result<Arc<SampleData>, 
 }
 
 /// Synthesizes an in-memory stereo buffer from a Drummer or MIDI region so it can be
-/// sliced cleanly by `Drum Kit Designer`, `Quick Sampler`, or `Sampler (Zone Per Note)`.
+/// sliced cleanly by `Drum Kit Stack`, `Sample Player`, or `Sampler (Zone Per Note)`.
 pub fn render_midi_region_to_sample(
     p: &Project,
     track_idx: usize,
@@ -670,6 +670,7 @@ pub fn slice_sample_to_drum_kit_stack(
             lyric: Default::default(),
             phoneme: crate::lyrics::Lyric::NONE,
             aria_id: None,
+            expression: Default::default(),
         });
     }
 
@@ -777,14 +778,14 @@ mod tests {
         for mode in [
             TrackCreateMode::QuickSamplerOriginal,
             TrackCreateMode::QuickSamplerOptimized,
-            TrackCreateMode::DrumKitDesigner,
+            TrackCreateMode::DrumKitStack,
             TrackCreateMode::SpectralSampler,
             TrackCreateMode::SamplerZonePerNote,
         ] {
             let rev_before = p.song_rev;
             let idx = apply_create_mode(&mut p, &source, mode).unwrap();
             assert_ne!(p.song_rev, rev_before);
-            if mode == TrackCreateMode::DrumKitDesigner {
+            if mode == TrackCreateMode::DrumKitStack {
                 assert!(p.tracks[idx].summing_stack);
                 assert!(!p.tracks[idx].regions.is_empty());
                 assert!(!p.tracks[idx].regions[0].notes.is_empty());

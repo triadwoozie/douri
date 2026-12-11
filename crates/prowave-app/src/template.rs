@@ -1,7 +1,8 @@
 //! Project templates (File > New from Template…).
 
-use crate::model::{Project, Track, TrackKind};
+use crate::model::{Insert, Project, SendSlot, Track, TrackKind};
 use crate::track_icons::IconKind;
+use prowave_engine::{studio_instrument::Kind, FxKind};
 
 /// A project to start from.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -62,11 +63,22 @@ impl Template {
 
     /// The new, untitled project this template starts.
     pub fn project(self) -> Project {
-        let track = |name: &str, kind, instrument: Option<&'static str>| {
-            let mut t = Track::new(name, kind);
-            if instrument.is_some() {
-                t.instrument = instrument;
-            }
+        let studio = |kind| {
+            let mut t = Track::new(crate::studio_ui::name(kind), TrackKind::Instrument);
+            crate::studio_ui::select(&mut t, kind);
+            t
+        };
+        let drums = || {
+            let mut t = Track::new(crate::i18n::tr("Drum Machine"), TrackKind::Instrument);
+            t.drums = Some(crate::drum_kit::DrumsUse::new());
+            t.instrument = Some("Drum Machine");
+            t.icon = Some(IconKind::DrumKit);
+            t
+        };
+        let sub = || {
+            let mut t = Track::new(crate::i18n::tr("Bass"), TrackKind::Instrument);
+            t.instrument = None;
+            t.bass808 = Some(prowave_engine::Bass808Spec::default());
             t
         };
         let mut p = Project::empty();
@@ -75,40 +87,48 @@ impl Template {
             Template::HipHop => {
                 p.tempo = 140.0;
                 p.tracks = vec![
-                    track("808 Bass", TrackKind::Instrument, Some("808 Bass")),
-                    track("Drum Machine", TrackKind::Drummer, Some("Drum Machine")),
-                    track("Sampler Keys", TrackKind::Instrument, Some("Sampler")),
-                    track("Lead Synth", TrackKind::Instrument, Some("Vintage B3")),
+                    sub(),
+                    drums(),
+                    studio(Kind::ElectricKeys),
+                    studio(Kind::Alchemist),
                 ];
                 p
             }
             Template::Electronic => {
                 p.tempo = 124.0;
-                p.tracks = vec![
-                    track("Drum Machine", TrackKind::Drummer, Some("Drum Machine")),
-                    track("Synth Bass", TrackKind::Instrument, Some("808 Bass")),
-                    track("Analog Lead", TrackKind::Instrument, Some("Electric Piano")),
-                    track("Reverb", TrackKind::Aux, None),
-                ];
+                let mut lead = studio(Kind::RetroPoly);
+                lead.sends.push(SendSlot {
+                    bus: Some(1),
+                    level: 0.35,
+                    pre: false,
+                });
+                let mut reverb = Track::new(crate::i18n::tr("Reverb"), TrackKind::Aux);
+                reverb.aux_bus = 1;
+                let mut effect = Insert::new(FxKind::LemonReverb);
+                if let Some(i) = effect.kind.params().iter().position(|p| p.name == "Mix") {
+                    effect.params[i] = effect.kind.params()[i].max;
+                }
+                reverb.inserts.push(effect);
+                p.tracks = vec![drums(), studio(Kind::BassMono), lead, reverb];
                 p
             }
             Template::Songwriter => {
                 p.tempo = 100.0;
                 p.tracks = vec![
-                    track("Piano", TrackKind::Instrument, Some("Sampler")),
-                    track("Drummer", TrackKind::Drummer, Some("Drummer")),
-                    track("Bass", TrackKind::Instrument, Some("808 Bass")),
-                    track("Vocal", TrackKind::Audio, None),
+                    studio(Kind::Piano),
+                    Track::new(crate::i18n::tr("Drummer"), TrackKind::Drummer),
+                    studio(Kind::Bass),
+                    Track::new(crate::i18n::tr("Vocal"), TrackKind::Audio),
                 ];
                 p
             }
             Template::Orchestral => {
                 p.tempo = 90.0;
                 p.tracks = vec![
-                    track("Strings", TrackKind::Instrument, Some("Sampler")),
-                    track("Brass", TrackKind::Instrument, Some("Sampler")),
-                    track("Woodwinds", TrackKind::Instrument, Some("Sampler")),
-                    track("Timpani", TrackKind::Instrument, Some("Sampler")),
+                    studio(Kind::Strings),
+                    studio(Kind::Horns),
+                    studio(Kind::Piano),
+                    drums(),
                 ];
                 p
             }
@@ -126,5 +146,20 @@ mod tests {
             let p = t.project();
             assert!(!p.tracks.is_empty());
         }
+    }
+
+    #[test]
+    fn starters_load_real_instruments_and_electronic_routes_to_a_wet_return() {
+        let hip_hop = Template::HipHop.project();
+        assert!(hip_hop.tracks[0].bass808.is_some());
+        assert!(hip_hop.tracks[1].drums.is_some());
+        assert_eq!(
+            crate::studio_ui::kind(&hip_hop.tracks[3]),
+            Some(Kind::Alchemist)
+        );
+        let electronic = Template::Electronic.project();
+        let bus = electronic.tracks[2].sends[0].bus.unwrap();
+        assert_eq!(electronic.aux_bus_of(3), bus);
+        assert_eq!(electronic.tracks[3].inserts[0].kind, FxKind::LemonReverb);
     }
 }

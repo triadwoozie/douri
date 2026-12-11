@@ -27,6 +27,8 @@ enum PatchKind {
     Keys,
     Drums,
     AudioOrMaster,
+    Studio(prowave_engine::studio_instrument::Kind),
+    Guitar,
 }
 
 #[derive(Clone, Copy)]
@@ -45,6 +47,8 @@ struct MacroSpec {
 
 #[derive(Clone, Copy)]
 enum MacroParamKind {
+    Studio(prowave_engine::studio_instrument::Kind, u32),
+    Guitar(usize),
     EqLpfFreq,
     EqLpfQ,
     EqLowGain,
@@ -65,6 +69,7 @@ enum MacroParamKind {
 struct MacroSnapshot {
     inserts: Vec<Insert>,
     sends: Vec<SendSlot>,
+    studio: Option<(String, std::collections::BTreeMap<u32, f32>)>,
     volume_db: f32,
     master_vol: f32,
 }
@@ -82,8 +87,9 @@ pub struct MacroControlsView {
     pub compare_active: bool,
     snapshot_track: Option<(bool, usize)>,
     snapshot: Option<MacroSnapshot>,
-    pub midi_cc: [Option<u8>; 8],
-    pub learning_knob: Option<usize>,
+    master_midi_cc: [Option<u8>; 8],
+    /// Track identity (or master), then knob.
+    learning: Option<(Option<u64>, usize)>,
 }
 
 impl Default for MacroControlsView {
@@ -100,19 +106,28 @@ impl Default for MacroControlsView {
             compare_active: false,
             snapshot_track: None,
             snapshot: None,
-            midi_cc: [None; 8],
-            learning_knob: None,
+            master_midi_cc: [None; 8],
+            learning: None,
         }
     }
 }
 
 fn detect_patch_kind(p: &Project, ti: usize, master: bool) -> PatchKind {
+    use prowave_engine::studio_instrument::Kind;
     if master {
         return PatchKind::AudioOrMaster;
     }
     let Some(t) = p.tracks.get(ti) else {
         return PatchKind::AudioOrMaster;
     };
+    if let Some(kind @ (Kind::Alchemist | Kind::Sculptor | Kind::RetroPoly)) =
+        crate::studio_ui::kind(t)
+    {
+        return PatchKind::Studio(kind);
+    }
+    if find_insert(&t.inserts, FxKind::GuitarBoard).is_some() {
+        return PatchKind::Guitar;
+    }
     if t.kind == TrackKind::Audio || t.kind == TrackKind::Aux || t.kind == TrackKind::Vca {
         return PatchKind::AudioOrMaster;
     }
@@ -138,8 +153,107 @@ fn detect_patch_kind(p: &Project, ti: usize, master: bool) -> PatchKind {
     }
 }
 
+fn studio_macros(kind: prowave_engine::studio_instrument::Kind) -> [MacroSpec; 8] {
+    use prowave_engine::studio_instrument::{Kind, Unit};
+    let (ids, labels) = match kind {
+        Kind::Alchemist => (
+            [85, 86, 19, 23, 13, 14, 15, 16],
+            [
+                tr("Cutoff"),
+                tr("Resonance"),
+                tr("Volume"),
+                tr("Pan"),
+                tr("Attack"),
+                tr("Decay"),
+                tr("Sustain"),
+                tr("Release"),
+            ],
+        ),
+        Kind::Sculptor => (
+            [10, 9, 11, 12, 203, 204, 37, 38],
+            [
+                tr("Stiffness"),
+                tr("Inner Loss"),
+                tr("Damping"),
+                tr("Tension"),
+                tr("Strength"),
+                tr("Timbre"),
+                tr("Cutoff"),
+                tr("Resonance"),
+            ],
+        ),
+        _ => (
+            [36, 37, 26, 33, 61, 62, 63, 64],
+            [
+                tr("Cutoff"),
+                tr("Resonance"),
+                tr("Mix"),
+                tr("Detune"),
+                tr("Attack"),
+                tr("Decay"),
+                tr("Sustain"),
+                tr("Release"),
+            ],
+        ),
+    };
+    std::array::from_fn(|i| {
+        let id = ids[i];
+        let param = kind.parameter(id);
+        let unit = match param.map(|p| p.unit) {
+            Some(Unit::Hz) => "Hz",
+            Some(Unit::Ms) => "ms",
+            Some(Unit::Seconds) => "s",
+            Some(Unit::Db) => "dB",
+            Some(Unit::Percent) => "%",
+            _ => "",
+        };
+        MacroSpec {
+            label: labels[i],
+            target_desc: crate::studio_ui::name(kind),
+            help_id: "",
+            style: DawKnobStyle::Continuous,
+            min: param.map_or(0.0, |p| p.min),
+            max: param.map_or(1.0, |p| p.max),
+            default: param.map_or(0.0, |p| p.default),
+            log: param.is_some_and(|p| p.unit == Unit::Hz && p.min > 0.0 && p.max > 30.0),
+            unit,
+            kind: MacroParamKind::Studio(kind, id),
+        }
+    })
+}
+
+fn guitar_macros() -> [MacroSpec; 8] {
+    use prowave_engine::guitar_board::{CONFIG, PEDALS, STRIDE};
+    std::array::from_fn(|i| {
+        let (index, title) = match i {
+            6 => (0, tr("Routing")),
+            7 => (2, tr("Mix")),
+            n => (CONFIG + n * STRIDE, tr(PEDALS[n])),
+        };
+        let p = &FxKind::GuitarBoard.params()[index];
+        MacroSpec {
+            label: title,
+            target_desc: tr("Guitar Board"),
+            help_id: "",
+            style: if i == 6 {
+                DawKnobStyle::Stepped { steps: 3 }
+            } else {
+                DawKnobStyle::Continuous
+            },
+            min: p.min,
+            max: p.max,
+            default: p.default,
+            log: false,
+            unit: p.unit,
+            kind: MacroParamKind::Guitar(index),
+        }
+    })
+}
+
 fn patch_layout(kind: PatchKind) -> (&'static str, &'static str, [MacroSpec; 8]) {
     match kind {
+        PatchKind::Studio(kind) => (tr("Tone"), tr("Performance"), studio_macros(kind)),
+        PatchKind::Guitar => (tr("Guitar Board"), tr("Routing"), guitar_macros()),
         PatchKind::Synth => (
             "TONE & FILTER",
             "ENVELOPE & SPACE",
@@ -584,6 +698,8 @@ fn find_insert(inserts: &[Insert], kind: FxKind) -> Option<usize> {
 
 fn macro_target(t: &Track, kind: MacroParamKind) -> Option<AutoTarget> {
     let (fx, param) = match kind {
+        MacroParamKind::Studio(..) => return None,
+        MacroParamKind::Guitar(param) => (FxKind::GuitarBoard, param),
         MacroParamKind::EqLpfFreq => (FxKind::ChannelEq, eq_idx::LPF_FREQ),
         MacroParamKind::EqLpfQ => (FxKind::ChannelEq, eq_idx::LPF_Q),
         MacroParamKind::EqLowGain => (FxKind::ChannelEq, eq_idx::LOW_SHELF_GAIN),
@@ -658,9 +774,62 @@ pub(crate) fn surface_move(
     Some(target)
 }
 
+pub(crate) fn midi_control(
+    p: &mut Project,
+    view: &mut MacroControlsView,
+    track: usize,
+    cc: u8,
+    value: u8,
+) -> [Option<crate::control_surface::Target>; 8] {
+    if let Some((owner, knob)) = view.learning.take() {
+        let bindings = match owner {
+            Some(id) => p
+                .tracks
+                .iter_mut()
+                .find(|t| t.live_cells.id() == id)
+                .map(|t| &mut t.macro_midi_cc),
+            None => Some(&mut view.master_midi_cc),
+        };
+        if let Some(bindings) = bindings {
+            for binding in bindings.iter_mut().filter(|b| **b == Some(cc)) {
+                *binding = None;
+            }
+            bindings[knob] = Some(cc);
+        }
+        return [None; 8];
+    }
+    if view.master_mode {
+        let specs = patch_layout(PatchKind::AudioOrMaster).2;
+        for (i, spec) in specs.iter().enumerate() {
+            if view.master_midi_cc[i] == Some(cc) {
+                write_param(
+                    p,
+                    track,
+                    true,
+                    spec.kind,
+                    daw_knob::from_norm(spec.min, spec.max, spec.log, f32::from(value) / 127.0),
+                );
+            }
+        }
+        return [None; 8];
+    }
+    std::array::from_fn(|i| {
+        (p.tracks.get(track)?.macro_midi_cc[i] == Some(cc))
+            .then_some(crate::control_surface::Target::Macro(track, i as u8))
+    })
+}
+
 fn read_param(p: &Project, ti: usize, master: bool, kind: MacroParamKind) -> f32 {
     let ins = target_inserts(p, ti, master);
     match kind {
+        MacroParamKind::Studio(kind, id) => p.tracks[ti]
+            .studio_inst
+            .as_ref()
+            .map_or(0.0, |doc| crate::studio_ui::value(doc, kind, id)),
+        MacroParamKind::Guitar(param) => find_insert(ins, FxKind::GuitarBoard)
+            .map_or(FxKind::GuitarBoard.params()[param].default, |i| {
+                ins[i].params[param]
+            }),
         MacroParamKind::EqLpfFreq => find_insert(ins, FxKind::ChannelEq)
             .filter(|&i| ins[i].params[eq_idx::LPF_ON] >= 0.5)
             .map(|i| ins[i].params[eq_idx::LPF_FREQ])
@@ -726,6 +895,23 @@ fn read_param(p: &Project, ti: usize, master: bool, kind: MacroParamKind) -> f32
 
 fn write_param(p: &mut Project, ti: usize, master: bool, kind: MacroParamKind, val: f32) {
     match kind {
+        MacroParamKind::Studio(kind, id) => {
+            if let Some(doc) = p.tracks[ti].studio_inst.as_mut() {
+                crate::studio_ui::set(doc, kind, id, val);
+            }
+        }
+        MacroParamKind::Guitar(param) => {
+            use prowave_engine::guitar_board::{CONFIG, PEDALS, ROUTE, STRIDE};
+            if let Some(i) = find_insert(&p.tracks[ti].inserts, FxKind::GuitarBoard) {
+                let board = &mut p.tracks[ti].inserts[i];
+                board.params[param] = if param == 0 { val.round() } else { val };
+                if (0..PEDALS.len()).any(|i| CONFIG + i * STRIDE == param)
+                    && board.params[param + ROUTE] == 0.0
+                {
+                    board.params[param + ROUTE] = 1.0;
+                }
+            }
+        }
         MacroParamKind::EqLpfFreq => {
             if let Some(i) = ensure_target_insert(p, ti, master, FxKind::ChannelEq) {
                 let ins = if master {
@@ -903,6 +1089,10 @@ fn capture_snapshot(p: &Project, ti: usize, master: bool) -> MacroSnapshot {
                 .map(|t| t.sends.clone())
                 .unwrap_or_default()
         },
+        studio: (!master)
+            .then(|| p.tracks.get(ti)?.studio_inst.as_ref())
+            .flatten()
+            .map(|doc| (doc.id.clone(), doc.params.clone())),
         volume_db: p.tracks.get(ti).map(|t| t.volume_db).unwrap_or(0.0),
         master_vol: p.master_vol,
     }
@@ -917,6 +1107,11 @@ fn swap_snapshot(p: &mut Project, ti: usize, master: bool, snap: &mut MacroSnaps
         t.inserts = snap.inserts.clone();
         t.sends = snap.sends.clone();
         t.volume_db = snap.volume_db;
+        if let (Some(doc), Some((id, params))) = (&mut t.studio_inst, &snap.studio) {
+            if doc.id == *id {
+                doc.params.clone_from(params);
+            }
+        }
     }
     *snap = cur;
 }
@@ -1436,16 +1631,30 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, floating: bool) {
                     diameter,
                 },
                 cur_val,
-                s.macro_controls.midi_cc[global_i],
+                if master {
+                    s.macro_controls.master_midi_cc[global_i]
+                } else {
+                    p.tracks[ti].macro_midi_cc[global_i]
+                },
             );
             if res.changed {
                 write_param(p, ti, master, spec.kind, res.value);
             }
             if res.midi_learn_clicked {
-                if s.macro_controls.midi_cc[global_i].is_some() {
-                    s.macro_controls.midi_cc[global_i] = None;
+                let (owner, cc) = if master {
+                    (None, &mut s.macro_controls.master_midi_cc[global_i])
                 } else {
-                    s.macro_controls.midi_cc[global_i] = Some((14 + global_i) as u8);
+                    (
+                        Some(p.tracks[ti].live_cells.id()),
+                        &mut p.tracks[ti].macro_midi_cc[global_i],
+                    )
+                };
+                let target = (owner, global_i);
+                if cc.take().is_none() && s.macro_controls.learning != Some(target) {
+                    s.macro_controls.learning = Some(target);
+                    s.status = Some(tr("Move a MIDI control to assign this knob").into());
+                } else {
+                    s.macro_controls.learning = None;
                 }
             }
         }

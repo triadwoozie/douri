@@ -448,6 +448,7 @@ pub(crate) mod tests {
                 lyric: crate::lyrics::Lyric::NONE,
                 phoneme: crate::lyrics::Lyric::NONE,
                 aria_id: None,
+                expression: Default::default(),
                 mute: false,
                 start: 0.0,
                 len: 1.0,

@@ -1,5 +1,5 @@
-//! Flex Time and Flex Pitch on audio regions (Logic: the Flex mode of a track, Quantize of
-//! audio, Flex Pitch's Pitch Correction and "Create MIDI Track from Flex Pitch Data").
+//! Time Stretch and Pitch Editing on audio regions (Logic: the Flex mode of a track, Quantize of
+//! audio, Pitch Editing's Pitch Correction and "Create MIDI Track from Pitch Editing Data").
 //!
 //! An edit is kept as data on the region ([`FlexEdit`]): the mode, the Flex markers (a moment
 //! of the recording and where it now plays) and the pitch moves. The sound the region plays
@@ -25,9 +25,9 @@ pub struct FlexEdit {
     /// Flex markers: `src` seconds into the recording plays at `dst` seconds from the start of
     /// the region.
     pub markers: Vec<WarpPoint>,
-    /// Flex Pitch: stretches of the result (seconds from the region's start) moved in pitch.
+    /// Pitch Editing: stretches of the result (seconds from the region's start) moved in pitch.
     pub pitch: Vec<PitchShift>,
-    /// Flex Pitch keeps the formants of a voice where they were, so a voice moved up does not
+    /// Pitch Editing keeps the formants of a voice where they were, so a voice moved up does not
     /// sound smaller (for voices: on a plain tone a big move down sounds worse with it).
     pub keep_formants: bool,
     /// The recording the edit starts from (the region's `file` is the result).
@@ -142,11 +142,13 @@ pub enum Command {
     /// Flex markers on the beats, moved to the project's beats: the region follows the
     /// project's tempo (Smart Tempo: Adapt Region Tempo).
     FollowProjectTempo,
-    /// Flex Pitch: every note moved to the nearest note of the project's key.
+    /// Pitch Editing: every note moved to the nearest note of the project's key.
     CorrectPitch,
-    /// A new software instrument track with the notes Flex Pitch hears.
+    /// A new software instrument track with the notes Pitch Editing hears.
     MidiFromPitch,
-    /// The notes Flex Pitch hears, kept for the note editor (Crest) to show.
+    /// A new MIDI track with kick, snare, and hat transients.
+    MidiFromDrums,
+    /// The notes Pitch Editing hears, kept for the note editor (Crest) to show.
     FindNotes,
 }
 
@@ -166,8 +168,10 @@ enum Outcome {
 struct Task {
     track: usize,
     region: usize,
+    track_id: u64,
     /// The recording it was started for, to check it is still the same region.
     path: PathBuf,
+    selection: Option<(prowave_engine::FileSpan, bool)>,
     command: Command,
     result: Receiver<Result<Outcome, String>>,
 }
@@ -226,7 +230,7 @@ pub fn mode_label(mode: FlexMode) -> &'static str {
         FlexMode::Polyphonic => tr("Polyphonic"),
         FlexMode::Speed => tr("Speed"),
         FlexMode::Tempophone => tr("Tempophone"),
-        FlexMode::FlexPitch => tr("Flex Pitch"),
+        FlexMode::FlexPitch => tr("Pitch Editing"),
     }
 }
 
@@ -250,7 +254,7 @@ pub fn set_mode(p: &mut Project, t: usize, r: usize, mode: FlexMode) {
     }
 }
 
-/// Turns Flex Pitch's formant keeping on or off for a region with a Flex edit.
+/// Turns Pitch Editing's formant keeping on or off for a region with a Flex edit.
 pub fn toggle_keep_formants(p: &mut Project, t: usize, r: usize) {
     if let Some(f) = p
         .tracks
@@ -285,8 +289,10 @@ pub fn start(p: &Project, s: &mut UiState, t: usize, r: usize, command: Command)
         s.status = Some(tr("Flex: this region has no recorded audio").into());
         return;
     };
-    // Flex reads the whole recording, which a piece of a split does not play.
-    if a.plays_part() {
+    let region = &p.tracks[t].regions[r];
+    let convert = matches!(command, Command::MidiFromPitch | Command::MidiFromDrums);
+    let selection = convert.then_some((a.span(), region.params.reverse));
+    if !convert && a.plays_part() {
         s.status = Some(tr("This region plays only part of its recording, which this command cannot handle yet").into());
         return;
     }
@@ -296,7 +302,11 @@ pub fn start(p: &Project, s: &mut UiState, t: usize, r: usize, command: Command)
     }) {
         return;
     }
-    let file = recording_of(a).clone();
+    let file = if convert {
+        a.file.clone()
+    } else {
+        recording_of(a)
+    };
     let edit = if command == Command::FindNotes {
         None
     } else {
@@ -310,14 +320,21 @@ pub fn start(p: &Project, s: &mut UiState, t: usize, r: usize, command: Command)
     let spawned = std::thread::Builder::new()
         .name("prowave-flex".into())
         .spawn(move || {
-            let _ = tx.send(work(&file, edit.as_ref(), &map, origin, fifths, command));
+            let result = if let Some((span, reverse)) = selection {
+                midi_work(&file, span, reverse, command == Command::MidiFromDrums)
+            } else {
+                work(&file, edit.as_ref(), &map, origin, fifths, command)
+            };
+            let _ = tx.send(result);
         });
     match spawned {
         Ok(_) => {
             s.flex.tasks.push(Task {
                 track: t,
                 region: r,
+                track_id: p.tracks[t].live_cells.id(),
                 path,
+                selection,
                 command,
                 result,
             });
@@ -556,7 +573,7 @@ fn work(
             let (markers, length) = follow_tempo(&found.beats, file.duration_secs(), map, origin);
             Ok(Outcome::Markers { markers, length })
         }
-        Command::CorrectPitch | Command::MidiFromPitch | Command::FindNotes => {
+        Command::CorrectPitch | Command::FindNotes => {
             let stereo = file.read_stereo().map_err(|e| e.to_string())?;
             let mono: Vec<f32> = stereo.chunks(2).map(|c| (c[0] + c[1]) * 0.5).collect();
             let notes = prowave_engine::detect_notes(&mono, file.sample_rate, &found.onsets);
@@ -566,7 +583,7 @@ fn work(
             if notes.is_empty() {
                 return Err(tr("no notes with a clear pitch found").into());
             }
-            // Into the time of the result (after any Flex Time markers).
+            // Into the time of the result (after any Time Stretch markers).
             let notes: Vec<_> = notes
                 .into_iter()
                 .map(|n| prowave_engine::DetectedNote {
@@ -575,9 +592,6 @@ fn work(
                     ..n
                 })
                 .collect();
-            if command == Command::MidiFromPitch {
-                return Ok(Outcome::Notes(notes));
-            }
             Ok(Outcome::Pitch(
                 notes
                     .iter()
@@ -592,6 +606,58 @@ fn work(
                     .collect(),
             ))
         }
+        Command::MidiFromPitch | Command::MidiFromDrums => {
+            Err("MIDI conversion requires an audio region selection".to_owned())
+        }
+    }
+}
+
+fn midi_work(
+    file: &AudioFile,
+    span: prowave_engine::FileSpan,
+    reverse: bool,
+    drums: bool,
+) -> Result<Outcome, String> {
+    let stereo = file.read_stereo_span(span).map_err(|e| e.to_string())?;
+    let mut mono: Vec<f32> = stereo
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[l, r]| (l + r) * 0.5)
+        .collect();
+    if reverse {
+        mono.reverse();
+    }
+    let rate = file.sample_rate;
+    let notes = if drums {
+        let end = mono.len() as f64 / f64::from(rate);
+        // At 60 BPM the extractor's beat positions are in seconds.
+        prowave_engine::stems::extract_drum_kit_and_groove(&mono, &mono, rate, 60.0)
+            .events
+            .into_iter()
+            .map(|event| prowave_engine::DetectedNote {
+                start: f64::from(event.beat),
+                end: (f64::from(event.beat) + 0.080).min(end),
+                pitch: f32::from(event.midi_note),
+                level: f32::from(event.velocity.saturating_sub(40)) / 87.0,
+            })
+            .collect()
+    } else {
+        let mut analyzer = prowave_engine::Analyzer::new(rate);
+        for sample in &mono {
+            analyzer.push(*sample);
+        }
+        prowave_engine::detect_notes(&mono, rate, &analyzer.finish().onsets)
+    };
+    if notes.is_empty() {
+        Err(tr(if drums {
+            "No drum transients detected in region"
+        } else {
+            "no notes with a clear pitch found"
+        })
+        .into())
+    } else {
+        Ok(Outcome::Notes(notes))
     }
 }
 
@@ -622,19 +688,35 @@ fn poll_tasks(p: &mut Project, s: &mut UiState) {
     s.flex.tasks.retain(|job| {
         let result = match job.result.try_recv() {
             Err(TryRecvError::Empty) => return true,
-            Err(e @ TryRecvError::Disconnected) if job.command == Command::FindNotes => {
-                Err(e.to_string())
-            }
-            Err(TryRecvError::Disconnected) => return false,
+            Err(e @ TryRecvError::Disconnected) => Err(e.to_string()),
             Ok(result) => result,
         };
-        finished.push((job.track, job.region, job.path.clone(), job.command, result));
+        finished.push((
+            job.track,
+            job.region,
+            job.track_id,
+            job.path.clone(),
+            job.selection,
+            job.command,
+            result,
+        ));
         false
     });
-    for (t, r, path, command, result) in finished {
-        let same = audio_of(p, t, r).is_some_and(|a| {
-            recording_path(a) == path && (command != Command::FindNotes || !a.plays_part())
-        });
+    for (t, r, track_id, path, selection, command, result) in finished {
+        let same = p
+            .tracks
+            .get(t)
+            .filter(|t| t.live_cells.id() == track_id)
+            .and_then(|t| t.regions.get(r))
+            .is_some_and(|region| {
+                region.audio.as_ref().is_some_and(|a| {
+                    if let Some(selected) = selection {
+                        a.file.path == path && (a.span(), region.params.reverse) == selected
+                    } else {
+                        recording_path(a) == path && !a.plays_part()
+                    }
+                })
+            });
         if !same {
             continue;
         }
@@ -683,11 +765,20 @@ fn poll_tasks(p: &mut Project, s: &mut UiState) {
                 {
                     f.pitch = shifts;
                 }
-                s.status = Some(trf("Flex Pitch: {} notes corrected", &[&n]));
+                s.status = Some(trf("Pitch Editing: {} notes corrected", &[&n]));
             }
             Outcome::Notes(notes) => {
-                let made = midi_track_from(p, t, r, &notes);
-                s.status = Some(trf("Flex Pitch: {} notes on a new track", &[&made]));
+                if p.tracks.len() >= prowave_engine::MAX_TRACKS {
+                    s.status = Some(tr("Track limit reached").into());
+                    continue;
+                }
+                let drums = command == Command::MidiFromDrums;
+                let made = midi_track_from(p, t, r, &notes, drums);
+                s.status = Some(if drums {
+                    trf("MIDI: {} notes on a new track", &[&made])
+                } else {
+                    trf("Pitch Editing: {} notes on a new track", &[&made])
+                });
             }
             Outcome::Heard(_) => continue,
         }
@@ -709,6 +800,7 @@ fn midi_track_from(
     t: usize,
     r: usize,
     notes: &[prowave_engine::DetectedNote],
+    drums: bool,
 ) -> usize {
     let src = &p.tracks[t].regions[r];
     let origin = p.region_start_beats(src);
@@ -728,11 +820,17 @@ fn midi_track_from(
                 lyric: crate::lyrics::Lyric::default(),
                 phoneme: crate::lyrics::Lyric::NONE,
                 aria_id: None,
+                expression: Default::default(),
             }
         })
         .collect();
+    let kind = tr(if drums {
+        "Drum Machine"
+    } else {
+        "Pitch Editing"
+    });
     let region = Region {
-        name: format!("{} (Flex Pitch)", src.name),
+        name: format!("{} ({kind})", src.name),
         start_bar: src.start_bar,
         len_bars: src.len_bars,
         notes: midi,
@@ -745,9 +843,13 @@ fn midi_track_from(
         aria: None,
     };
     let mut track = Track::new(
-        format!("{} (Flex Pitch)", p.tracks[t].name),
+        format!("{} ({kind})", p.tracks[t].name),
         TrackKind::Instrument,
     );
+    if drums {
+        track.instrument = Some("Drum Machine");
+        track.drums = Some(Default::default());
+    }
     let made = region.notes.len();
     track.regions.push(region);
     p.tracks.insert(t + 1, track);

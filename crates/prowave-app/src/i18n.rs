@@ -588,6 +588,22 @@ pub(crate) mod tests {
         for t in crate::plumbline_ui::text_keys() {
             add(t);
         }
+        add(crate::marbble_panel_host::OPEN_WEBVIEW_PREVIEW);
+        add(crate::philosophers_stone_app::NAME);
+        add(prowave_engine::FxKind::Amp.name());
+        for param in &prowave_engine::FxKind::MultiComp.params()
+            [prowave_engine::multicomp_idx::UPPER_CROSSOVER
+                ..=prowave_engine::multicomp_idx::TOP_GAIN]
+        {
+            add(param.name);
+        }
+        for help in crate::quick_help::REGISTRY
+            .iter()
+            .filter(|h| h.id == "panes0")
+        {
+            add(help.summary);
+            add(help.tip);
+        }
         for t in crate::template::Template::ALL {
             add(t.name());
             add(t.about());

@@ -478,10 +478,10 @@ impl McpEngine {
             "builtin_effects": [
                 "Channel EQ",
                 "Compressor",
-                "Space Designer (Reverb)",
+                "Convolution Reverb",
                 "Pultec EQ",
                 "Multi-Band Compressor",
-                "Amp Designer",
+                "Guitar Amp",
                 "Lemon Studio EQ",
                 "Lemon Studio Compressor",
                 "Lemon Studio Saturator",
@@ -687,7 +687,7 @@ impl McpEngine {
                     "reverb" => FxKind::Reverb,
                     "pultec eq" => FxKind::PultEq,
                     "multi-band compressor" | "multiband" => FxKind::MultiComp,
-                    "amp designer" | "amp" => FxKind::Amp,
+                    "amp designer" | "guitar amp" | "amp" => FxKind::Amp,
                     "lemon limiter" => FxKind::LemonLimiter,
                     "lemon clip" => FxKind::LemonClip,
                     "lemon delay" => FxKind::LemonDelay,
@@ -1170,9 +1170,7 @@ impl McpEngine {
                     "quick_sampler_optimized" => {
                         crate::track_drop_slice::TrackCreateMode::QuickSamplerOptimized
                     }
-                    "drum_kit_designer" => {
-                        crate::track_drop_slice::TrackCreateMode::DrumKitDesigner
-                    }
+                    "drum_kit_designer" => crate::track_drop_slice::TrackCreateMode::DrumKitStack,
                     "spectral_sampler" => crate::track_drop_slice::TrackCreateMode::SpectralSampler,
                     "sampler_zone_per_note" => {
                         crate::track_drop_slice::TrackCreateMode::SamplerZonePerNote

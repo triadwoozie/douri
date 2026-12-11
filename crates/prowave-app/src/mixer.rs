@@ -15,7 +15,7 @@ use crate::model::{AutoMode, AutoTarget, Insert, Project, SendSlot, TrackKind, M
 use crate::widgets::{
     back_chevron, menu_title, popup_button, stroke, todo_item, BLUE, TEXT, TEXT_DIM,
 };
-use crate::UiState;
+use crate::{theme, UiState};
 use egui::{
     pos2, vec2, Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke,
     StrokeKind, Ui,
@@ -101,6 +101,8 @@ pub struct MixerView {
     /// Requests opening the Marbble Synth / Sampler editor window for a track.
     pub show_marbble_inst: Option<usize>,
     pub show_studio_inst: Option<usize>,
+    pub show_deepwater: Option<usize>,
+    pub simple_instrument: Option<u64>,
     /// The Automation editor window.
     pub auto_editor: crate::automation::AutoEditor,
     /// Sends on Faders: the bus whose send levels the faders set.
@@ -154,6 +156,8 @@ impl Default for MixerView {
             show_bass808: None,
             show_marbble_inst: None,
             show_studio_inst: None,
+            show_deepwater: None,
+            simple_instrument: None,
             auto_editor: Default::default(),
             sends_on_faders: None,
             copied: None,
@@ -471,6 +475,8 @@ pub(crate) fn meter_colour(db: f32) -> Color32 {
 /// Fader (scale + slot + cap) and stereo meter with peak-hold lines, laid out like Logic's
 /// channel strip: fader scale on the left, the cap, the meter scale numbers, then L/R bars.
 /// Returns the new fader value in dB when it was dragged or double-clicked.
+/// Draws one channel strip in `strip` and applies its edits to the project.
+/// `ns` keeps widget ids unique when the same strip is shown in two places.
 #[allow(clippy::too_many_arguments)]
 fn fader_and_meter(
     ui: &Ui,
@@ -1021,6 +1027,34 @@ enum InsertAct {
 /// has it): its effects are `Project::master_inserts`.
 pub const MASTER_STRIP: usize = usize::MAX;
 
+impl MixerView {
+    pub(crate) fn request_instrument_editor(&mut self, project: &Project, i: usize) -> bool {
+        let Some(track) = project.tracks.get(i) else {
+            return false;
+        };
+        if crate::studio_ui::kind(track).is_some() {
+            self.show_studio_inst = Some(i);
+        } else if track.hosted_instrument != 0 {
+            self.inst_window = Some(i);
+            self.fx_window = None;
+            self.plugin_controls = false;
+        } else if track.marbble_inst.is_some() {
+            self.show_marbble_inst = Some(i);
+        } else if track.drums.is_some() {
+            self.show_drum_machine = Some(i);
+        } else if track.deepwater.is_some() {
+            self.show_deepwater = Some(i);
+        } else if track.bass808.is_some() {
+            self.show_bass808 = Some(i);
+        } else if track.epiano.is_some() || track.sampler.is_some() || track.soundfont.is_some() {
+            self.simple_instrument = Some(track.live_cells.id());
+        } else {
+            return false;
+        }
+        true
+    }
+}
+
 pub(crate) fn picker_shot_id() -> egui::Id {
     egui::Id::unique("shot_fx_picker")
 }
@@ -1082,17 +1116,15 @@ fn insert_slot(
     }
 
     let Some(fx) = have else {
-        g.rect_filled(
-            r,
-            CornerRadius::same(4),
-            Color32::from_rgb(0x28, 0x28, 0x2b),
-        );
+        g.rect_filled(r, CornerRadius::same(4), theme::CARD_BG);
+        let font = FontId::proportional(10.0);
+        let label = elide(g, tr("Audio FX"), &font, r.width() - 6.0);
         g.text(
             r.center(),
             Align2::CENTER_CENTER,
-            "Audio FX",
-            FontId::proportional(10.0),
-            Color32::from_rgb(0xa0, 0xa0, 0xa6),
+            label,
+            font,
+            theme::TEXT_MUTED,
         );
         let resp = ui.interact(r, uid, Sense::click());
         if v.fx_drag.is_some() && ui.rect_contains_pointer(r) {
@@ -1539,9 +1571,101 @@ pub enum NameStyle {
     Plain,
 }
 
-/// Draws one channel strip in `strip` and applies its edits to the project.
-/// `ns` keeps widget ids unique when the same strip is shown in two places.
-#[allow(clippy::too_many_arguments)]
+pub(crate) fn capture_surround_panner(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("surround-capture"), true));
+}
+
+fn surround_panner(ui: &Ui, rect: Rect, id: egui::Id, p: &mut Project, track: Option<usize>) {
+    use prowave_engine::surround::{Layout as Surround, FRONT};
+    let layout = p.surround.layout;
+    let label = match layout {
+        Surround::Stereo => "2.0",
+        Surround::Surround51 if track.is_none() => "5.1",
+        Surround::Surround71 if track.is_none() => "7.1",
+        _ => "XY",
+    };
+    let response = ui
+        .interact(rect, id, Sense::click())
+        .on_hover_text(tr("Surround Panner"));
+    let color = if layout == Surround::Stereo {
+        theme::TEXT_MUTED
+    } else {
+        theme::ACCENT_CYAN
+    };
+    ui.painter().rect_filled(
+        rect,
+        4.0,
+        if response.hovered() {
+            theme::CARD_BG
+        } else {
+            theme::CANVAS_BG
+        },
+    );
+    ui.painter()
+        .rect_stroke(rect, 4.0, theme::BORDER_STROKE, StrokeKind::Inside);
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::monospace(11.0),
+        color,
+    );
+    if track.is_none()
+        && ui
+            .ctx()
+            .data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("surround-capture")))
+            .unwrap_or(false)
+    {
+        egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&response));
+    }
+    egui::Popup::from_toggle_button_response(&response)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.set_min_width(198.0);
+            ui.label(egui::RichText::new(tr("Surround Panner")).strong());
+            if track.is_none() {
+                ui.horizontal(|ui| {
+                    for (layout, label) in
+                        Surround::ALL.into_iter().zip([tr("Stereo"), "5.1", "7.1"])
+                    {
+                        ui.selectable_value(&mut p.surround.layout, layout, label);
+                    }
+                });
+                ui.checkbox(&mut p.surround.binaural, tr("Binaural"));
+            }
+            if p.surround.layout != Surround::Stereo {
+                let (point, default) = track.map_or((p.surround.offset, [0.0; 2]), |i| {
+                    (p.tracks[i].surround_pan.unwrap_or(FRONT), FRONT)
+                });
+                let [mut x, mut y] = point.map(|v| v * 0.5 + 0.5);
+                let (pad, _) = ui.allocate_exact_size(vec2(196.0, 118.0), Sense::hover());
+                let changed = crate::widgets::daw_xy_pad(
+                    ui,
+                    pad,
+                    id.with("xy"),
+                    &mut x,
+                    &mut y,
+                    tr("Pan"),
+                    tr("Depth"),
+                    theme::ACCENT_CYAN,
+                );
+                let reset = ui.button(tr("Reset")).clicked();
+                if changed || reset {
+                    let position = if reset {
+                        default
+                    } else {
+                        [2.0 * x - 1.0, 2.0 * y - 1.0]
+                    };
+                    if let Some(i) = track {
+                        p.tracks[i].surround_pan = (!reset).then_some(position);
+                    } else {
+                        p.surround.offset = position;
+                    }
+                }
+            }
+        });
+}
+
 pub fn channel_strip(
     ui: &Ui,
     g: &Painter,
@@ -1604,14 +1728,22 @@ pub fn channel_strip(
                 prowave_engine::marbble_dsp::instrument::find(&m.id).map(|inf| inf.name)
             } else if t.drums.is_some() {
                 Some("Drum Machine")
+            } else if t.deepwater.is_some() {
+                Some("Deepwater")
             } else if t.bass808.is_some() {
                 Some("808 Bass")
             } else if t.sampler.is_some() {
                 Some("Sampler")
             } else if t.epiano.is_some() {
                 Some("Electric Piano")
+            } else if t.soundfont.is_some() {
+                Some("SoundFont")
             } else {
-                t.instrument
+                match t.instrument {
+                    Some("ES2" | "Synthesizer") => Some(tr("Synthesizer")),
+                    Some("Q-Sampler" | "Sample Player") => Some(tr("Sample Player")),
+                    other => other,
+                }
             };
             (
                 t.name.clone(),
@@ -1841,11 +1973,12 @@ pub fn channel_strip(
                     pos2((input_r.right() - 16.0).max(input_r.left()), input_r.top()),
                     input_r.max,
                 );
+                let label_font = FontId::proportional(10.5);
                 g.text(
                     input_r.center(),
                     Align2::CENTER_CENTER,
-                    label,
-                    FontId::proportional(10.5),
+                    elide(g, label, &label_font, (input_r.width() - 32.0).max(0.0)),
+                    label_font,
                     fg,
                 );
                 if is_populated && (hov || bypassed) {
@@ -1888,38 +2021,7 @@ pub fn channel_strip(
                         } else if right_zone.contains(pt) {
                             open_menu = true;
                         } else if let StripKey::Track(i) = key {
-                            let t = &p.tracks[i];
-                            if t.studio_inst.is_some() {
-                                v.show_studio_inst = Some(i);
-                            } else if t.hosted_instrument != 0 {
-                                v.inst_window = Some(i);
-                                v.fx_window = None;
-                                v.plugin_controls = false;
-                            } else if t.marbble_inst.is_some() {
-                                v.show_marbble_inst = Some(i);
-                            } else if t.drums.is_some() {
-                                v.show_drum_machine = Some(i);
-                            } else if t.bass808.is_some() {
-                                v.show_bass808 = Some(i);
-                            }
-                        }
-                    }
-                }
-                if inst_resp.double_clicked() && is_populated {
-                    if let StripKey::Track(i) = key {
-                        let t = &p.tracks[i];
-                        if t.studio_inst.is_some() {
-                            v.show_studio_inst = Some(i);
-                        } else if t.hosted_instrument != 0 {
-                            v.inst_window = Some(i);
-                            v.fx_window = None;
-                            v.plugin_controls = false;
-                        } else if t.marbble_inst.is_some() {
-                            v.show_marbble_inst = Some(i);
-                        } else if t.drums.is_some() {
-                            v.show_drum_machine = Some(i);
-                        } else if t.bass808.is_some() {
-                            v.show_bass808 = Some(i);
+                            open_menu |= !v.request_instrument_editor(p, i);
                         }
                     }
                 }
@@ -2074,10 +2176,6 @@ pub fn channel_strip(
             }
         }
         let captions = name_style == NameStyle::Plain;
-        if captions && inserts.len() < r.fx_rows && !matches!(key, StripKey::Master) {
-            let empty = row(r.fx + inserts.len() as f32 * 17.0, 15.0);
-            caption(g, empty, tr("Audio FX"));
-        }
         match key {
             // An Aux strip takes its signal from a bus: it has no sends of its own.
             StripKey::Track(i) if p.tracks[i].kind != TrackKind::Aux => {
@@ -2167,8 +2265,15 @@ pub fn channel_strip(
         }
     }
     let pan_c = pos2(strip.center().x, r.pan + 12.0);
+    let surround_rect = Rect::from_center_size(pan_c, vec2(strip.width().min(46.0) - 4.0, 22.0));
     match key {
         _ if vca_strip => {}
+        StripKey::StereoOut => {
+            surround_panner(ui, surround_rect, id(ns, (key, "pan")), p, None);
+        }
+        StripKey::Track(i) if p.surround.layout != prowave_engine::surround::Layout::Stereo => {
+            surround_panner(ui, surround_rect, id(ns, (key, "pan")), p, Some(i));
+        }
         StripKey::Track(i) => {
             let t = &p.tracks[i];
             let shown = crate::automation::shown_value(t, AutoTarget::Pan, beat);
@@ -3330,6 +3435,68 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn double_clicking_a_populated_instrument_slot_requests_its_editor() {
+        let mut p = Project::empty();
+        p.tracks[0] = crate::model::Track::new("Electric piano", TrackKind::Instrument);
+        p.tracks[0].epiano = Some(crate::model::EPianoUse::default());
+        let owner = p.tracks[0].live_cells.id();
+        let rows = rows_with_slots(40.0, 1, 1, true);
+        let strip = Rect::from_min_max(pos2(30.0, 40.0), pos2(112.0, 660.0));
+        let center = pos2(strip.center().x, rows.gain_red + 11.0);
+        let mut h = crate::ui_test::Harness::new(840.0, 700.0);
+        let mut v = MixerView::default();
+        let mut draw = |ui: &mut Ui| {
+            channel_strip(
+                ui,
+                ui.painter(),
+                strip,
+                StripKey::Track(0),
+                &mut p,
+                &mut v,
+                &Meters::default(),
+                &rows,
+                "test",
+                NameStyle::Coloured,
+            );
+        };
+        h.settle(&mut draw);
+        h.click(center, &mut draw);
+        h.click(center, &mut draw);
+        assert_eq!(v.simple_instrument, Some(owner));
+        assert!(!h.ctx.any_popup_open());
+    }
+
+    #[test]
+    fn empty_fx_slot_paints_only_one_turkish_caption() {
+        crate::i18n::set(crate::i18n::Lang::Tr);
+        let mut p = Project::empty();
+        let mut v = MixerView::default();
+        let mut output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
+            insert_slot(
+                ui,
+                ui.painter(),
+                Rect::from_min_size(pos2(20.0, 20.0), vec2(120.0, 18.0)),
+                &mut p,
+                &mut v,
+                0,
+                0,
+                egui::Id::unique("empty-fx"),
+                false,
+            );
+        });
+        output.textures_delta.clear();
+        let labels: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) => Some(text.galley.text()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(labels, ["Ses Efektleri"]);
+    }
 
     #[test]
     fn mixer_output_and_group_rows_have_a_clear_gap() {

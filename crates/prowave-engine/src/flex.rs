@@ -49,7 +49,7 @@ impl FlexMode {
             FlexMode::Polyphonic => "Polyphonic",
             FlexMode::Speed => "Speed",
             FlexMode::Tempophone => "Tempophone",
-            FlexMode::FlexPitch => "Flex Pitch",
+            FlexMode::FlexPitch => "Pitch Editing",
         }
     }
 

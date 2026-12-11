@@ -34,7 +34,7 @@ Dōri builds upon and incorporates open-source software, artwork, and resources 
 - **License**: GNU General Public License v2.0 or later (GPL-2.0-or-later)
 - **Description**: Hardware MIDI patch definition library (.midnam) and Scala microtonal tuning references. The OSC address conventions and generic MIDI surface banking/feedback were also consulted; Dōri implements its own transport and device-profile code.
 
-- **Project**: Apple Loops Scripts ([geoffmyers/apple-loops-scripts](https://github.com/geoffmyers/apple-loops-scripts/tree/d5336bd0c34c3421c6f25b9f9f409fc609879e55))
+- **Project**: Tagged Loops Scripts ([geoffmyers/apple-loops-scripts](https://github.com/geoffmyers/apple-loops-scripts/tree/d5336bd0c34c3421c6f25b9f9f409fc609879e55))
 - **Authors**: Geoff Myers and contributors
 - **License**: GNU General Public License v3.0 (GPL-3.0)
 - **Description**: The CAF UUID metadata, key/value encodings, and AIFF metadata notes served as format references. Dōri does not ship the Python tools.
@@ -60,7 +60,7 @@ Dōri builds upon and incorporates open-source software, artwork, and resources 
 - **Project**: Cadencii ([cadencii/cadencii](https://github.com/cadencii/cadencii))
 - **Authors**: kbinani and Cadencii contributors
 - **License**: GNU General Public License v3.0 (GPL-3.0)
-- **Description**: Reference for UTAU `UtauVoiceDB` `oto.ini` / `prefix.map` parsing, 13-arg resampler CLI, RLE pitch encoding, vibrato handles, and overlap stitching in Aria.
+- **Description**: Reference for sample voicebank `UtauVoiceDB` `oto.ini` / `prefix.map` parsing, 13-arg resampler CLI, RLE pitch encoding, vibrato handles, and overlap stitching in Aria.
 - **Description**: Reference for Aria's voicebank metadata, subbank alias mapping, and background phrase rendering.
 
 ---
@@ -97,10 +97,10 @@ Dōri builds upon and incorporates open-source software, artwork, and resources 
 - **License**: MIT License
 - **Description**: Real-time built-in effects (`crates/marbble-dsp`), plug-in delay compensation (PDC), vintage/modern synthesizers, sampler DSP, and instrument/effect UI panels.
 
-- **Project**: Demucs / HTDemucs ([facebookresearch/demucs](https://github.com/facebookresearch/demucs))
+- **Project**: Demucs ([facebookresearch/demucs](https://github.com/facebookresearch/demucs))
 - **Copyright**: (c) Meta Platforms, Inc. and affiliates
 - **License**: MIT License
-- **Description**: Hybrid Transformer Demucs (HTDemucs) neural stem separation and ONNX model compatibility for Dōri's Stem Splitter (`stems.rs`).
+- **Description**: Reference for the four-stem output order accepted by the waveform adapter. Dōri does not ship model weights.
 
 - **Project**: PitchNet ([SessionLoops/PitchNet](https://github.com/SessionLoops/PitchNet))
 - **Copyright**: (c) 2026 Session Loops and HachiTune contributors
@@ -125,3 +125,16 @@ Dōri builds upon and incorporates open-source software, artwork, and resources 
 
 ## 3. Rust Ecosystem Dependencies
 Dōri utilizes various open-source Rust crates including `egui`, `eframe`, `cpal`, `wgpu`, `serde`, `zip`, `ureq`, `rustls`, and `ring`. Each library is governed by its respective open-source license (MIT, Apache-2.0, or BSD). Full license terms for each crate are distributed with their source distributions on crates.io.
+
+## 4. Editorial, sampler, and audio processing references
+
+| Project | License | Use in Dōri |
+| --- | --- | --- |
+| [OpenTimelineIO](https://github.com/AcademySoftwareFoundation/OpenTimelineIO) | Apache-2.0 | Public interchange schema; the reader and writer are original Rust implementations. |
+| [Symphonia](https://github.com/pdeljanov/Symphonia) | MPL-2.0 | Matroska demuxing and audio decoding via the Rust dependency. |
+| [ConvertWithMoss](https://github.com/git-moss/ConvertWithMoss) | LGPL-3.0 | Format tables for AKP, PGM, and GIG; no source code copied. |
+| [Tract](https://github.com/sonos/tract) | MIT OR Apache-2.0 | Background ONNX inference. Models are obtained separately. |
+| [NIH-plug fork](https://github.com/yuribeats/nih-plug) and [vst3-sys](https://github.com/robbert-vdh/vst3-sys) | ISC; GPL-3.0 | Rust host ABI dependencies for Philosopher's Stone. |
+| [K-Meter](https://github.com/mzuther/K-Meter) | GPL-3.0 | Reference for the K-System scale modes and meter response. |
+| [eq1979](https://github.com/D4p0up/eq1979) and [Pult-EQ](https://github.com/consint/Pult-EQ) | GPL-3.0 | References for vintage and passive EQ curves. |
+| [BYOD](https://github.com/Chowdhury-DSP/BYOD) and [Chow Tape Model](https://github.com/jatinchowdhury18/AnalogTapeModel) | GPL-3.0 | Circuit and hysteresis references; the fixed-size diode and tape stages are original Rust implementations. |

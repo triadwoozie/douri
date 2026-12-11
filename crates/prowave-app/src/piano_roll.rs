@@ -100,6 +100,37 @@ enum Tool {
     Pencil,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Lane {
+    #[default]
+    Velocity,
+    Pitch,
+    Slide,
+    Pressure,
+}
+
+impl Lane {
+    const ALL: [Self; 4] = [Self::Velocity, Self::Pitch, Self::Slide, Self::Pressure];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Velocity => tr("Velocity"),
+            Self::Pitch => tr("Pitch Glide"),
+            Self::Slide => tr("Slide (CC74)"),
+            Self::Pressure => tr("Pressure"),
+        }
+    }
+
+    const fn axis(self) -> Option<usize> {
+        match self {
+            Self::Velocity => None,
+            Self::Pitch => Some(0),
+            Self::Slide => Some(1),
+            Self::Pressure => Some(2),
+        }
+    }
+}
+
 enum Drag {
     None,
     /// Pencil: a note was just created; dragging sets its length.
@@ -136,6 +167,7 @@ pub struct PianoView {
     fit: bool,
     /// Note whose velocity stem is being dragged in the velocity lane.
     vel_drag: Option<usize>,
+    lane: Lane,
     /// Keep `held` sounding until this time even if the mouse is up (click-created notes).
     release_at: Option<f64>,
     pub beat_px: f32,
@@ -172,6 +204,7 @@ impl Default for PianoView {
             held: None,
             fit: true,
             vel_drag: None,
+            lane: Lane::Velocity,
             release_at: None,
             beat_px: 64.0,
             key_h: 12.0,
@@ -503,6 +536,17 @@ fn toolbar(
             ui.close();
         }
         todo_item(ui, tr("Note Colors"));
+        ui.menu_button(tr("Note Expression"), |ui| {
+            for lane in Lane::ALL {
+                if ui
+                    .selectable_value(&mut v.lane, lane, lane.label())
+                    .clicked()
+                {
+                    v.vel_drag = None;
+                    ui.close();
+                }
+            }
+        });
         if ui
             .checkbox(&mut settings.piano_key_names, tr("Show Note Names on Keys"))
             .changed()
@@ -1405,10 +1449,12 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         }
     }
     // ---- Velocity lane (FL Studio style): drag a stem up or down to set that note's velocity.
-    let vresp = ui.interact(vel_rect, id("vel_lane"), Sense::click_and_drag());
-    if vresp.drag_started_by(egui::PointerButton::Primary)
-        || (vresp.clicked() && ui.input(|i| i.pointer.primary_clicked()))
-    {
+    let vresp = (v.lane == Lane::Velocity)
+        .then(|| ui.interact(vel_rect, id("vel_lane"), Sense::click_and_drag()));
+    if let Some(vresp) = vresp.filter(|r| {
+        r.drag_started_by(egui::PointerButton::Primary)
+            || (r.clicked() && ui.input(|i| i.pointer.primary_clicked()))
+    }) {
         let origin = ui.input(|i| i.pointer.press_origin());
         if let Some(pt) = origin.or(vresp.interact_pointer_pos()) {
             let near = |n: &Note| (x_of(n.start) - pt.x).abs();
@@ -1919,49 +1965,92 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         }
     }
 
-    // Velocity lane.
-    let gv = ui.painter_at(Rect::from_min_max(vel_label.min, vel_rect.max));
-    gv.rect_filled(vel_label, 0.0, Color32::from_gray(0x2c));
-    gv.text(
-        vel_label.center(),
-        Align2::CENTER_CENTER,
-        tr("Velocity"),
-        FontId::proportional(10.5),
-        TEXT_DIM,
-    );
-    gv.rect_filled(vel_rect, 0.0, ROW_WHITE);
-    for f in [0.25f32, 0.5, 0.75] {
-        let y = vel_rect.bottom() - f * vel_rect.height();
-        gv.line_segment(
-            [pos2(vel_rect.left(), y), pos2(vel_rect.right(), y)],
-            Stroke::new(1.0, Color32::from_gray(0x36)),
+    if let Some(axis) = v.lane.axis() {
+        let panel = Rect::from_min_max(vel_label.min, vel_rect.max);
+        let painter = ui.painter_at(panel);
+        painter.rect_filled(panel, 0.0, theme::CARD_BG);
+        painter.text(
+            panel.left_top() + vec2(8.0, 3.0),
+            Align2::LEFT_TOP,
+            v.lane.label(),
+            FontId::proportional(11.0),
+            theme::TEXT,
         );
-    }
-    for bar in &bars.grid_bars {
-        let bx = x_of((bar.start - origin) as f32);
-        gv.line_segment(
-            [pos2(bx, vel_rect.top()), pos2(bx, vel_rect.bottom())],
-            Stroke::new(1.0, Color32::from_gray(0x44)),
-        );
-    }
-    for (i, n) in p.tracks[ti].regions[ri].notes.iter().enumerate() {
-        let x = x_of(n.start);
-        if x < vel_rect.left() - 4.0 || x > vel_rect.right() + 4.0 {
-            continue;
-        }
-        let top = vel_rect.bottom() - n.vel as f32 / 127.0 * (vel_rect.height() - 6.0);
-        let col = if v.selected.contains(&i) {
-            NOTE_SEL
-        } else {
-            Color32::from_rgb(115, 197, 113)
+        let curve = Rect::from_min_max(panel.min + vec2(4.0, 18.0), panel.max - vec2(4.0, 4.0));
+        let note = match v.selected.as_slice() {
+            [index] => p.tracks[ti].regions[ri]
+                .notes
+                .get_mut(*index)
+                .map(|note| (*index, note)),
+            _ => None,
         };
-        // Logic shows each note's velocity as a dot with a line along the note.
-        let end = x_of(n.start + n.len);
-        gv.line_segment(
-            [pos2(x, top), pos2(end.max(x + 2.0), top)],
-            Stroke::new(1.5, col),
+        if let Some((index, note)) = note {
+            use prowave_engine::note_expression::NoteExpression;
+            let mut points = note.expression.points();
+            if crate::daw_knob::draw_curve(
+                ui,
+                id(("expression", ti, ri, index, axis)),
+                curve,
+                &mut points[axis],
+                NoteExpression::RANGES[axis],
+                NoteExpression::default().points()[axis][0],
+            ) {
+                note.expression = NoteExpression::new(points);
+                v.dirty = true;
+            }
+        } else {
+            painter.text(
+                curve.center(),
+                Align2::CENTER_CENTER,
+                tr("Select one note to edit its expression"),
+                FontId::proportional(11.0),
+                theme::TEXT_MUTED,
+            );
+        }
+    } else {
+        // Velocity lane.
+        let gv = ui.painter_at(Rect::from_min_max(vel_label.min, vel_rect.max));
+        gv.rect_filled(vel_label, 0.0, Color32::from_gray(0x2c));
+        gv.text(
+            vel_label.center(),
+            Align2::CENTER_CENTER,
+            tr("Velocity"),
+            FontId::proportional(10.5),
+            TEXT_DIM,
         );
-        gv.circle_filled(pos2(x, top), 2.5, Color32::from_rgb(131, 218, 127));
+        gv.rect_filled(vel_rect, 0.0, ROW_WHITE);
+        for f in [0.25f32, 0.5, 0.75] {
+            let y = vel_rect.bottom() - f * vel_rect.height();
+            gv.line_segment(
+                [pos2(vel_rect.left(), y), pos2(vel_rect.right(), y)],
+                Stroke::new(1.0, Color32::from_gray(0x36)),
+            );
+        }
+        for bar in &bars.grid_bars {
+            let bx = x_of((bar.start - origin) as f32);
+            gv.line_segment(
+                [pos2(bx, vel_rect.top()), pos2(bx, vel_rect.bottom())],
+                Stroke::new(1.0, Color32::from_gray(0x44)),
+            );
+        }
+        for (i, n) in p.tracks[ti].regions[ri].notes.iter().enumerate() {
+            let x = x_of(n.start);
+            if x < vel_rect.left() - 4.0 || x > vel_rect.right() + 4.0 {
+                continue;
+            }
+            let top = vel_rect.bottom() - n.vel as f32 / 127.0 * (vel_rect.height() - 6.0);
+            let col = if v.selected.contains(&i) {
+                NOTE_SEL
+            } else {
+                theme::ACCENT_EMERALD.gamma_multiply(0.85)
+            };
+            let end = x_of(n.start + n.len);
+            gv.line_segment(
+                [pos2(x, top), pos2(end.max(x + 2.0), top)],
+                Stroke::new(1.5, col),
+            );
+            gv.circle_filled(pos2(x, top), 2.5, theme::ACCENT_EMERALD);
+        }
     }
 
     // Ruler (absolute bar numbers) and region strip.

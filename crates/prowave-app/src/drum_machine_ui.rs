@@ -1,4 +1,4 @@
-//! The Drum Machine window (Logic: Drum Machine Designer): sixteen pads on the keys 36 to 51,
+//! The Drum Machine window: sixteen pads on the keys 36 to 51,
 //! played by clicking them, and below them the settings of the selected pad: which drum it
 //! plays (or a sample you load), Tune, Decay, Tone, Level, Pan and its Choke group.
 //!

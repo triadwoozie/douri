@@ -17,7 +17,7 @@ This file is loaded automatically in every Copilot session. Read it in full befo
 | Audio I/O | `cpal` — PipeWire/ALSA (Linux), WASAPI (Windows), CoreAudio (macOS) |
 | Remotes | `origin` = `triadwoozie/douri`, `upstream` = `fabox-os/Pro-Wave` |
 
-**UX direction:** Logic Pro 13-inspired dark shell. Not a 1:1 clone. Use the Dori dark palette; never copy Logic Pro verbatim.
+**UX direction:** Use Dori's dark palette and do not copy reference layouts verbatim.
 
 **Dori palette — always use `theme::*` constants, never hardcoded hex:**
 
@@ -29,7 +29,7 @@ This file is loaded automatically in every Copilot session. Read it in full befo
 | `theme::BORDER` | `#3a3a3c` | dividers, outlines |
 | `theme::TEXT` | `#f5f5f5` | primary text |
 | `theme::TEXT_MUTED` | `#8e8e93` | secondary / disabled text |
-| `theme::ACCENT` | `#1269cc` | Logic-blue buttons and fills |
+| `theme::ACCENT` | `#1269cc` | Blue buttons and fills |
 | `theme::CYAN` | `#51eefc` | waveform / pitch data |
 | `theme::YELLOW` | `#f5c518` | warnings, beat markers, Session Player |
 
@@ -118,15 +118,15 @@ crates/
   prowave-ladspa/     LADSPA plugin wrapper
   prowave-dssi/       DSSI plugin wrapper
   prowave-vamp/       Vamp plugin wrapper
-  prowave-logicx-import/   Logic Pro .logicx reader
-  prowave-garageband-import/ GarageBand project reader
+  prowave-logicx-import/   .logicx bundle reader
+  prowave-garageband-import/ .band project reader
   prowave-guitarpro/  Guitar Pro reader
   prowave-hydrogen-import/ Hydrogen drum kit reader
   prowave-musicxml/   MusicXML reader
   prowave-mxl/        .mxl (zipped MusicXML) reader
   prowave-rex/        REX2 loop reader
   prowave-sfz/        SFZ sampler reader
-  prowave-exs/        EXS24 sampler reader
+  prowave-exs/        EXS instrument reader
   prowave-plug/       NIH-plug VST3/CLAP standalone plugin target (excluded from ws)
   douri-installer/    Windows + Linux installer UI (egui)
   prowavectl/         CLI tool
@@ -180,19 +180,19 @@ egui UI thread
 
 - **Hornet Compressor** (`FxKind::FetComp`, `hornet.rs`, `hornet_ui.rs`) — FET-style peak compressor with faceplate (PRs #222-223)
 - **Keep Formants** (`FlexEdit::keep_formants`, `FlexDoc::keep_formants`, UI toggle in region right-click) (PR #221)
-- **Tideway vocoder** (`prowave-stretch`: `tideway.rs`, `undertow.rs`, `vowel_anchor.rs`) wired to Flex Polyphonic and Flex Pitch in `prowave-engine/src/flex.rs` (PRs #218-220)
+- **Tideway vocoder** (`prowave-stretch`: `tideway.rs`, `undertow.rs`, `vowel_anchor.rs`) wired to Flex Polyphonic and Pitch Editing in `prowave-engine/src/flex.rs` (PRs #218-220)
 - **Adaptive ruler** (`ruler_marks.rs`): bar -> beat -> division -> 16th tiers as zoom changes (PR #217)
 - **Bahasa Melayu (`ms`)**: `Lang::Ms`, `locales/ms.txt`, menu entry, installer locale list; `TABLES` uses `Lang::ALL.len()`
 - **PitchNet launcher** (`pitch_editor.rs`): standalone-first binary detection, DAW auto-pause on launch, single-instance guard via `PITCHNET_PROC`, audio loaded from region path
 - **Audio Track Editor**: themed to DAW palette (`theme::CANVAS_BG`), deterministic top-edge resize, Audacity DC Offset / De-Click / Denoise, aubio-ported YIN/onset
 - **VST3 X11 RunLoop unfreeze** (`prowave-plugin-host/src/vst3.rs`)
-- **Logic Pro auto-unlatching Catch Playhead** across all editors
-- **White unfilled slider rails/handles** with Logic-blue trailing fill (via `DawSlider`)
+- **Auto-unlatching Catch Playhead** across all editors
+- **White unfilled slider rails/handles** with blue trailing fill (via `DawSlider`)
 - **`~/.config/douri` separated** from `prowave` with one-time migration prompt
 - **LV2 hosting** (optional `lv2` feature, Linux only)
 - **Eclipsa Audio 7.1.2/7.1.4** spatial engine (`eclipsa.rs`, `eclipsa_ui.rs`)
 - **Marbble synths/sampler** + 17 FX fully wired
-- **Stem Splitter** (`stems_ui.rs`, STFT+HPSS, `demucs` integration)
+- **Stem Splitter** (`stems_ui.rs`, built-in DSP and compatible local ONNX waveform models)
 - **Track-colored header icons**, `track_icons.rs`
 - **WAV/FLAC/OGG/AIFF/MP3/OPUS** unified case-insensitive import and drag-drop
 - **Windows Defender/PE metadata/Win10 startup fixes**
@@ -202,9 +202,9 @@ egui UI thread
 
 ## 5. Intentionally Removed — Do NOT Re-Add
 
-### 5.1 Custom Flex Pitch Note-Beam Canvas
+### 5.1 Custom Pitch Editing Note-Beam Canvas
 
-The old Flex Pitch implementation used a bespoke canvas with 6 hard-coded hotspot interaction zones for dragging pitch segments. It was fragile, hard to maintain, and produced rendering artifacts.
+The old Pitch Editing implementation used a bespoke canvas with 6 hard-coded hotspot interaction zones for dragging pitch segments. It was fragile, hard to maintain, and produced rendering artifacts.
 
 **Replacement:** The Audio Track Editor (`pitch_editor.rs`) + external PitchNet launcher. Do not re-introduce the old canvas, its `NoteBeam` structs, or its 6-hotspot hit-testing.
 
@@ -313,14 +313,14 @@ cargo build --release
 - **Windows/Wayland native plugin windows**: Out-of-process crash isolation and embedded plugin editor windows for Windows (`HWND`) and native Wayland surfaces are incomplete.
 - **Bezier automation curve handles**: Two-handle Bezier automation and Output Strip automation lanes are planned for v0.2.0.
 - **Live Loops Performance Grid**: Clip/scene launching matrix not yet implemented (Phase 3).
-- **ChromaVerb / Delay Designer UI**: `space_designer_ui.rs` convolution reverb shipped; algorithmic multi-model reverb and visual tap-delay editor UI still in progress.
+- **Algorithmic reverb and tap delay**: `space_designer_ui.rs` convolution reverb shipped; algorithmic reverb and a visual tap-delay editor remain in progress.
 - **MCU fader-bank/scribble-strip parity**: `control.rs` has groundwork; full Mackie Control protocol parity remaining.
 - **Eclipsa `.iamf` bitstream export**: Offline muxer and spatial automation lanes not yet implemented.
-- **MPE / MIDI 2.0 Property Exchange**: Per-note pitch, pressure, timbre lanes not yet in Piano Roll.
+- **Live MPE / MIDI 2.0 Property Exchange**: Piano Roll expression plays back; hardware MPE recording and MIDI 2.0 property exchange remain open.
 - **Audio/Pattern region split-join tools**: Sample-accurate split, join, and trim for audio and Pattern regions pending.
 - **Remaining disabled menu entries**: `Save as Template`, `Project Alternatives`, `Show Chord/Arrangement Track`, `Pre-Fader Metering`, `Low Latency Mode` toggle need wiring.
 - **Transit/LMMS branch** (`feat/transit-lmms-integration`): Native ASIO/WASAPI/PipeWire backends, Loopback latency calibrator, expanded synths — not merged to main yet.
-- **UTAU branch** (`feat/utau-wip`): Experimental; boot-directly-into-workspace refactor — not merged.
+- **Voicebank branch** (`feat/utau-wip`): Experimental; boot-directly-into-workspace refactor — not merged.
 - **`chore/audit-cleanup` branch**: Window control ordering and misc UI fixes — not merged.
 
 ---

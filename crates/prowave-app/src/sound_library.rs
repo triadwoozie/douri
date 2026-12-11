@@ -222,7 +222,7 @@ pub const CATALOG: &[CatalogPack] = &[
         size: "1.2 GB",
         approx_bytes: 1_288_490_188,
         license: "Public Domain (CC-0)",
-        description: "Yamaha C5 grand piano recorded with 16 velocity layers at 48kHz/24-bit. Includes string resonance, release resonance, and hammer noise.",
+        description: "Grand piano recorded with 16 velocity layers at 48kHz/24-bit. Includes string resonance, release resonance, and hammer noise.",
         is_essential: true,
         default_for_category: true,
     },
@@ -744,7 +744,7 @@ pub fn start_download(pack: &CatalogPack) {
                 "dori-essential-factory-kit" => {
                     attribution_text = "# Dōri Essential Factory Kit\n\nLicense: Public Domain (CC0 1.0 Universal)\nProvided with Dōri DAW.\n".into();
                     let kit_patches = [
-                        ("Moog Ladder Saw Bass", "moog_ladder_saw_bass.wav", 36),
+                        ("Ladder Saw Bass", "moog_ladder_saw_bass.wav", 36),
                         ("Additive Spectral Harmonics", "additive_spectral_harmonics.wav", 60),
                         ("Techno Sub Bass Punch", "techno_sub_bass_punch.wav", 33),
                         ("Round Saw Inverse Sizzle", "round_saw_inverse_sizzle.wav", 48),
@@ -763,7 +763,7 @@ pub fn start_download(pack: &CatalogPack) {
                         ("Salamander Grand Piano C4", "salamander_grand_piano_c4.wav", 60),
                         ("Grand Piano Staccato Forte", "grand_piano_staccato_forte.wav", 62),
                         ("Grand Piano Warm Felt", "grand_piano_warm_felt.wav", 64),
-                        ("Yamaha C5 Release Resonance", "yamaha_c5_release_resonance.wav", 65),
+                        ("Grand Piano Release Resonance", "yamaha_c5_release_resonance.wav", 65),
                         ("Studio Upright Honky-Tonk", "studio_upright_honky_tonk.wav", 67),
                     ];
                     for (patch_name, file_name, key) in piano_patches {
@@ -959,13 +959,13 @@ pub fn synthesize_patch_buffer(name: &str, sr: f32) -> (Vec<f32>, [f32; 32]) {
         "Grand Piano Staccato Forte" => 0.90,
         "Grand Piano Warm Felt" => 4.20,
         "Studio Upright Honky-Tonk" => 2.70,
-        "Yamaha C5 Release Resonance" => 1.50,
+        "Grand Piano Release Resonance" => 1.50,
         "Double Bass Pizzicato Tight" => 0.75,
         "Violin Section Legato Sustain" => 5.20,
         "Violoncello Solo Expressivo" => 4.80,
         "Flute Concertina Vibrato" => 3.60,
         "French Horn Section Warm" => 4.10,
-        "Moog Ladder Saw Bass" => 1.80,
+        "Ladder Saw Bass" => 1.80,
         "Additive Spectral Harmonics" => 2.40,
         "Techno Sub Bass Punch" => 1.20,
         "Round Saw Inverse Sizzle" => 1.50,
@@ -1129,7 +1129,7 @@ pub fn synthesize_patch_buffer(name: &str, sr: f32) -> (Vec<f32>, [f32; 32]) {
                 l = body * 1.05;
                 r = body * 0.95;
             }
-            "Yamaha C5 Release Resonance" => {
+            "Grand Piano Release Resonance" => {
                 let thump_env = (-t / 0.060).exp();
                 let thump = (tau * 80.0 * t).sin() * thump_env * 0.55;
                 let bloom_attack = (t / 0.080).min(1.0);
@@ -1216,7 +1216,7 @@ pub fn synthesize_patch_buffer(name: &str, sr: f32) -> (Vec<f32>, [f32; 32]) {
             }
 
             // 4. Electronic & Single-Cycle
-            "Moog Ladder Saw Bass" => {
+            "Ladder Saw Bass" => {
                 let f0 = 55.0;
                 let saw = ((f0 * t) % 1.0) * 2.0 - 1.0;
                 let fc = 220.0 + 3580.0 * (-t / 0.35).exp();
@@ -1575,8 +1575,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
         duration_secs: 3.80,
         size_str: "24 MB",
         license: "Public Domain (CC-0)",
-        description:
-            "Yamaha C5 Grand natural concert sustain sampled with 16 velocity layers at 48kHz.",
+        description: "Grand piano sustain sampled with 16 velocity layers at 48kHz.",
         peaks: &PIANO_PEAKS,
     },
     SoundAsset {
@@ -1609,7 +1608,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
         peaks: &PIANO_PEAKS,
     },
     SoundAsset {
-        name: "Yamaha C5 Release Resonance",
+        name: "Grand Piano Release Resonance",
         pack_id: "salamander-grand-piano-v3",
         pack_name: "Salamander Grand Piano V3",
         category: "Acoustic Pianos",
@@ -1794,7 +1793,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     },
     // Electronic & Single-Cycle (dori-essential-factory-kit)
     SoundAsset {
-        name: "Moog Ladder Saw Bass",
+        name: "Ladder Saw Bass",
         pack_id: "dori-essential-factory-kit",
         pack_name: "Dōri Essential Factory Kit",
         category: "Electronic & Single-Cycle",

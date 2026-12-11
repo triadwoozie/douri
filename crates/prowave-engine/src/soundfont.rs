@@ -87,6 +87,141 @@ impl SoundFontBank {
     pub fn presets(&self) -> &[PresetInfo] {
         &self.presets
     }
+
+    /// Expands a preset into editable Sampler zones off the audio thread.
+    pub fn sampler_zones(
+        &self,
+        selection: Option<(u16, u8)>,
+        max_frames: usize,
+    ) -> Result<Vec<crate::sampler::Zone>, String> {
+        use crate::sample_file::SampleData;
+        use crate::sampler::{LoopMode, Zone, MAX_ZONES};
+        use std::collections::HashMap;
+        let preset = self
+            .font
+            .get_presets()
+            .iter()
+            .find(|preset| {
+                selection.is_none_or(|(bank, program)| {
+                    preset.get_bank_number() == i32::from(bank)
+                        && preset.get_patch_number() == i32::from(program)
+                })
+            })
+            .ok_or("SoundFont preset not found")?;
+        let mut samples = HashMap::new();
+        let mut total_frames = 0;
+        let mut zones = Vec::new();
+        for pr in preset.get_regions() {
+            let instrument = self
+                .font
+                .get_instruments()
+                .get(pr.get_instrument_id())
+                .ok_or("invalid instrument index in SoundFont preset")?;
+            for ir in instrument.get_regions() {
+                let key_low = ir
+                    .get_key_range_start()
+                    .max(pr.get_key_range_start())
+                    .max(0);
+                let key_high = ir.get_key_range_end().min(pr.get_key_range_end()).min(127);
+                let vel_low = ir
+                    .get_velocity_range_start()
+                    .max(pr.get_velocity_range_start())
+                    .max(1);
+                let vel_high = ir
+                    .get_velocity_range_end()
+                    .min(pr.get_velocity_range_end())
+                    .min(127);
+                if key_low > key_high || vel_low > vel_high {
+                    continue;
+                }
+                if zones.len() == MAX_ZONES {
+                    return Err(format!(
+                        "SoundFont preset exceeds {MAX_ZONES} sampler zones"
+                    ));
+                }
+                let header = self
+                    .font
+                    .get_sample_headers()
+                    .get(ir.get_sample_id())
+                    .ok_or("invalid sample index in SoundFont instrument")?;
+                let start = ir.get_sample_start();
+                let end = ir.get_sample_end();
+                let rate = header.get_sample_rate();
+                if start < 0 || end <= start || !(8_000..=384_000).contains(&rate) {
+                    return Err(format!(
+                        "invalid sample bounds or rate: {}",
+                        header.get_name()
+                    ));
+                }
+                let k = (start, end, rate);
+                let sample = if let Some(sample) = samples.get(&k) {
+                    Arc::clone(sample)
+                } else {
+                    let pcm = self
+                        .font
+                        .get_wave_data()
+                        .get(start as usize..end as usize)
+                        .ok_or("SoundFont sample extends beyond its PCM data")?;
+                    total_frames += pcm.len();
+                    if total_frames > max_frames {
+                        return Err("SoundFont preset exceeds the sampler memory limit".into());
+                    }
+                    let frames = pcm.iter().map(|&s| [f32::from(s) / 32768.0; 2]).collect();
+                    let sample = Arc::new(SampleData::new(frames, rate as u32));
+                    samples.insert(k, Arc::clone(&sample));
+                    sample
+                };
+                let mut zone = Zone::new(sample);
+                (zone.key_low, zone.key_high) = (key_low as u8, key_high as u8);
+                (zone.vel_low, zone.vel_high) = (vel_low as u8, vel_high as u8);
+                zone.root_key = ir.get_root_key().clamp(0, 127) as u8;
+                zone.tune_cents = 100.0 * (ir.get_coarse_tune() + pr.get_coarse_tune()) as f32
+                    + (ir.get_fine_tune() + pr.get_fine_tune() + header.get_pitch_correction())
+                        as f32;
+                zone.pitch_track = ir.get_scale_tuning() != 0;
+                zone.volume_db = -(ir.get_initial_attenuation() + pr.get_initial_attenuation());
+                let pan = ir.get_pan() + pr.get_pan();
+                zone.pan = if pan == 0.0 {
+                    match header.get_sample_type() {
+                        2 => 1.0,
+                        4 => -1.0,
+                        _ => 0.0,
+                    }
+                } else {
+                    (pan / 50.0).clamp(-1.0, 1.0)
+                };
+                zone.attack = ir.get_attack_volume_envelope();
+                zone.hold = ir.get_hold_volume_envelope();
+                zone.decay = ir.get_decay_volume_envelope();
+                zone.release = ir.get_release_volume_envelope();
+                zone.sustain = 10.0f32.powf(
+                    -(ir.get_sustain_volume_envelope() + pr.get_sustain_volume_envelope()) / 20.0,
+                );
+                zone.group = ir.get_exclusive_class().max(0) as u32;
+                zone.off_by = zone.group;
+                zone.loop_mode = match ir.get_sample_modes() {
+                    rustysynth::LoopMode::NoLoop => LoopMode::NoLoop,
+                    rustysynth::LoopMode::Continuous => LoopMode::Continuous,
+                    rustysynth::LoopMode::LoopUntilNoteOff => LoopMode::Sustain,
+                };
+                if zone.loop_mode != LoopMode::NoLoop {
+                    let lo = ir.get_sample_start_loop();
+                    let hi = ir.get_sample_end_loop();
+                    if lo < start || hi > end || hi <= lo {
+                        return Err(format!("invalid loop bounds in {}", header.get_name()));
+                    }
+                    zone.loop_start = (lo - start) as usize;
+                    zone.loop_end = (hi - start) as usize;
+                }
+                zones.push(zone);
+            }
+        }
+        if zones.is_empty() {
+            Err("SoundFont preset has no playable zones".into())
+        } else {
+            Ok(zones)
+        }
+    }
 }
 
 pub use crate::plugin::PluginInstrument;
@@ -263,6 +398,38 @@ impl SfPlayer {
     /// The sample rate the player renders at (Hz).
     pub fn sample_rate(&self) -> f32 {
         self.sample_rate as f32
+    }
+
+    pub(crate) fn supports_note_expression(&self) -> bool {
+        #[cfg(feature = "studio-instruments")]
+        if let Some(p) = &self.studio {
+            return p.supports_note_expression();
+        }
+        self.plugin
+            .as_ref()
+            .is_some_and(|p| p.supports_note_expression())
+    }
+
+    pub(crate) fn expression_note(&mut self, on: bool, channel: u8, pitch: u8, velocity: u8) {
+        #[cfg(feature = "studio-instruments")]
+        if let Some(p) = &mut self.studio {
+            p.expression_note(on, channel, pitch, velocity);
+            return;
+        }
+        if let Some(p) = &mut self.plugin {
+            p.expression_note(on, channel, pitch, velocity);
+        }
+    }
+
+    pub(crate) fn note_expression(&mut self, channel: u8, pitch: u8, values: [Option<i16>; 3]) {
+        #[cfg(feature = "studio-instruments")]
+        if let Some(p) = &mut self.studio {
+            p.note_expression(channel, values);
+            return;
+        }
+        if let Some(p) = &mut self.plugin {
+            p.note_expression(channel, pitch, values);
+        }
     }
 
     /// Starts `pitch` (MIDI note number) at velocity `vel` (1-127; 0 is treated as 1).

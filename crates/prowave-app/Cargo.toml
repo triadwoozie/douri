@@ -4,16 +4,22 @@ version = "0.1.0-alpha.15"
 edition = "2021"
 description = "Dōri desktop app (egui) - clean-room pure-Rust digital audio workstation"
 license = "GPL-3.0-or-later"
+default-run = "douri"
 
 [[bin]]
 name = "douri"
 path = "src/main.rs"
+
+[[bin]]
+name = "douri-philosophers-stone"
+path = "src/bin/philosophers_stone.rs"
 
 [features]
 default = ["x11", "accessibility"]
 # X11 support through winit. Turn everything off (`--no-default-features`) for a pure Wayland
 # build, as an OpenBSD or Wayland-only Linux desktop wants (see issue #79).
 x11 = ["eframe/x11", "winit/x11"]
+pipewire = ["prowave-engine/pipewire"]
 # Screen-reader support. `accesskit_winit`'s defaults pull winit's X11 backend on Linux, so a
 # pure Wayland build leaves this off too.
 accessibility = ["eframe/accesskit"]
@@ -46,7 +52,7 @@ winit = { version = "0.30.13", default-features = false, features = [
 egui = "0.37"
 phosphor-egui = { package = "egui-phosphor", version = "0.14", default-features = false, features = ["regular", "fill", "bold"] }
 human-panic = "2.0.8"
-prowave-engine = { version = "0.1.0-alpha.15", path = "../prowave-engine", features = ["studio-instruments"] }
+prowave-engine = { version = "0.1.0-alpha.15", path = "../prowave-engine", features = ["studio-instruments", "onnx-stems"] }
 prowave-garageband-import = { version = "0.1.0-alpha.15", path = "../prowave-garageband-import" }
 prowave-guitarpro = { version = "0.1.0-alpha.15", path = "../prowave-guitarpro" }
 prowave-hydrogen-import = { version = "0.1.0-alpha.15", path = "../prowave-hydrogen-import" }
@@ -63,6 +69,7 @@ prowave-vamp = { version = "0.1.0-alpha.15", path = "../prowave-vamp" }
 prowave-vcs = { version = "0.1.0-alpha.15", path = "../prowave-vcs" }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "bmp", "webp"] }
 pulldown-cmark = { version = "0.13", default-features = false }
+roxmltree = "0.21"
 encoding_rs = "0.8"
 rfd = "0.17.2"
 tempfile = "3.27.0"
@@ -77,6 +84,7 @@ ureq = { version = "3.4.2", default-features = false, features = ["rustls", "pla
 sha2 = "0.10"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0.154"
+url = "2"
 toml = { version = "1.1", default-features = false, features = ["parse", "serde"] }
 serde-saphyr = "2.2"
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }

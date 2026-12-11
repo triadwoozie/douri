@@ -48,6 +48,52 @@ pub struct DawKnobResult {
     pub midi_learn_clicked: bool,
 }
 
+pub(crate) fn draw_curve(
+    ui: &Ui,
+    id: Id,
+    rect: Rect,
+    points: &mut [i16; 4],
+    range: (i16, i16),
+    neutral: i16,
+) -> bool {
+    use crate::theme;
+    if rect.width() < 16.0 || rect.height() < 16.0 {
+        return false;
+    }
+    let g = ui.painter_at(rect);
+    let inner = rect.shrink(8.0);
+    let (lo, hi) = (f32::from(range.0), f32::from(range.1));
+    let y = |value: i16| inner.bottom() - (f32::from(value) - lo) / (hi - lo) * inner.height();
+    let x = |point: usize| inner.left() + (point as f32 / 3.0) * inner.width();
+    let response = ui.interact(rect, id, Sense::click_and_drag());
+    let before = *points;
+    if response.double_clicked() {
+        points.fill(neutral);
+    } else if let Some(pt) = response
+        .interact_pointer_pos()
+        .filter(|_| response.clicked() || response.dragged())
+    {
+        let column = (((pt.x - inner.left()) / inner.width()).clamp(0.0, 1.0) * 3.0).round();
+        let level = ((inner.bottom() - pt.y) / inner.height()).clamp(0.0, 1.0);
+        points[column as usize] = (lo + level * (hi - lo)).round() as i16;
+    }
+    g.rect_filled(rect, 4.0, theme::CANVAS_BG);
+    g.hline(inner.x_range(), y(neutral), theme::BORDER_STROKE);
+    for (i, &value) in points.iter().enumerate() {
+        let center = pos2(x(i), y(value));
+        g.vline(center.x, inner.y_range(), theme::BORDER_STROKE);
+        if i > 0 {
+            g.line_segment(
+                [pos2(x(i - 1), y(points[i - 1])), center],
+                Stroke::new(1.5, theme::ACCENT_CYAN),
+            );
+        }
+        g.circle_filled(center, 3.5, theme::ACCENT_CYAN);
+        g.circle_stroke(center, 3.5, theme::BORDER_STROKE);
+    }
+    *points != before
+}
+
 pub fn to_norm(min: f32, max: f32, log: bool, val: f32) -> f32 {
     let v = val.clamp(min, max);
     if log && min > 0.0 {

@@ -307,6 +307,7 @@ mod tests {
             lyric: Lyric::new(lyric),
             phoneme: crate::lyrics::Lyric::NONE,
             aria_id: None,
+            expression: Default::default(),
         }
     }
 

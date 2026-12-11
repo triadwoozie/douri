@@ -665,7 +665,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
                     if ui
                         .button(tr("Region Follows Project Tempo"))
                         .on_hover_text(tr(
-                            "Flex Time moves the beats of this region onto the project's",
+                            "Time Stretch moves the beats of this region onto the project's",
                         ))
                         .clicked()
                     {

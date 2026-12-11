@@ -30,16 +30,32 @@ pub enum TempoCurve {
 /// SMPTE frame-rate conventions for Logic Pro's time display and synchronization.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SmpteRate {
+    Fps23_976,
     Fps24,
     Fps25,
     Fps29_97NonDrop,
     Fps29_97Drop,
     Fps30,
+    Fps50,
+    Fps59_94,
+    Fps60,
 }
 
 impl SmpteRate {
     /// Every rate, in the order a menu lists them.
-    pub const ALL: [SmpteRate; 5] = [
+    pub const ALL: [SmpteRate; 9] = [
+        Self::Fps23_976,
+        Self::Fps24,
+        Self::Fps25,
+        Self::Fps29_97NonDrop,
+        Self::Fps29_97Drop,
+        Self::Fps30,
+        Self::Fps50,
+        Self::Fps59_94,
+        Self::Fps60,
+    ];
+
+    pub const MTC_RATES: [Self; 5] = [
         Self::Fps24,
         Self::Fps25,
         Self::Fps29_97NonDrop,
@@ -47,22 +63,38 @@ impl SmpteRate {
         Self::Fps30,
     ];
 
+    pub fn supports_mtc(self) -> bool {
+        Self::MTC_RATES.contains(&self)
+    }
+
+    /// The exact fractional frame rate, without rounding NTSC rates to decimal labels.
+    pub fn fraction(self) -> (u32, u32) {
+        match self {
+            Self::Fps23_976 => (24_000, 1_001),
+            Self::Fps24 => (24, 1),
+            Self::Fps25 => (25, 1),
+            Self::Fps29_97Drop | Self::Fps29_97NonDrop => (30_000, 1_001),
+            Self::Fps30 => (30, 1),
+            Self::Fps50 => (50, 1),
+            Self::Fps59_94 => (60_000, 1_001),
+            Self::Fps60 => (60, 1),
+        }
+    }
+
     /// Real frames per second.
     pub fn frames_per_second(self) -> f64 {
-        match self {
-            Self::Fps24 => 24.0,
-            Self::Fps25 => 25.0,
-            Self::Fps29_97Drop | Self::Fps29_97NonDrop => 30_000.0 / 1_001.0,
-            Self::Fps30 => 30.0,
-        }
+        let (n, d) = self.fraction();
+        f64::from(n) / f64::from(d)
     }
 
     /// Frames per second as counted in the labels (30 for both 29.97 rates).
     pub fn nominal_fps(self) -> u64 {
         match self {
-            Self::Fps24 => 24,
+            Self::Fps23_976 | Self::Fps24 => 24,
             Self::Fps25 => 25,
             Self::Fps29_97Drop | Self::Fps29_97NonDrop | Self::Fps30 => 30,
+            Self::Fps50 => 50,
+            Self::Fps59_94 | Self::Fps60 => 60,
         }
     }
 

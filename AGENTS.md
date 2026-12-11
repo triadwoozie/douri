@@ -2,24 +2,24 @@
 This file tells AI coding agents (Claude Code, Codex, Cursor, Jolly) how to work in this repo. If you are an AI agent, read this first.
 
 ## 1. Project Intent
-We are building Dōri — inspired by Apple Logic Pro 13 rather than a strict 1:1 clone. It borrows Logic Pro 13's workflows, layout clarity, and production ergonomics while embracing Linux-first performance, native UTAU/DiffSinger vocal synthesis, custom hardware-inspired controls, and Dōri's own identity. Features include: Drummer, Flex Time/Pitch, Sampler, Quick Sampler, Drum Machine Designer, Alchemy-lite, ES2, Vintage B3/Clav/E-Piano, Sculpture, Retro Synth, Ultrabeat, Studio Strings/Horns, Channel EQ, Compressor (6 models), Space Designer, ChromaVerb, Delay Designer, Pedalboard, Amp Designer, Mastering Assistant, Stem Splitter, Live Loops, Smart Tempo, Score Editor, and more. See roadmap.md Section 1 for inventory.
+Dōri is a Linux-first digital audio workstation with native instruments, sample-based vocal synthesis, and hardware-inspired controls. See [ROADMAP.md](ROADMAP.md#1-core-feature-specification) for the feature inventory.
 
 This is NOT a wrapper around JUCE or Electron. Every agent must respect audio-thread constraints.
 
 ## 2. Agent Roles — Each owns a crate, no overlap
 
-| Agent Name | Crate Ownership | Responsibilities | Forbidden | Logic Pro Parity Task |
+| Agent Name | Crate Ownership | Responsibilities | Forbidden | .logicx Parity Task |
 | :--- | :--- | :--- | :--- | :--- |
 | **engine-agent** | `prowave-engine` | Lock-free queues, transport, tempo map, audio graph, PDC, disk streaming | No `std::fs`, no alloc in `process()` | Transport, Cycle, Count-in, Varispeed, Low Latency Mode |
-| **dsp-agent** | `prowave-dsp` | All FX: Channel EQ, Linear EQ, Vintage EQs, Compressor models, Space Designer, ChromaVerb, Delay Designer, Pedalboard, Amp Designer, Modulation, Distortion, Imaging, Metering | No UI code, no file I/O | Must match Logic param ranges exactly, A/B null test -60dB |
-| **instruments-agent** | `prowave-instruments` | Sampler, Quick Sampler, DMD, DKD, ES2, Vintage B3/Clav/E-Piano/Mellotron, Sculpture, Retro Synth, Ultrabeat, Alchemy-lite, Studio Strings/Horns | No UI code | Must import SFZ/EXS, must have Mod Matrix |
+| **dsp-agent** | `prowave-dsp` | All FX: Channel EQ, Linear EQ, Vintage EQs, Compressor models, Convolution Reverb, algorithmic reverb, tap delay, Pedalboard, Guitar Amp, Modulation, Distortion, Imaging, Metering | No UI code, no file I/O | Must match reference param ranges exactly, A/B null test -60dB |
+| **instruments-agent** | `prowave-instruments` | Samplers, modeled synths and keys, drum instruments, Alchemist, Studio Strings and Horns | No UI code | Must import SFZ/EXS, must have Mod Matrix |
 | **midi-agent** | `prowave-midi` | Piano Roll logic, Score data, Step Seq, Event List, MIDI Transform, MIDI FX chain (Arp, Chord Trigger, Scripter via Rhai), MPE, MIDI 2.0, Articulation ID | No direct audio buffer access | Quantize, Humanize, Flam, Brush, Time Handles, MIDI Draw |
 | **mixer-agent** | `prowave-mixer` | Summing, busses, Aux, VCA, Groups, Sends on Fader, Automation (Read/Touch/Latch/Write/Trim, Bezier curves) | No UI code | Must implement PDC, 64-bit summing, automation sample-accurate |
 | **plugin-agent** | `prowave-plugin-host` | CLAP primary, VST3, AU, out-of-process sandbox (seccomp/seatbelt/AppContainer), scanner, quarantine | No unsafe without SAFETY comment + miri test | Must survive plugin crash without DAW crash |
-| **ui-agent** | `prowave-ui` | egui widgets: Tracks area, Mixer, Piano Roll, Score Editor, Step Seq Grid, Audio Track Editor, Smart Controls, Library/Patches, Loop Browser, Live Loops Grid, Video Track, Key Commands window, Channel Strip | No audio processing, only Commands via ringbuf | Inspired by Logic Pro 13 dark-mode ergonomics and workflows (not a rigid 1:1 clone) |
-| **qa-agent** | all | RTL benchmarks, clippy -D warnings, miri, fuzzing (wav, project), drop-out detection, preset compatibility tests vs Logic presets corpus | No feature work | Must verify no alloc on audio thread |
+| **ui-agent** | `prowave-ui` | egui widgets: Tracks area, Mixer, Piano Roll, Score Editor, Step Seq Grid, Audio Track Editor, Smart Controls, Library/Patches, Loop Browser, Live Loops Grid, Video Track, Key Commands window, Channel Strip | No audio processing, only Commands via ringbuf | Dōri dark-mode ergonomics and workflows |
+| **qa-agent** | all | RTL benchmarks, clippy -D warnings, miri, fuzzing (wav, project), drop-out detection, preset compatibility tests vs reference presets corpus | No feature work | Must verify no alloc on audio thread |
 
-### NEW CRATE: prowave-logicx-import — Logic Pro Official File Support (see LOGICX_FORMAT_SPEC.md)
+### `prowave-logicx-import`: `.logicx` bundle support
 - **logicx-agent** (new) owns `prowave-logicx-import`: parse .logicx bundle, ProjectData linear scan (AU triple, GAME, JSON, channel-strip, region), seed synthesis for export, Linux (no AU) vs macOS (AU) handling, lightweight (<50MB binary, <150MB RAM)
 
 ### How to Spawn (Claude Code / Jolly)
@@ -39,7 +39,7 @@ cargo xtask check # runs:
 # - cargo test --workspace -- --nocapture
 # - cargo miri test -p prowave-engine -p prowave-dsp -p prowave-instruments (for unsafe blocks)
 # - cargo deny check advisories bans licenses sources
-# - cargo test -p prowave-dsp --test preset_compat -- --nocapture (compare vs Logic presets)
+# - cargo test -p prowave-dsp --test preset_compat -- --nocapture (compare vs reference presets)
 ```
 
 ### UI Reference & Screenshot Verification Rules
@@ -47,7 +47,7 @@ When designing, refactoring, or modifying any UI view or widget:
 1. **Extract & Inspect Official PDF References First:** Before designing or modifying any UI view, extract the relevant reference pages from `/home/triadwoozie/Documents/Douri/references/docs/*.pdf` (e.g., `logic-pro-mac-user-guide.pdf`) as PNGs into `.local/verify/pdf_refs/` using `pdftoppm -png` and thoroughly inspect both the extracted images and `/home/triadwoozie/Documents/Douri/references/` assets. Do not invent ad-hoc layouts or approximate guesswork.
 2. **Reuse Hardware Widgets:** Reuse existing hardware widgets from `crates/prowave-app/src/daw_knob.rs` and `crates/prowave-app/src/widgets.rs` (`daw_xy_pad`, `daw_envelope_editor`, `daw_phosphor_scope`, `daw_radial_selector`, etc.) rather than raw gray boxes or unstyled buttons.
 3. **Targeted Live Screenshot Verification:** Capture and visually inspect screenshots in `.local/verify/` of the **exact views modified** (e.g., `session_player`, `step_sequencer`), never just the default startup or mixer scene. Visually verify zero text overlap, correct alignment, no clipping, and no dead empty gutters before committing.
-4. **Localization & Safety Rules:** Keep `.local/` gitignored. Strictly preserve `#![forbid(alloc)]` on the real-time audio thread. If any new `tr(...)` keys are added, add them to all 18 `crates/prowave-app/locales/*.txt` files. Do not use emojis anywhere in the UI.
+4. **Localization & Safety Rules:** Keep `.local/` gitignored. Keep the real-time audio path allocation-free and preserve its `assert_no_alloc` tests. Add new `tr(...)` keys to all 19 `crates/prowave-app/locales/*.txt` files. Do not use emojis in the UI.
 
 ### Coding Standards for Agents
 
@@ -79,7 +79,7 @@ When designing, refactoring, or modifying any UI view or widget:
 
 3.  **No Panics in Engine:** `#![forbid(clippy::unwrap_used, clippy::expect_used)]`. Use `Option`/`Result` + `tracing::error!`
 
-4.  **Logic Pro Parity:** Any param must match Logic's range exactly. Example: Compressor Threshold -50.0 to 0.0 dB, Ratio 1.0 to 20.0, Attack 0.1ms to 200ms. Check Logic Pro manual.
+4.  **Parameter compatibility:** Match the documented range for imported controls and keep any unit conversion in the format adapter.
 
 ### File Naming
 - DSP nodes: `channel_eq.rs` -> struct `ChannelEq` implements `DspNode { fn process(), fn latency(), fn reset() }`
@@ -100,7 +100,7 @@ When designing, refactoring, or modifying any UI view or widget:
 Agent: dsp-agent
 Crate: prowave-dsp
 Phase: 4
-Logic Parity: Channel EQ with 8 bands, matches Logic param ranges
+Logic Parity: Channel EQ with 8 bands, matches reference param ranges
 Changes: Implements Channel EQ with FFT analyzer
 Audio Thread Safe: yes (checked with cargo xtask rt-check)
 Test: cargo test -p prowave-dsp channel_eq -- --nocapture, preset_compat
@@ -120,11 +120,11 @@ No secrets. If you need signing cert for macOS, ask human. Never commit `.p12`, 
 1. Code compiles for `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `x86_64-unknown-linux-gnu`
 2. No new clippy warnings
 3. Unit test + 1 integration test (e.g., process 1 second of silence, check no NaN/Inf) + preset compat test if applicable
-4. Documentation comment on public API explaining Logic Pro equivalent
+4. Documentation comment on public API explaining .logicx equivalent
 5. Update `roadmap.md` checkbox if phase task completed
 
 ## 8. Emergency Stop
 If plugin sandbox crashes >3 times on scan, @plugin-agent must quarantine plugin and log to `quarantine.json` - never infinite loop scan. If audio thread xrun >10 times per minute, @qa-agent must open issue.
 
 ---
-> TL;DR for agents: You are building Dōri, a pure-Rust DAW inspired by Apple Logic Pro 13 (not a rigid 1:1 clone). Audio thread is real-time, no alloc. UI is egui + wgpu. Everything is Rust. If you allocate on audio thread, you break music. Check roadmap.md Section 1 for feature scope.
+> TL;DR for agents: You are building Dōri, a pure-Rust DAW for music production (not a rigid 1:1 clone). Audio thread is real-time, no alloc. UI is egui + wgpu. Everything is Rust. If you allocate on audio thread, you break music. Check roadmap.md Section 1 for feature scope.

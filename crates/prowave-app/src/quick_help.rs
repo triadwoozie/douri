@@ -65,8 +65,8 @@ pub const REGISTRY: &[HelpEntry] = &[
         category: "Control Bar",
         title: "Macro Controls",
         shortcut: Some("B"),
-        summary: "Opens or closes the Macro Controls Moog-style faceplate and inline EQ for the selected track or Master.",
-        tip: "Hold Shift while dragging any Moog knob for fine adjustment; double-click to reset.",
+        summary: "Toggle Macro Controls and inline EQ for the selected track or master.",
+        tip: "Hold Shift for fine adjustment. Double-click a knob to reset it.",
     },
     HelpEntry {
         id: "panes1",
@@ -105,7 +105,7 @@ pub const REGISTRY: &[HelpEntry] = &[
         category: "Control Bar",
         title: "Loop Browser",
         shortcut: Some("O"),
-        summary: "Opens the Apple Loops and audio loop browser on the right.",
+        summary: "Opens the tagged loops and audio browser on the right.",
         tip: "Drag any loop directly onto the Tracks area to import it.",
     },
     HelpEntry {
@@ -715,15 +715,15 @@ pub const REGISTRY: &[HelpEntry] = &[
     },
     HelpEntry {
         id: "flex_toggle",
-        category: "Flex Pitch",
-        title: "Show/Hide Flex Pitch",
+        category: "Pitch Editing",
+        title: "Show/Hide Pitch Editing",
         shortcut: None,
-        summary: "Toggles Flex Pitch note beams, pitch trace, and hotspot editing in the Audio Track Editor.",
-        tip: "If Flex Mode is Off, enabling Flex automatically switches the track to Flex Pitch.",
+        summary: "Toggles Pitch Editing note beams, pitch trace, and hotspot editing in the Audio Track Editor.",
+        tip: "If Flex Mode is Off, enabling Flex automatically switches the track to Pitch Editing.",
     },
     HelpEntry {
         id: "flex_fit",
-        category: "Flex Pitch",
+        category: "Pitch Editing",
         title: "Fit Region",
         shortcut: None,
         summary: "Frames the active audio region horizontally and centers detected notes vertically.",
@@ -731,31 +731,31 @@ pub const REGISTRY: &[HelpEntry] = &[
     },
     HelpEntry {
         id: "flex_tool_pointer",
-        category: "Flex Pitch",
+        category: "Pitch Editing",
         title: "Pointer Tool",
         shortcut: None,
-        summary: "Selects, moves, resizes, and transposes Flex Pitch notes and hotspot nodes.",
+        summary: "Selects, moves, resizes, and transposes Pitch Editing notes and hotspot nodes.",
         tip: "Hold Shift while dragging vertically to fine-tune pitch in cents.",
     },
     HelpEntry {
         id: "flex_tool_scissors",
-        category: "Flex Pitch",
+        category: "Pitch Editing",
         title: "Scissors Tool",
         shortcut: None,
-        summary: "Splits a Flex Pitch note segment into two independent notes at the click position.",
+        summary: "Splits a Pitch Editing note segment into two independent notes at the click position.",
         tip: "Use Join to merge adjacent split notes back together.",
     },
     HelpEntry {
         id: "flex_tool_join",
-        category: "Flex Pitch",
+        category: "Pitch Editing",
         title: "Join Tool",
         shortcut: Some("Cmd+J"),
-        summary: "Merges selected or clicked adjacent Flex Pitch note segments into one note.",
+        summary: "Merges selected or clicked adjacent Pitch Editing note segments into one note.",
         tip: "Useful for smoothing over brief pitch detection splits.",
     },
     HelpEntry {
         id: "flex_tool_vibrato",
-        category: "Flex Pitch",
+        category: "Pitch Editing",
         title: "Vibrato Tool",
         shortcut: None,
         summary: "Adjusts pitch modulation / vibrato depth directly by dragging a note up or down.",
@@ -763,7 +763,7 @@ pub const REGISTRY: &[HelpEntry] = &[
     },
     HelpEntry {
         id: "flex_tool_volume",
-        category: "Flex Pitch",
+        category: "Pitch Editing",
         title: "Volume Tool",
         shortcut: None,
         summary: "Adjusts individual note gain (-24 dB to +24 dB) directly on the note beam.",
@@ -862,8 +862,8 @@ pub const REGISTRY: &[HelpEntry] = &[
         category: "Tracks Area",
         title: "Show/Hide Flex",
         shortcut: None,
-        summary: "Shows or hides Flex Time and Flex Pitch editing in the Tracks area.",
-        tip: "Right-click an audio region to choose a Flex Time or Flex Pitch mode.",
+        summary: "Shows or hides Time Stretch and Pitch Editing editing in the Tracks area.",
+        tip: "Right-click an audio region to choose a Time Stretch or Pitch Editing mode.",
     },
     HelpEntry {
         id: "tracks_tb_catch",
@@ -1020,13 +1020,13 @@ pub fn show_overlay(ctx: &Context, s: &mut UiState) {
                     });
                     ui.add_space(4.0);
                     ui.label(
-                        RichText::new(entry.summary)
+                        RichText::new(tr(entry.summary))
                             .color(TEXT_SUB)
                             .font(FontId::proportional(11.5)),
                     );
                     ui.add_space(5.0);
                     ui.label(
-                        RichText::new(format!("{}: {}", tr("Tip"), entry.tip))
+                        RichText::new(format!("{}: {}", tr("Tip"), tr(entry.tip)))
                             .color(TEXT_TIP)
                             .font(FontId::proportional(11.0)),
                     );
@@ -1082,10 +1082,10 @@ pub fn show_reference_window(ctx: &Context, s: &mut UiState) {
                             }
                         });
                         ui.add_space(3.0);
-                        ui.label(RichText::new(entry.summary).color(TEXT_SUB));
+                        ui.label(RichText::new(tr(entry.summary)).color(TEXT_SUB));
                         ui.add_space(3.0);
                         ui.label(
-                            RichText::new(format!("{}: {}", tr("Tip"), entry.tip))
+                            RichText::new(format!("{}: {}", tr("Tip"), tr(entry.tip)))
                                 .color(TEXT_TIP)
                                 .font(FontId::proportional(11.0)),
                         );
@@ -1140,12 +1140,12 @@ pub fn show_reference_window(ctx: &Context, s: &mut UiState) {
                         }
                     });
                     ui.label(
-                        RichText::new(entry.summary)
+                        RichText::new(tr(entry.summary))
                             .color(TEXT_SUB)
                             .font(FontId::proportional(11.5)),
                     );
                     ui.label(
-                        RichText::new(entry.tip)
+                        RichText::new(tr(entry.tip))
                             .color(Color32::from_rgb(0x8e, 0x90, 0x98))
                             .font(FontId::proportional(10.5)),
                     );

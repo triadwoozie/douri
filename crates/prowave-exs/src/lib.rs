@@ -20,6 +20,9 @@
 use std::fmt;
 use std::path::Path;
 
+mod write;
+pub use write::{encode, replace_embedded_mapping};
+
 /// The largest `.exs` file the reader accepts (16 MiB). Real instruments are far smaller.
 pub const MAX_FILE_BYTES: usize = 16 * 1024 * 1024;
 

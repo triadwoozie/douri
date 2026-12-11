@@ -3,16 +3,21 @@
 //! Panel specs, parameter schemas, and WebView UI bridge modeled on Marbble
 //! (<https://github.com/JackMechem/marbble>), Copyright (c) 2026 Jack Mechem, MIT License.
 
+use crate::musical_typing::{MusicalTyping, WebKey};
 use std::collections::HashMap;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, TryRecvError, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
 use egui::{Color32, RichText, Ui};
 use prowave_engine::marbble_dsp::fx::{self, EffectInfo, ParamKind, ParamSpec, Unit, MAX_METERS};
 use prowave_engine::marbble_dsp::instrument::{self, InstrumentInfo};
+
+pub(crate) const OPEN_WEBVIEW_PREVIEW: &str = "Open WebView Preview";
 
 /// Shared live state exposed over the local HTTP/JSON bridge for WebView/React panels.
 #[derive(Debug, Clone)]
@@ -337,6 +342,20 @@ async function load(){{
   renderState(s);
 }}
 renderState(window.__INITIAL_STATE__);
+const keyPort = window.webkit?.messageHandlers?.douriKeys;
+if (keyPort) {{
+  const editing = target => target instanceof Element &&
+    target.closest('textarea, select, [contenteditable]:not([contenteditable="false"]), input:not([type="range"]):not([type="checkbox"]):not([type="radio"])');
+  for (const [event, edge] of [['keydown', 'down'], ['keyup', 'up']]) {{
+    window.addEventListener(event, ev => {{
+      if (!ev.repeat && (edge === 'up' || (!editing(ev.target) && !(ev.ctrlKey || ev.altKey || ev.metaKey))) &&
+          /^(Key[A-Z]|Semicolon|Quote)$/.test(ev.code)) keyPort.postMessage(edge + ' ' + ev.code);
+    }}, true);
+  }}
+  window.addEventListener('focusin', ev => {{ if (editing(ev.target)) keyPort.postMessage('blur'); }});
+  window.addEventListener('blur', () => keyPort.postMessage('blur'));
+  window.addEventListener('pagehide', () => keyPort.postMessage('blur'));
+}}
 </script></body></html>"#
     )
 }
@@ -582,7 +601,27 @@ struct WebViewSession {
     track_idx: usize,
     plugin_id: String,
     bridge: MarbblePanelBridge,
-    child: Option<Child>,
+    child: WebViewChild,
+}
+
+struct WebViewChild {
+    process: Child,
+    keys: Receiver<WebKey>,
+    focused: Arc<AtomicBool>,
+    overflow: Arc<AtomicBool>,
+}
+
+impl Drop for WebViewChild {
+    fn drop(&mut self) {
+        if let Err(e) = self.process.kill() {
+            if e.kind() != std::io::ErrorKind::InvalidInput {
+                tracing::debug!(%e, "cannot terminate WebView subprocess");
+            }
+        }
+        if let Err(e) = self.process.wait() {
+            tracing::warn!(%e, "cannot reap WebView subprocess");
+        }
+    }
 }
 
 fn webview_store() -> &'static Mutex<Option<WebViewSession>> {
@@ -590,22 +629,66 @@ fn webview_store() -> &'static Mutex<Option<WebViewSession>> {
     STORE.get_or_init(|| Mutex::new(None))
 }
 
-fn spawn_webkit_window(url: &str, title: &str) -> Option<Child> {
+pub(crate) fn close_webview() {
+    if let Ok(mut store) = webview_store().lock() {
+        store.take();
+    }
+}
+
+fn spawn_webkit_window(
+    ctx: &egui::Context,
+    url: &str,
+    title: &str,
+) -> std::io::Result<WebViewChild> {
     let py = r#"
 import sys, gi
+gi.require_version('Gdk', '3.0')
 gi.require_version('Gtk', '3.0')
 gi.require_version('WebKit2', '4.1')
-from gi.repository import Gtk, WebKit2
+from gi.repository import Gdk, Gtk, WebKit2
 win = Gtk.Window(title=sys.argv[2])
-win.set_default_size(760, 560)
-wv = WebKit2.WebView()
+manager = WebKit2.UserContentManager()
+manager.register_script_message_handler('douriKeys')
+def key_message(_manager, message):
+    text = message.get_js_value().to_string()
+    if len(text) < 24 and '\n' not in text and '\r' not in text:
+        print(text, flush=True)
+manager.connect('script-message-received::douriKeys', key_message)
+wv = WebKit2.WebView.new_with_user_content_manager(manager)
 wv.load_uri(sys.argv[1])
 win.add(wv)
+display = win.get_display()
+def size_to_monitor(_widget=None, event=None):
+    native = win.get_window()
+    monitor = display.get_monitor_at_window(native) if native else display.get_primary_monitor()
+    if not monitor and display.get_n_monitors():
+        monitor = display.get_monitor(0)
+    if not monitor:
+        return
+    area = monitor.get_workarea()
+    geometry = Gdk.Geometry()
+    geometry.max_width, geometry.max_height = max(1, area.width - 32), max(1, area.height - 32)
+    win.set_geometry_hints(None, geometry, Gdk.WindowHints.MAX_SIZE)
+    if event is None:
+        win.set_default_size(min(760, geometry.max_width), min(560, geometry.max_height))
+    else:
+        width, height = min(event.width, geometry.max_width), min(event.height, geometry.max_height)
+        if (width, height) != (event.width, event.height):
+            win.resize(width, height)
+        if type(display).__name__ == 'X11Display':
+            x = max(area.x + 16, min(event.x, area.x + area.width - 16 - width))
+            y = max(area.y + 16, min(event.y, area.y + area.height - 16 - height))
+            if (x, y) != (event.x, event.y):
+                win.move(x, y)
+size_to_monitor()
+win.connect('configure-event', size_to_monitor)
+win.connect('focus-in-event', lambda *_: print('focus', flush=True))
+win.connect('focus-out-event', lambda *_: print('unfocus', flush=True))
 win.connect('destroy', Gtk.main_quit)
 win.show_all()
 Gtk.main()
 "#;
-    Command::new("python3")
+    let mut process = Command::new("python3")
         .arg("-c")
         .arg(py)
         .arg(url)
@@ -613,10 +696,110 @@ Gtk.main()
         .env("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
         .env("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let stdout = process
+        .stdout
+        .take()
+        .ok_or_else(|| std::io::Error::other("missing WebView event pipe"))?;
+    let (send, keys) = mpsc::sync_channel(128);
+    let focused = Arc::new(AtomicBool::new(false));
+    let overflow = Arc::new(AtomicBool::new(false));
+    let ctx = ctx.clone();
+    let child = WebViewChild {
+        process,
+        keys,
+        focused: focused.clone(),
+        overflow: overflow.clone(),
+    };
+    thread::Builder::new()
+        .name("webview-keys".to_owned())
+        .spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let line = match line {
+                    Ok(line) => line,
+                    Err(e) => {
+                        tracing::warn!(%e, "WebView keyboard pipe closed");
+                        break;
+                    }
+                };
+                let event = match line.as_str() {
+                    "focus" => {
+                        focused.store(true, Ordering::Release);
+                        Some(WebKey::Focus)
+                    }
+                    "unfocus" => {
+                        focused.store(false, Ordering::Release);
+                        Some(WebKey::Blur)
+                    }
+                    _ => WebKey::parse(&line),
+                };
+                if let Some(event) = event {
+                    match send.try_send(event) {
+                        Ok(()) => {}
+                        Err(TrySendError::Full(_)) => overflow.store(true, Ordering::Release),
+                        Err(TrySendError::Disconnected(_)) => return,
+                    }
+                    ctx.request_repaint();
+                }
+            }
+            drop(send);
+            ctx.request_repaint();
+        })?;
+    Ok(child)
+}
+
+pub(crate) fn read_webview_keys(typing: &mut MusicalTyping) -> bool {
+    let Ok(mut store) = webview_store().lock() else {
+        return false;
+    };
+    let Some(session) = store.as_mut() else {
+        return false;
+    };
+    let mut events = Vec::new();
+    let disconnected = loop {
+        match session.child.keys.try_recv() {
+            Ok(event) => events.push(event),
+            Err(TryRecvError::Empty) => break false,
+            Err(TryRecvError::Disconnected) => break true,
+        }
+        if events.len() == 128 {
+            break false;
+        }
+    };
+    let focused = !disconnected && session.child.focused.load(Ordering::Acquire);
+    let overflow = session.child.overflow.swap(false, Ordering::AcqRel);
+    if disconnected {
+        *store = None;
+    }
+    if disconnected || overflow {
+        typing.release_all();
+    } else {
+        typing.read_web_keys(focused, events);
+    }
+    focused
+}
+
+fn open_webview(
+    ctx: &egui::Context,
+    state: PanelBridgeState,
+    track_idx: usize,
+    title: &str,
+) -> std::io::Result<()> {
+    let mut store = webview_store()
+        .lock()
+        .map_err(|_| std::io::Error::other("WebView session state unavailable"))?;
+    store.take();
+    let plugin_id = state.plugin_id.clone();
+    let bridge = MarbblePanelBridge::start(state)?;
+    let child = spawn_webkit_window(ctx, &bridge.url(), title)?;
+    *store = Some(WebViewSession {
+        track_idx,
+        plugin_id,
+        bridge,
+        child,
+    });
+    Ok(())
 }
 
 pub fn show_track_instrument_window(
@@ -665,47 +848,45 @@ pub fn show_track_instrument_window(
     let mut open = true;
     let mut vals: HashMap<u32, f32> = use_.params.iter().map(|(&k, &v)| (k, v)).collect();
     let meters = [0.0; MAX_METERS];
-    egui::Window::new(format!("{} - {}", track.name, info.name))
-        .open(&mut open)
-        .default_pos([640.0, 48.0])
-        .default_size([460.0, 440.0])
-        .resizable(true)
-        .show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                if ui.button("Open WebView Preview").clicked() {
-                    if let Ok(mut guard) = webview_store().lock() {
-                        if let Some(mut old) = guard.take() {
-                            if let Some(mut ch) = old.child.take() {
-                                let _ = ch.kill();
-                            }
-                        }
-                        if let Ok(bridge) = MarbblePanelBridge::start(
-                            PanelBridgeState::from_instrument(&info, &use_.params),
-                        ) {
-                            let title = format!("{} - {} (Marbble WebView)", track.name, info.name);
-                            let child = spawn_webkit_window(&bridge.url(), &title);
-                            *guard = Some(WebViewSession {
-                                track_idx: ti,
-                                plugin_id: use_.id.clone(),
-                                bridge,
-                                child,
-                            });
-                        }
-                    }
+    crate::window_place::floating(
+        ctx,
+        egui::Window::new(format!("{} - {}", track.name, info.name)),
+        egui::vec2(460.0, 440.0),
+        egui::vec2(270.0, 190.0),
+    )
+    .open(&mut open)
+    .resizable(true)
+    .show(ctx, |ui| {
+        ui.horizontal(|ui| {
+            if ui.button(crate::i18n::tr(OPEN_WEBVIEW_PREVIEW)).clicked() {
+                let title = format!("{} - {} (Marbble WebView)", track.name, info.name);
+                if let Err(e) = open_webview(
+                    ctx,
+                    PanelBridgeState::from_instrument(&info, &use_.params),
+                    ti,
+                    &title,
+                ) {
+                    tracing::warn!(%e, "cannot open instrument WebView");
                 }
-            });
-            ui.separator();
-            show_instrument_panel(ui, &info, &mut vals, &meters, &mut |id, v| {
-                use_.params.insert(id, v);
-            });
+            }
         });
+        ui.separator();
+        show_instrument_panel(ui, &info, &mut vals, &meters, &mut |id, v| {
+            use_.params.insert(id, v);
+        });
+    });
     if !open {
         s.show_marbble_inst = None;
     }
 }
 
 /// Opens (or focuses) the floating `WebKit2` WebView panel for a Marbble effect (`"builtin:*"`).
-pub fn open_effect_webview(marbble_id: &str, title: &str, current_params: &[f32]) {
+pub fn open_effect_webview(
+    ctx: &egui::Context,
+    marbble_id: &str,
+    title: &str,
+    current_params: &[f32],
+) {
     let Some(info) = fx::find(marbble_id) else {
         return;
     };
@@ -715,21 +896,8 @@ pub fn open_effect_webview(marbble_id: &str, title: &str, current_params: &[f32]
             state.params.insert(spec.id, v);
         }
     }
-    if let Ok(mut guard) = webview_store().lock() {
-        if let Some(mut old) = guard.take() {
-            if let Some(mut ch) = old.child.take() {
-                let _ = ch.kill();
-            }
-        }
-        if let Ok(bridge) = MarbblePanelBridge::start(state) {
-            let child = spawn_webkit_window(&bridge.url(), title);
-            *guard = Some(WebViewSession {
-                track_idx: usize::MAX,
-                plugin_id: marbble_id.to_string(),
-                bridge,
-                child,
-            });
-        }
+    if let Err(e) = open_webview(ctx, state, usize::MAX, title) {
+        tracing::warn!(%e, "cannot open effect WebView");
     }
 }
 

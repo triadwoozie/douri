@@ -7,10 +7,14 @@ Use the Piano Roll for a melody or a played take. Use the Step Sequencer when yo
 ## Choose an instrument
 
 1. Choose **Track > New Software Instrument Track**. Select the track and open **View > Show Inspector** if it's hidden.
-2. Open the instrument slot in the track Inspector or the Mixer. Choose a built-in sound. For drums, choose **Drum Machine**; for a pitched pattern, choose a synth or keyboard sound. Play a few notes on a controller or open **Window > Show Musical Typing** (`Ctrl+K`) to audition it.
+2. Open the instrument picker from the slot in the track Inspector or Mixer. On an occupied slot, use the arrow or right-click to change the instrument, or click the name to open its editor. For drums, choose **Drum Machine**. Play a few notes on a controller or open **Window > Show Musical Typing** (`Ctrl+K`) to audition it.
 3. For an SFZ library, choose **Sampler > Load SFZ Instrument…** from the instrument slot. Pick the `.sfz` file and keep the sample files with it in their original folders. You can also drag the `.sfz` from the [Media Browser](file-browser-and-export.md#import-and-place-media) onto the Instrument track's timeline lane.
 
-The same **Sampler** menu loads `.exs` instruments or opens an audio file in Quick Sampler. To use a SoundFont, choose **Choose SoundFont…** in the instrument menu, load the bank, and select a preset. See [Using plugins](plugins.md#load-an-instrument-or-effect) to use a VST3 or CLAP instrument instead.
+The same **Sampler** menu loads `.exs` instruments or opens an audio file in the Sample Player. To use a SoundFont, choose **Choose SoundFont…** in the instrument menu, load the bank, and select a preset. See [Using plugins](plugins.md#load-an-instrument-or-effect) to use a VST3 or CLAP instrument instead.
+
+### Load a multisample instrument
+
+Choose **Sampler > Load Multisample Instrument…** to bring the zones into the editable Sampler. Dōri reads `.sf2`, `.akp` keygroups, `.pgm` 64-pad programs in the 1.00/1.01 layout, `.xpm` programs, and `.gig` instruments with embedded PCM. For E-Mu `.sbk` and `.ebk` banks, Dōri accepts supported RIFF SoundFont layouts with embedded samples. Keep the linked audio alongside `.akp`, `.pgm`, and `.xpm` files. The import uses the first playable bank preset or instrument when none is specified. Hardware ROM samples, other E-Mu bank layouts, compressed GIG waves, and GIG extension files are not supported.
 
 ### Built-in synths and studio instruments
 
@@ -19,6 +23,8 @@ Choose **Alchemist** in the instrument slot and click the filled slot to open it
 **Sculptor** models a vibrating string. Change the material and how the string is excited to move from plucked to sustained sounds. **Retro Poly** switches between analog, sync, wavetable, and FM modes. The dedicated models include **Mono One**, **Trio Synth**, **Ensemble Synth**, **Bass Mono**, **Poly Six**, and **FM Two**.
 
 For keys, try **Vintage Electric Keys**, **Pickup Clav**, **Tonewheel Organ**, or **Tape Keys**. **Studio Piano**, **Studio Strings**, **Studio Horns**, and **Studio Bass** can play multisampled SFZ recordings. Install the optional recordings from the [Sound Library Manager](file-browser-and-export.md#import-sample-packs) if you want the recorded instruments; the built-in sounds work without the download.
+
+Philosopher's Stone is the standalone and plug-in edition of Alchemist. Run `cargo xtask package-philosophers-stone` to build `douri-philosophers-stone` and the CLAP and VST3 bundles in `target/philosophers-stone/`. The standalone app plays from Musical Typing or a MIDI input. The plug-ins expose their controls through the host's parameter interface.
 
 ## Write and edit notes in the Piano Roll
 
@@ -31,6 +37,12 @@ For keys, try **Vintage Electric Keys**, **Pickup Clav**, **Tonewheel Organ**, o
 5. Set **Time Quantize (classic)** to the smallest note value you want to line up. Select the notes and press `Q` with the pointer over the Piano Roll. Use **Swing** to loosen straight subdivisions, or **Scale Quantize** if you want to move pitches into a key and scale.
 
 Play the result with the rest of your tracks. Undo or quantize fewer notes if straightening the timing takes away the groove.
+
+### Edit per-note expression
+
+In the Piano Roll **View** menu, choose **Note Expression** and select one note. Choose **Pitch Glide**, **Slide (CC74)**, or **Pressure**, then edit its curve. These curves follow the note when you move or resize it. Alchemist, Sculptor, and hosted CLAP instruments that understand note expression can play the changes independently on different notes. Overlapping notes at the same pitch in Alchemist share the engine's pitch-based release.
+
+This is Piano Roll editing and playback. Dōri does not capture expression curves from live hardware MPE input.
 
 ## Inspect MIDI events or read a score
 

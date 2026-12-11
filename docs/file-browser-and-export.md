@@ -24,6 +24,16 @@ The three-dot **Browser Actions** menu has **Refresh** for files you just copied
 
 In **Project**, check **Uses** and **Status** before moving or archiving files. **Missing** means Dōri can't find the file; **Unused** means no part of the song refers to it. **Remove Unused Entries** clears unused entries from the list. It does not delete files on disk or remove anything still used by the song.
 
+The Media Browser can preview and import audio from Matroska `.mka` and `.mkv` files. Dōri selects the first supported audio stream even if the container lists video first. Importing the audio does not bring the video into the arrangement.
+
+## Exchange timelines
+
+Use **File > Import > Import .otio…** to bring in editorial cuts, clip boundaries, and markers. Dōri places them on the Arrangement Marker track and keeps their names, colors, and time positions. To place linked local audio as well, use **Import .otio with Audio…**. The audio stays trimmed to the editorial clips and overlapping clips are placed on separate lanes.
+
+Choose **File > Export > Export .otio…** to write markers, tempo and frame-rate metadata, and audio regions with their source trims. Share the referenced recordings separately; an `.otio` file contains the edit, not the media.
+
+For live exchange, open **Alloy Sync** in the transport and connect to a local Alloy session. The popover shows the connection state, locked frame rate, and current timecode and frame. A timeline-protocol v1 peer can mirror transport and loop changes, exchange snapshots, and send marker edits. **Sync Markers** shares the current arrangement markers. **Import .otio…** and **Export .otio…** also work without a connection. Older peers can use the legacy transport bridge; they do not receive live marker updates.
+
 ## Save User Loops and bookmarks
 
 To reuse a beat or riff across songs:
@@ -34,9 +44,9 @@ To reuse a beat or riff across songs:
 
 To save a folder on disk, browse to it and choose **Browser Actions > Bookmark Current Folder**. Jump back from **Bookmarks**. Use **Browser Actions > Manage Bookmarks…** to change the order or remove a bookmark. Removing a bookmark leaves its folder and files in place.
 
-## Use Apple Loops with Smart Tempo
+## Use tagged loops with Smart Tempo
 
-In the Media Browser, browse to Apple Loops in `.caf`, `.aiff`, or `.aif` files. The browser reads tags without decoding the audio. Search by key, tempo, instrument, genre, or a descriptor such as `Grooving`. Preview a file from the footer as you would a WAV. A plain CAF or AIFF without loop tags still imports as audio when its encoding is supported.
+In the Media Browser, browse to tagged `.caf`, `.aiff`, or `.aif` loops. The browser reads tags without decoding the audio. Search by key, tempo, instrument, genre, or a descriptor such as `Grooving`. Preview a file from the footer as you would a WAV. A plain CAF or AIFF without loop tags still imports as audio when its encoding is supported.
 
 Before importing or dropping a loop on an Audio track, open **Settings > General > Smart Tempo** and set **Tagged loop import**:
 
@@ -46,7 +56,7 @@ Before importing or dropping a loop on an Audio track, open **Settings > General
 | Adapt Tempo | An empty project takes the loop's BPM. In an existing arrangement, Dōri sets the source tempo at the drop point and keeps later tempo points. |
 | Auto | The first loop sets the tempo in an empty project. In a project that already has material or tempo changes, the loop fits the existing tempo. |
 
-Tagged one-shots keep their original duration and never set the project BPM. Dōri adds imported Apple Loops to **All Files > User Loops** with their tags. These entries refer to the source files, so keep those files where Dōri can find them.
+Tagged one-shots keep their original duration and never set the project BPM. Dōri adds imported loops to **All Files > User Loops** with their tags. These entries refer to the source files, so keep those files where Dōri can find them.
 
 ## Import sample packs
 
@@ -60,6 +70,8 @@ Click **Download recordings (2.2 GB)** in the manager to install the optional st
 - Use **File > Open…** or the **Open** button in **All Files** to edit a supported `.logicx` or `.band` bundle. **Save** writes compatible changes back into the bundle. Dōri keeps edits the native arrangement cannot represent in the `Douri/` sidecar inside the bundle and reports those limits on save. Keep the whole bundle, including the sidecar. Use **Save As…** to work in a separate `.douri` project. Check the open report for missing plugins or unsupported content before saving over an original.
 - To add material from a bundle to an existing project instead, use **File > Import > Other Projects…**. This does not link the current project to the source bundle. Use **File > Import > Hydrogen Song…** to add a `.h2song` as a Drummer track. On a Drummer track, choose **Choose Hydrogen Drum Kit…** in the Inspector to load an `.h2drumkit` or its unpacked `drumkit.xml`.
 - If Dōri offers an autosave copy at startup, read the project name and time and click **Recover**. Check the edits and recordings, then use **Save As…** if you want to keep your earlier save too. **Discard** deletes the recovery copy and its recordings. An autosave is a recovery point, not a replacement for saving as you work.
+
+Saving a bundle with an imported multisample instrument writes its waveform files and an EXS mapping under `Sampler Instruments`. The mapping carries key and velocity ranges, sample bounds, and forward loops. Dōri embeds the mapping only when the strip already has a Sampler slot with a compatible map. Otherwise the save report lists the track and you can load the EXS map separately. The mapping does not carry the original synth, effects, or modulation.
 
 ## Bounce a mix to WAV
 
@@ -76,6 +88,10 @@ Click **Download recordings (2.2 GB)** in the manager to install the optional st
 | All track stems | Choose **File > Export > All Tracks as Audio Files…** and select an output folder. Dōri writes individual 24-bit WAV files for tracks with regions. Use a fresh folder to keep different exports apart. |
 
 Track exports use the song's span so the files line up from the start when you bring them into another session. A group of stems can sound different from the full mix if effects react to several tracks together. Deliver the full mix alongside the stems when the recipient needs a reference.
+
+### Separate the sounds in a recording
+
+Select an audio region and open **Stem Splitter** from its contextual menu. Select **Vocals**, **Drums**, **Bass**, and **Other** as needed. Use the built-in separator or supply a compatible local `.onnx` waveform model. Dōri does not bundle or download model weights. Tract runs models in the background and requires 44.1 kHz stereo float input shaped `[1, 2, N]` and output shaped `[1, 4, 2, N]` in drums, bass, other, vocals order. A model can still fail if Tract does not support its operators. Keep the original region unchanged until the processed tracks appear.
 
 ### Export an arrangement or score
 

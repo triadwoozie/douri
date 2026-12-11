@@ -20,6 +20,7 @@ fn state_replacement_burst_does_not_allocate() {
             pitch: 60,
             vel: 100,
             track: 0,
+            ..NoteEvent::default()
         }];
         let cmd = match i % 3 {
             0 => Command::SetSong(Box::new(Song::new(notes, vec![]))),

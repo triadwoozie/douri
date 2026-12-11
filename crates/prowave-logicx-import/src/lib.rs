@@ -100,11 +100,11 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotABundle => f.write_str("the path is not a Logic project bundle"),
+            Self::NotABundle => f.write_str("the path is not a .logicx project bundle"),
             Self::Missing { path } => write!(f, "missing {path}"),
             Self::TooLarge { path, limit } => write!(f, "{path} is larger than {limit} bytes"),
             Self::Plist { path, message } => write!(f, "{path}: {message}"),
-            Self::BadProjectData => f.write_str("ProjectData does not have Logic's signature"),
+            Self::BadProjectData => f.write_str("ProjectData has an invalid signature"),
             Self::Truncated {
                 path,
                 expected,

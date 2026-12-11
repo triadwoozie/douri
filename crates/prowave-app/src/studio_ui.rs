@@ -215,104 +215,101 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
         }
     }
     let mut open = true;
-    let panel_height = (ctx.content_rect().height() - 150.0).clamp(220.0, 570.0);
-    egui::Window::new(format!("{} · {}", name(kind), track.name))
-        .id(egui::Id::unique(("studio-instrument", owner)))
-        .open(&mut open)
-        .default_width(610.0)
-        .default_height(panel_height)
-        .frame(crate::fx_ui::studio_window(ctx))
-        .show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
+    crate::window_place::floating(
+        ctx,
+        egui::Window::new(format!("{} · {}", name(kind), track.name)),
+        vec2(610.0, 640.0),
+        vec2(270.0, 190.0),
+    )
+    .id(egui::Id::unique(("studio-instrument", owner)))
+    .open(&mut open)
+    .frame(crate::fx_ui::studio_window(ctx))
+    .show(ctx, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .selectable_label(track.instrument_bypass, tr("Bypass"))
+                .clicked()
+            {
+                track.instrument_bypass = !track.instrument_bypass;
+            }
+            if ui.button(tr("Reset")).clicked() {
+                doc.params.clear();
+            }
+            if kind == Kind::Alchemist {
                 if ui
-                    .selectable_label(track.instrument_bypass, tr("Bypass"))
+                    .add_enabled(
+                        editor.job.is_none(),
+                        egui::Button::new(tr("Import .logicx Patch…")),
+                    )
+                    .on_hover_text(tr(
+                        "Imports patch controls only; referenced samples are not copied.",
+                    ))
                     .clicked()
                 {
-                    track.instrument_bypass = !track.instrument_bypass;
-                }
-                if ui.button(tr("Reset")).clicked() {
-                    doc.params.clear();
-                }
-                if kind == Kind::Alchemist {
-                    if ui
-                        .add_enabled(
-                            editor.job.is_none(),
-                            egui::Button::new(tr("Import .logicx Patch…")),
-                        )
-                        .on_hover_text(tr(
-                            "Imports patch controls only; referenced samples are not copied.",
-                        ))
-                        .clicked()
+                    if let Some(path) = rfd::FileDialog::new()
+                        .set_title(tr("Choose a .logicx project bundle"))
+                        .pick_folder()
                     {
-                        if let Some(path) = rfd::FileDialog::new()
-                            .set_title(tr("Choose a .logicx project bundle"))
-                            .pick_folder()
-                        {
-                            editor.load(ctx, path);
-                        }
-                    }
-                    if editor.job.is_some() {
-                        ui.spinner();
+                        editor.load(ctx, path);
                     }
                 }
-            });
-            if kind == Kind::Alchemist && !editor.patches.is_empty() {
-                egui::ComboBox::from_id_salt("studio-patch-select")
-                    .selected_text(tr("Choose a saved patch"))
-                    .show_ui(ui, |ui| {
-                        let pick = editor
-                            .patches
-                            .iter()
-                            .position(|p| ui.button(&p.title).clicked());
-                        if let Some(pick) = pick {
-                            doc.params = editor.patches.remove(pick).values;
-                            editor.patches.clear();
-                            editor.status = Some(tr("Alchemist patch imported").to_owned());
-                        }
-                    });
+                if editor.job.is_some() {
+                    ui.spinner();
+                }
             }
-            if let Some(status) = &editor.status {
-                ui.label(RichText::new(status).color(theme::TEXT_MUTED));
-            }
-            egui::ScrollArea::vertical()
-                .max_height(panel_height)
-                .show(ui, |ui| {
-                    ui.set_min_width(570.0);
-                    if kind == Kind::Alchemist {
-                        alchemist(ui, editor, doc);
-                    } else if kind.accepts_sample_map()
-                        && sample_source(
-                            ui,
-                            doc,
-                            kind,
-                            &mut s.show_sound_library_manager,
-                            &mut s.sample_packs,
-                        )
-                    {
-                        section(ui, tr("Sample Controls"), |ui| {
-                            knobs(
-                                ui,
-                                doc,
-                                kind,
-                                &[
-                                    (instrument::SAMPLE_PARAM, tr("Volume")),
-                                    (instrument::SAMPLE_PARAM + 1, tr("Attack")),
-                                    (instrument::SAMPLE_PARAM + 2, tr("Decay")),
-                                    (instrument::SAMPLE_PARAM + 3, tr("Sustain")),
-                                    (instrument::SAMPLE_PARAM + 4, tr("Release")),
-                                    (instrument::SAMPLE_PARAM + 5, tr("Filter")),
-                                    (instrument::SAMPLE_PARAM + 6, tr("Cutoff")),
-                                    (instrument::SAMPLE_PARAM + 7, tr("Resonance")),
-                                    (instrument::SAMPLE_PARAM + 9, tr("Velocity Sensitivity")),
-                                    (instrument::SAMPLE_PARAM + 10, tr("Transpose")),
-                                ],
-                            );
-                        });
-                    } else {
-                        modeled(ui, doc, kind);
+        });
+        if kind == Kind::Alchemist && !editor.patches.is_empty() {
+            egui::ComboBox::from_id_salt("studio-patch-select")
+                .selected_text(tr("Choose a saved patch"))
+                .show_ui(ui, |ui| {
+                    let pick = editor
+                        .patches
+                        .iter()
+                        .position(|p| ui.button(&p.title).clicked());
+                    if let Some(pick) = pick {
+                        doc.params = editor.patches.remove(pick).values;
+                        editor.patches.clear();
+                        editor.status = Some(tr("Alchemist patch imported").to_owned());
                     }
                 });
-        });
+        }
+        if let Some(status) = &editor.status {
+            ui.label(RichText::new(status).color(theme::TEXT_MUTED));
+        }
+        if kind == Kind::Alchemist {
+            alchemist(ui, editor, doc);
+        } else if kind.accepts_sample_map()
+            && sample_source(
+                ui,
+                doc,
+                kind,
+                &mut s.show_sound_library_manager,
+                &mut s.sample_packs,
+            )
+        {
+            section(ui, tr("Sample Controls"), |ui| {
+                knobs(
+                    ui,
+                    doc,
+                    kind,
+                    &[
+                        (instrument::SAMPLE_PARAM, tr("Volume")),
+                        (instrument::SAMPLE_PARAM + 1, tr("Attack")),
+                        (instrument::SAMPLE_PARAM + 2, tr("Decay")),
+                        (instrument::SAMPLE_PARAM + 3, tr("Sustain")),
+                        (instrument::SAMPLE_PARAM + 4, tr("Release")),
+                        (instrument::SAMPLE_PARAM + 5, tr("Filter")),
+                        (instrument::SAMPLE_PARAM + 6, tr("Cutoff")),
+                        (instrument::SAMPLE_PARAM + 7, tr("Resonance")),
+                        (instrument::SAMPLE_PARAM + 9, tr("Velocity Sensitivity")),
+                        (instrument::SAMPLE_PARAM + 10, tr("Transpose")),
+                    ],
+                );
+            });
+        } else {
+            modeled(ui, doc, kind);
+        }
+    });
     if !open {
         *editor = Editor::default();
     }
@@ -382,20 +379,25 @@ fn instrument_recordings_present() -> bool {
 }
 
 fn section(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
+    let compact = compact(ui);
     egui::Frame::new()
         .fill(theme::CHROME_BG)
         .stroke(theme::BORDER_STROKE)
         .corner_radius(6.0)
-        .inner_margin(10.0)
+        .inner_margin(if compact { 6.0 } else { 10.0 })
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.label(RichText::new(title).strong().color(theme::TEXT));
-            ui.add_space(4.0);
+            ui.add_space(if compact { 2.0 } else { 4.0 });
             body(ui);
         });
 }
 
-fn value(doc: &StudioInstrumentDoc, kind: Kind, id: u32) -> f32 {
+fn compact(ui: &Ui) -> bool {
+    ui.ctx().content_rect().height() < 640.0
+}
+
+pub(crate) fn value(doc: &StudioInstrumentDoc, kind: Kind, id: u32) -> f32 {
     kind.parameter(id).map_or(0.0, |p| {
         doc.params
             .get(&id)
@@ -406,7 +408,7 @@ fn value(doc: &StudioInstrumentDoc, kind: Kind, id: u32) -> f32 {
     })
 }
 
-fn set(doc: &mut StudioInstrumentDoc, kind: Kind, id: u32, v: f32) {
+pub(crate) fn set(doc: &mut StudioInstrumentDoc, kind: Kind, id: u32, v: f32) {
     if let Some(p) = kind.parameter(id) {
         let v = v.clamp(p.min, p.max);
         if v == p.default {
@@ -431,8 +433,16 @@ fn knob(ui: &mut Ui, doc: &mut StudioInstrumentDoc, kind: Kind, id: u32, title: 
         }
         return;
     }
-    let width = (daw_knob::caption_width(ui.painter(), title) + 12.0).max(86.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(width, 77.0), Sense::hover());
+    let compact = compact(ui);
+    let width = (daw_knob::caption_width(ui.painter(), title) + 12.0).max(if compact {
+        68.0
+    } else {
+        86.0
+    });
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(width, if compact { 58.0 } else { 77.0 }),
+        Sense::hover(),
+    );
     let painter = ui.painter().clone();
     let unit = match param.unit {
         Unit::Db => "dB",
@@ -459,7 +469,7 @@ fn knob(ui: &mut Ui, doc: &mut StudioInstrumentDoc, kind: Kind, id: u32, title: 
         bipolar: param.min < 0.0 && param.max > 0.0,
         accent: true,
         unit,
-        diameter: 36.0,
+        diameter: if compact { 28.0 } else { 36.0 },
     };
     let result = daw_knob::draw_with_readout(ui, &painter, rect, config, current, |v| {
         daw_knob::format_value(unit, v)
@@ -501,7 +511,7 @@ fn choices(
     });
 }
 
-fn alchemist(ui: &mut Ui, editor: &mut Editor, doc: &mut StudioInstrumentDoc) {
+pub(crate) fn alchemist(ui: &mut Ui, editor: &mut Editor, doc: &mut StudioInstrumentDoc) {
     let kind = Kind::Alchemist;
     ui.horizontal(|ui| {
         ui.selectable_value(&mut editor.matrix, false, tr("Sources"));
@@ -547,6 +557,9 @@ fn alchemist(ui: &mut Ui, editor: &mut Editor, doc: &mut StudioInstrumentDoc) {
         );
     });
     section(ui, tr("Performance"), |ui| {
+        let gap = ui.spacing().item_spacing.x;
+        let pad_width = ((ui.available_width() - gap) / 2.0).clamp(74.0, 230.0);
+        let pad_height = if compact(ui) { 74.0 } else { 104.0 };
         ui.horizontal(|ui| {
             for (i, color) in [theme::ACCENT_CYAN, theme::ACCENT_VIOLET]
                 .into_iter()
@@ -562,7 +575,7 @@ fn alchemist(ui: &mut Ui, editor: &mut Editor, doc: &mut StudioInstrumentDoc) {
                         x_id,
                         x_id + 1,
                         color,
-                        vec2(230.0, 104.0),
+                        vec2(pad_width, pad_height),
                         ["X", "Y"],
                     );
                 });
@@ -777,6 +790,8 @@ fn modeled(ui: &mut Ui, doc: &mut StudioInstrumentDoc, kind: Kind) {
     let tone = tr("Tone");
     if kind == Sculptor {
         section(ui, tr("String Material"), |ui| {
+            let pad_width = ui.available_width().clamp(74.0, 230.0);
+            let pad_height = if compact(ui) { 74.0 } else { 112.0 };
             xy(
                 ui,
                 doc,
@@ -784,7 +799,7 @@ fn modeled(ui: &mut Ui, doc: &mut StudioInstrumentDoc, kind: Kind) {
                 10,
                 9,
                 theme::ACCENT_CYAN,
-                vec2(230.0, 112.0),
+                vec2(pad_width, pad_height),
                 [tr("Stiffness"), tr("Inner Loss")],
             );
             knobs(

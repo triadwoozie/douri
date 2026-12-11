@@ -8,7 +8,7 @@
 use crate::model::Project;
 use std::path::Path;
 
-/// Adds an audio track for each audio file of the GarageBand project at `path`, and returns how
+/// Adds an audio track for each audio file of the .band project at `path`, and returns how
 /// many were added. The project's own tempo and signature are left alone, as when importing
 /// tracks from another project in Logic.
 pub fn import(p: &mut Project, path: &Path, ctx: &egui::Context) -> Result<usize, String> {
@@ -29,7 +29,7 @@ pub fn import(p: &mut Project, path: &Path, ctx: &egui::Context) -> Result<usize
         imported += 1;
     }
     if imported == 0 {
-        return Err("the GarageBand project has no audio files".to_string());
+        return Err("the .band project has no audio files".to_string());
     }
     Ok(imported)
 }

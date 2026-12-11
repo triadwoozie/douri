@@ -26,9 +26,9 @@ pub struct Category {
 }
 
 const EQ_COMP: &[&str] = &["Channel EQ", "Compressor"];
-const EQ_COMP_VERB: &[&str] = &["Channel EQ", "Compressor", "ChromaVerb"];
+const EQ_COMP_VERB: &[&str] = &["Channel EQ", "Compressor", "Convolution Reverb"];
 const KEYS_FX: &[&str] = &["Channel EQ", "Tremolo", "Tape Delay"];
-const SYNTH_FX: &[&str] = &["Channel EQ", "Chorus", "Tape Delay", "Space D"];
+const SYNTH_FX: &[&str] = &["Channel EQ", "Chorus", "Tape Delay", "Convolution Reverb"];
 
 pub static CATEGORIES: &[Category] = &[
     Category {
@@ -92,7 +92,7 @@ pub static CATEGORIES: &[Category] = &[
     Category {
         name: "Guitar Amp",
         instrument: Some("Sampler"),
-        fx: &["Amp Designer", "Channel EQ", "Space D"],
+        fx: &["Guitar Amp", "Channel EQ", "Space D"],
         patches: &[
             "British Crunch",
             "Clean Combo",
@@ -164,7 +164,7 @@ pub static CATEGORIES: &[Category] = &[
     },
     Category {
         name: "Quick Sampler",
-        instrument: Some("Q-Sampler"),
+        instrument: Some("Sample Player"),
         fx: EQ_COMP,
         patches: &["Chopped Vocal", "One Shot Hit", "Sliced Breakbeat"],
     },
@@ -192,7 +192,7 @@ pub static CATEGORIES: &[Category] = &[
     },
     Category {
         name: "Synthesizer",
-        instrument: Some("Alchemy"),
+        instrument: Some("Alchemist"),
         fx: SYNTH_FX,
         patches: &[
             "Airy Glass Pad",
@@ -206,7 +206,7 @@ pub static CATEGORIES: &[Category] = &[
             "Lush Poly Strings",
             "Night Drive Arp",
             "Soft Brass Synth",
-            "Warm Juno-style Pad",
+            "Warm Analog Pad",
         ],
     },
     Category {
@@ -237,8 +237,8 @@ pub static CATEGORIES: &[Category] = &[
         ],
     },
     Category {
-        name: "Vintage Mellotron",
-        instrument: Some("Mellotron"),
+        name: "Tape Keys",
+        instrument: Some("Tape Keys"),
         fx: &["Channel EQ", "Space D"],
         patches: &["Tape Choir", "Tape Flutes", "Tape Strings"],
     },
@@ -250,19 +250,19 @@ pub static CATEGORIES: &[Category] = &[
     },
     Category {
         name: "Arpeggiator",
-        instrument: Some("Alchemy"),
+        instrument: Some("Alchemist"),
         fx: SYNTH_FX,
         patches: &["Bouncing Arp", "Gated Pluck Arp", "Rising Sequence"],
     },
     Category {
         name: "Cinematic",
-        instrument: Some("Alchemy"),
+        instrument: Some("Alchemist"),
         fx: SYNTH_FX,
         patches: &["Dark Atmosphere", "Epic Riser", "Tension Drone"],
     },
     Category {
         name: "Legacy",
-        instrument: Some("ES2"),
+        instrument: Some("Synthesizer"),
         fx: EQ_COMP,
         patches: &["Analog Brass", "Classic Pluck", "Retro Lead"],
     },
@@ -364,7 +364,7 @@ pub fn pack_id_matches_category(pack_id: &str, cat_name: &str) -> bool {
                 | "Vintage Electric Piano"
                 | "Vintage Clav"
                 | "Vintage B3 Organ"
-                | "Vintage Mellotron"
+                | "Tape Keys"
         ),
         "salamander-drumkit-v1" => matches!(cat_name, "Drum Kit" | "Percussion"),
         "versilian-chamber-orchestra-2" => {
@@ -1311,7 +1311,10 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
 
         let cat_items: Vec<String> = visible_cats
             .iter()
-            .map(|&ci| tr(CATEGORIES[ci].name).to_string())
+            .map(|&ci| match CATEGORIES[ci].name {
+                "Quick Sampler" => tr("Sample Player").to_owned(),
+                name => tr(name).to_owned(),
+            })
             .collect();
         let sel_row = v
             .category
@@ -1597,7 +1600,7 @@ mod tests {
         load_patch(&mut p, &mut v, synth, 0);
         let t = &p.tracks[0];
         assert_eq!(t.name, CATEGORIES[synth].patches[0]);
-        assert_eq!(t.instrument, Some("Alchemy"));
+        assert_eq!(t.instrument, Some("Alchemist"));
         assert_eq!(
             t.inserts,
             crate::model::inserts_from_names(CATEGORIES[synth].fx)

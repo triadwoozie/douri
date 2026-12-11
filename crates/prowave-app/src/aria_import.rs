@@ -801,6 +801,7 @@ voice_parts:
                 vel: 100,
                 lyric: crate::lyrics::Lyric::new("か"),
                 aria_id: Some(id),
+                expression: Default::default(),
                 ..Default::default()
             }],
             aria: Some(part),

@@ -771,7 +771,7 @@ fn flex_marker_under(p: &Project, t: usize, r: usize, full: Rect, x: f32) -> Opt
         .map(|i| (i, secs))
 }
 
-/// A double-click on region `r` of track `t` with Flex Time: on a marker it removes it,
+/// A double-click on region `r` of track `t` with Time Stretch: on a marker it removes it,
 /// elsewhere it adds one where the pointer is (Logic: click to add a Flex marker,
 /// double-click it to remove it). The message to show when the edit changed.
 fn flex_double_click(
@@ -1767,7 +1767,7 @@ fn region_items(
                 picked,
             );
         });
-        ui.menu_button(tr("Flex Time"), |ui| {
+        ui.menu_button(tr("Time Stretch"), |ui| {
             ui.menu_button(tr("Flex Mode"), |ui| {
                 for mode in prowave_engine::FlexMode::ALL {
                     pick(
@@ -1801,7 +1801,7 @@ fn region_items(
                 picked,
             );
         });
-        ui.menu_button(tr("Flex Pitch"), |ui| {
+        ui.menu_button(tr("Pitch Editing"), |ui| {
             pick(
                 ui,
                 tr("Open in Pitch Editor"),
@@ -1818,7 +1818,7 @@ fn region_items(
             );
             pick(
                 ui,
-                tr("Create MIDI Track from Flex Pitch"),
+                tr("Create MIDI Track from Pitch Editing"),
                 "",
                 CtxAction::Flex(ti, ri, crate::flex_edit::Command::MidiFromPitch),
                 picked,
@@ -1834,6 +1834,13 @@ fn region_items(
                 pick(ui, label, "", CtxAction::FlexKeepFormants(ti, ri), picked);
             }
         });
+        pick(
+            ui,
+            tr("Convert Drum Transients to MIDI"),
+            "",
+            CtxAction::Flex(ti, ri, crate::flex_edit::Command::MidiFromDrums),
+            picked,
+        );
         pick(
             ui,
             tr("Reverse Region"),
@@ -4098,7 +4105,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
             }
             let fade_tool = v.tool == TrackTool::Fade && p.tracks[ti].kind == TrackKind::Audio;
             // A Flex marker under the pointer: grabbing it stretches the sound; it does not
-            // move the region (Logic's Flex Time).
+            // move the region (Logic's Time Stretch).
             let flex_hover = if fade_tool {
                 None
             } else {
@@ -5629,7 +5636,7 @@ mod flex_marker_tests {
     use std::sync::{Arc, OnceLock};
 
     /// A project with one audio track: a two-second sound on a two-bar region at bar 1, with
-    /// Flex Time on and one marker halfway (one second in).
+    /// Time Stretch on and one marker halfway (one second in).
     fn project_with_marker() -> Project {
         let mut p = Project::empty();
         p.tracks.clear();

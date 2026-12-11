@@ -109,6 +109,24 @@ fn pack_midi(ev: &crate::MidiEvent) -> [u32; 2] {
             (4u32 << 24) | ((channel as u32 & 0xFF) << 16) | (time & 0xFFFF),
             pressure as u32,
         ],
+        crate::MidiEvent::NoteExpression {
+            time,
+            channel,
+            note,
+            kind,
+            value,
+        } => {
+            use crate::NoteExpressionKind::*;
+            let kind = match kind {
+                Tuning => 5,
+                Brightness => 6,
+                Pressure => 7,
+            };
+            [
+                (kind << 24) | (u32::from(channel) << 16) | (time & 0xFFFF),
+                u32::from(note) | (u32::from(value as u16) << 8),
+            ]
+        }
     }
 }
 
@@ -144,6 +162,17 @@ fn unpack_midi(packed: [u32; 2]) -> Option<crate::MidiEvent> {
             time,
             channel,
             pressure: (packed[1] & 0xFF) as u8,
+        }),
+        5..=7 => Some(crate::MidiEvent::NoteExpression {
+            time,
+            channel,
+            note: (packed[1] & 0xFF) as u8,
+            kind: match kind {
+                5 => crate::NoteExpressionKind::Tuning,
+                6 => crate::NoteExpressionKind::Brightness,
+                _ => crate::NoteExpressionKind::Pressure,
+            },
+            value: (packed[1] >> 8) as i16,
         }),
         _ => None,
     }

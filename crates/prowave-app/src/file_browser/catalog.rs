@@ -125,7 +125,9 @@ impl Kind {
         Some(match ext.as_str() {
             "logicx" | "band" => Self::Project,
             "ust" | "ustx" => Self::Vocal,
-            "sfz" | "exs" | "sf2" | "sf3" => Self::Instrument,
+            "sfz" | "exs" | "sf2" | "sf3" | "sbk" | "ebk" | "akp" | "pgm" | "xpm" | "gig" => {
+                Self::Instrument
+            }
             "json" if user_loop => Self::Loop,
             _ if prowave_project::EXTENSIONS.contains(&ext.as_str()) => Self::Project,
             _ if import::is_audio_path(path) || crate::rex_import::is_supported_path(path) => {

@@ -20,6 +20,7 @@ fn main() {
             pitch: *p,
             vel: 100,
             track: 0,
+            ..NoteEvent::default()
         })
         .collect();
     e.send(Command::SetSong(Box::new(Song::new(

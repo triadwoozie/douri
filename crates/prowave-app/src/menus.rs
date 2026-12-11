@@ -101,7 +101,7 @@ const SUBMENUS: &[(&str, &[&str])] = &[
             "Audio…",
             "MIDI…",
             "Appearance…",
-            "Logic-style Key Commands…",
+            "Key Commands…",
             "MCP Server…",
             "Advanced…",
             "Plug-In Manager…",
@@ -112,13 +112,15 @@ const SUBMENUS: &[(&str, &[&str])] = &[
         "Import",
         &[
             "Audio File…",
+            crate::otio::IMPORT_MARKERS,
+            crate::otio::IMPORT_AUDIO,
             "Paint Image to Audio…",
             "MIDI File…",
             "MusicXML Score…",
             "Guitar Pro…",
             "Hydrogen Song…",
             "REX Loop…",
-            "LogicX Project (Preview)…",
+            ".logicx Project (Preview)…",
             "Other Projects…",
         ],
     ),
@@ -130,6 +132,7 @@ const SUBMENUS: &[(&str, &[&str])] = &[
             "All Tracks as Audio Files…",
             "Score as MusicXML…",
             "Project as AAF…",
+            crate::otio::EXPORT,
         ],
     ),
     (
@@ -189,7 +192,7 @@ const SUBMENUS: &[(&str, &[&str])] = &[
     ("I/O Buffer Size", BUFFER_SIZES),
     ("Process Buffer", &["Small", "Medium", "Large"]),
     (
-        "Space Designer",
+        "Convolution Reverb",
         &[
             "Show",
             "Mastering Glue - Small Room",
@@ -409,7 +412,7 @@ const MIX: &[&str] = &[
     "Eclipsa Audio…",
     "Spatial Panner…",
     "-",
-    "Space Designer",
+    "Convolution Reverb",
     "-",
     "Bounce",
     "Export",
@@ -481,7 +484,7 @@ const VIEW: &[&str] = &[
 ];
 const SETTINGS: &[&str] = &[
     "Appearance…",
-    "Logic-style Key Commands…",
+    "Key Commands…",
     "MCP Server…",
     "Advanced…",
     "Plug-In Manager…",
@@ -513,7 +516,7 @@ const HELP: &[&str] = &[
     crate::manual_viewer::COMMAND,
     "Quick Help",
     "Quick Help Window",
-    "Logic-style Key Commands…",
+    "Key Commands…",
     "-",
     "Language",
     "-",
@@ -789,7 +792,7 @@ pub(crate) fn shortcut_with_profile(
     }
 }
 
-/// Whether track `t` has a Space Designer or has room for one.
+/// Whether track `t` has a Convolution Reverb or has room for one.
 fn space_designer_room(t: &crate::model::Track) -> bool {
     t.kind != TrackKind::Vca
         && (t.inserts.len() < prowave_engine::MAX_INSERTS
@@ -798,7 +801,7 @@ fn space_designer_room(t: &crate::model::Track) -> bool {
                 .any(|i| i.kind == prowave_engine::FxKind::Reverb))
 }
 
-/// Whether the master bus has a Space Designer or room for one.
+/// Whether the master bus has a Convolution Reverb or room for one.
 fn master_has_room(p: &Project) -> bool {
     p.master_inserts.len() < prowave_engine::MAX_INSERTS
         || p.master_inserts
@@ -806,7 +809,7 @@ fn master_has_room(p: &Project) -> bool {
             .any(|i| i.kind == prowave_engine::FxKind::Reverb)
 }
 
-/// Opens the Space Designer in `inserts` (adding one when there is none) as the effect window of
+/// Opens the Convolution Reverb in `inserts` (adding one when there is none) as the effect window of
 /// strip `strip`, set to mastering preset `preset` if given.
 fn show_space_designer(
     inserts: &mut Vec<crate::model::Insert>,
@@ -953,6 +956,9 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
             .iter()
             .any(|t| t.regions.iter().any(|r| !r.notes.is_empty())),
         "Project as AAF…" => s.aaf_export.is_none() && crate::aaf_export::available(p),
+        crate::otio::IMPORT_MARKERS | crate::otio::IMPORT_AUDIO | crate::otio::EXPORT => {
+            !s.otio_file.busy()
+        }
         "Undo History…" => true,
         // File > Import > Audio File…: any audio file the engine can read.
         "Audio File…" | "Paint Image to Audio…" => true,
@@ -963,7 +969,7 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
         | "Guitar Pro…"
         | "Hydrogen Song…"
         | "REX Loop…"
-        | "LogicX Project (Preview)…" => true,
+        | ".logicx Project (Preview)…" => true,
         // File > Bounce > Project or Section…: something must be there to bounce, and one
         // bounce at a time.
         "Project or Section…" => !s.bouncing && p.tracks.iter().any(|t| !t.regions.is_empty()),
@@ -1775,14 +1781,14 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
             s.bottom = Bottom::PianoRoll;
         }
         "MIDI FX…" => s.show_midi_fx = !s.show_midi_fx,
-        // Mix > Space Designer > Show: the window of the selected track's Space Designer.
+        // Mix > Convolution Reverb > Show: the window of the selected track's Convolution Reverb.
         "Show" => {
             let ti = p.selected_track;
             if let Some(t) = p.tracks.get_mut(ti) {
                 show_space_designer(&mut t.inserts, s, ti, None);
             }
         }
-        // The mastering presets: a Space Designer on Stereo Out, set to the preset.
+        // The mastering presets: a Convolution Reverb on Stereo Out, set to the preset.
         "Mastering Glue - Small Room" | "Mastering Plate - Vocal Sheen" | "Mastering Wide Hall" => {
             let preset = crate::space_designer_ui::MASTERING_PRESETS
                 .iter()
@@ -1791,12 +1797,18 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
         }
         "MIDI File…" => s.midi_cmd = Some(crate::midi_file::MidiCmd::Import),
         "Audio File…" => s.import_audio_cmd = true,
+        crate::otio::IMPORT_MARKERS | crate::otio::IMPORT_AUDIO => {
+            s.otio_file.queued = Some(crate::otio::FileCommand::Import {
+                audio: label == crate::otio::IMPORT_AUDIO,
+            });
+        }
+        crate::otio::EXPORT => s.otio_file.queued = Some(crate::otio::FileCommand::Export),
         "Paint Image to Audio…" => s.inkwave.pick = true,
         "MusicXML Score…" => s.import_cmd = Some(crate::score_import::ImportCmd::MusicXml),
         "Guitar Pro…" => s.import_cmd = Some(crate::score_import::ImportCmd::GuitarPro),
         "Hydrogen Song…" => s.import_cmd = Some(crate::score_import::ImportCmd::Hydrogen),
         "REX Loop…" => s.import_cmd = Some(crate::score_import::ImportCmd::Rex),
-        "LogicX Project (Preview)…" => {
+        ".logicx Project (Preview)…" => {
             s.import_cmd = Some(crate::score_import::ImportCmd::LogicX)
         }
         "Other Projects…" => s.open_band_cmd = true,
@@ -2169,11 +2181,7 @@ fn recent_items(ui: &mut egui::Ui, s: &mut crate::UiState, look: &Look) {
 }
 
 fn alloy_sync_menu_label(s: &crate::UiState) -> String {
-    let status_text = match s.alloy_sync.status() {
-        crate::alloy_sync::SyncStatus::Disconnected => tr("Disconnected"),
-        crate::alloy_sync::SyncStatus::Listening => tr("Listening"),
-        crate::alloy_sync::SyncStatus::Synced => tr("Synced"),
-    };
+    let status_text = crate::alloy_sync::status_label(s.alloy_sync.status());
     format!("{} ({status_text})", tr("Alloy Sync"))
 }
 
@@ -2202,6 +2210,13 @@ fn entries(ui: &mut egui::Ui, items: &[&str], p: &mut Project, s: &mut crate::Ui
             egui::containers::menu::SubMenu::new().show(ui, &resp, |ui| recent_items(ui, s, look));
             continue;
         }
+        if it == "Alloy Sync" {
+            let resp = row(ui, &alloy_sync_menu_label(s), true, false, None, true, look);
+            egui::containers::menu::SubMenu::new().show(ui, &resp, |ui| {
+                crate::alloy_sync::sync_controls(ui, p, s);
+            });
+            continue;
+        }
         if let Some(children) = submenu(it) {
             let on = children.iter().any(|c| enabled(c, p, s));
             let resp = row(ui, tr(it), on, false, None, true, look);
@@ -2215,12 +2230,7 @@ fn entries(ui: &mut egui::Ui, items: &[&str], p: &mut Project, s: &mut crate::Ui
             crate::key_commands::format_shortcut(&k, crate::key_commands::is_mac_keyboard())
         });
         let (on, check) = (enabled(it, p, s), checked(it, p, s));
-        let display = if it == "Alloy Sync" {
-            alloy_sync_menu_label(s)
-        } else {
-            tr(it).to_string()
-        };
-        if row(ui, &display, on, check, key, false, look).clicked() {
+        if row(ui, tr(it), on, check, key, false, look).clicked() {
             apply(it, p, s);
             ui.close();
         }
@@ -2517,6 +2527,7 @@ mod tests {
                         s.open_band_cmd,
                         s.import_cmd,
                         s.inkwave.pick,
+                        s.otio_file.queued,
                     ),
                 ),
                 (
@@ -2719,7 +2730,7 @@ mod tests {
             .position(|i| i.kind == FxKind::Reverb);
         assert!(
             slot.is_some(),
-            "Show adds a Space Designer when there is none"
+            "Show adds a Convolution Reverb when there is none"
         );
         assert_eq!(s.mixer.fx_window, slot.map(|k| (1, k)));
         // A mastering preset goes on Stereo Out and sets the whole effect: a quiet wet level,
@@ -2730,7 +2741,7 @@ mod tests {
         {
             assert!(enabled(label, &p, &s));
             apply(label, &mut p, &mut s);
-            assert_eq!(p.master_inserts.len(), 1, "one Space Designer, reused");
+            assert_eq!(p.master_inserts.len(), 1, "one Convolution Reverb, reused");
             assert_eq!(s.mixer.fx_window, Some((crate::mixer::MASTER_STRIP, 0)));
             let params = p.master_inserts[0].params;
             assert_eq!(params, crate::space_designer_ui::mastering_preset(i));

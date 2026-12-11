@@ -114,20 +114,26 @@ fn flex_from_doc(d: &prowave_project::FlexDoc, original: AudioFile) -> crate::fl
 }
 
 pub(crate) fn builtin_name(s: &str) -> Option<&'static str> {
+    match s {
+        "Alchemy" => return Some("Alchemist"),
+        "Mellotron" | "Vintage Mellotron" => return Some("Tape Keys"),
+        "Space D" => return Some("Convolution Reverb"),
+        _ => (),
+    }
     if let Some((k, _)) = crate::score::KEYS.iter().find(|(k, _)| *k == s) {
         return Some(k);
     }
     const EXTRA: &[&str] = &[
         "E-Piano",
         "Sampler",
-        "Alchemy",
+        "Alchemist",
         "Drum Kit",
         "Drum Machine",
         "Tape Delay",
         "Channel EQ",
         "Compressor",
         "Chorus",
-        "Space D",
+        "Convolution Reverb",
         "MultiMeter",
         "Cmaj",
         "Cmin",
@@ -154,7 +160,7 @@ pub(crate) fn builtin_name(s: &str) -> Option<&'static str> {
     None
 }
 
-/// Logic's longest project: 9999 bars.
+/// Maximum supported project length in bars.
 const MAX_BARS: f32 = 9999.0;
 /// Longest note / latest note start inside a region, in beats.
 const MAX_BEATS: f32 = MAX_BARS * 99.0 * 4.0;
@@ -490,295 +496,324 @@ fn register_audio(
         .clone()
 }
 
+fn track_document(
+    t: &Track,
+    by_source: &mut HashMap<PathBuf, String>,
+    media: &mut Vec<MediaFile>,
+    include_regions: bool,
+) -> TrackDoc {
+    let mut track = TrackDoc {
+        name: t.name.clone(),
+        kind: kind_to_doc(t.kind),
+        color: [t.color.r(), t.color.g(), t.color.b()],
+        mute: t.mute,
+        solo: t.solo,
+        volume_db: t.volume_db,
+        pan: t.pan,
+        surround_pan: t.surround_pan,
+        inserts: t.inserts.iter().map(|s| s.name().to_string()).collect(),
+        fx: t.inserts.iter().map(insert_doc).collect(),
+        sends: t
+            .sends
+            .iter()
+            .filter_map(|s| {
+                Some(prowave_project::SendDoc {
+                    bus: s.bus?,
+                    level: s.level,
+                    pre: s.pre,
+                })
+            })
+            .collect(),
+        auto_mode: t.auto.mode.label().into(),
+        auto_volume: points_to_doc(&t.auto.volume),
+        auto_pan: points_to_doc(&t.auto.pan),
+        auto_fx: t
+            .auto
+            .fx
+            .iter()
+            .map(|l| prowave_project::AutoFxDoc {
+                slot: l.slot,
+                param: l.param,
+                points: points_to_doc(&l.points),
+            })
+            .collect(),
+        auto_send: t
+            .auto
+            .sends
+            .iter()
+            .map(|l| prowave_project::AutoSendDoc {
+                slot: l.slot,
+                points: points_to_doc(&l.points),
+            })
+            .collect(),
+        group: t.group,
+        instrument: t.instrument.map(str::to_string),
+        category: t.category.map(str::to_string),
+        transpose: t.params.transpose,
+        velocity: t.params.velocity,
+        key_limit: t.params.key_limit,
+        vel_limit: t.params.vel_limit,
+        delay_ms: t.params.delay_ms,
+        no_transpose: t.params.no_transpose,
+        no_reset: t.params.no_reset,
+        send_bus: t.sends.first().and_then(|s| s.bus),
+        send_level: t.sends.first().map_or(0.0, |s| s.level),
+        send_pre: t.sends.first().is_some_and(|s| s.pre),
+        height: t.height,
+        indent: t.indent,
+        folded: t.folded,
+        summing_stack: t.summing_stack,
+        vca: t.vca,
+        midi_port: t.midi_port.clone(),
+        midi_channel: t.midi_channel,
+        midi_program: t.midi_program,
+        midi_bank: t.midi_bank,
+        soundfont: t.soundfont.as_ref().map(|s| s.path.clone()),
+        soundfont_bank: t.soundfont.as_ref().map_or(0, |s| s.bank),
+        soundfont_program: t.soundfont.as_ref().map_or(0, |s| s.program),
+        sampler: t.sampler.as_ref().map(sampler_doc),
+        epiano: t.epiano.map(|e| e.params.to_vec()),
+        drums: t.drums.as_ref().map(drums_doc),
+        bass808: t.bass808.as_ref().map(|b| prowave_project::Bass808Doc {
+            sample: b.sample.clone(),
+            root_hz: b.root_hz,
+            params: (0..prowave_engine::bass808::BASS808_PARAMS.len())
+                .filter_map(|i| b.params.get(i))
+                .collect(),
+        }),
+        marbble_instrument: t.marbble_inst.as_ref().map(|instrument| {
+            prowave_project::StudioInstrumentDoc {
+                id: instrument.id.clone(),
+                params: instrument.params.clone(),
+                ..Default::default()
+            }
+        }),
+        studio_instrument: t.studio_inst.clone(),
+        instrument_bypass: t.instrument_bypass,
+        hosted_instrument: if t.hosted_instrument != 0 {
+            crate::hosted_plugins::info(t.hosted_instrument).map(|info| {
+                prowave_project::PluginDoc {
+                    format: info.format.name().into(),
+                    id: info.id,
+                    name: info.name,
+                    vendor: info.vendor,
+                    path: info.path.to_string_lossy().into_owned(),
+                    state: crate::hosted_plugins::state(t.hosted_instrument)
+                        .map(|state| hex(&state))
+                        .unwrap_or_default(),
+                    ..Default::default()
+                }
+            })
+        } else {
+            None
+        },
+        deepwater: t.deepwater.as_ref().map(|d| prowave_project::DeepwaterDoc {
+            sample: d.sample.clone().unwrap_or_default(),
+            params: d.params.to_vec(),
+        }),
+        icon: t.icon.map(|k| k.name().to_string()),
+        input: match t.input {
+            InputSource::Mono(c) | InputSource::Stereo(c) => c,
+        },
+        input_stereo: matches!(t.input, InputSource::Stereo(_)),
+        output: t.output,
+        aux_bus: t.aux_bus,
+        groove: t.params.groove,
+        follow_groove: t.params.follow_groove,
+        midi_fx: t
+            .midi_fx
+            .iter()
+            .map(|s| MidiFxDoc {
+                kind: s.fx.name().into(),
+                on: s.on,
+                settings: s.fx.numbers(),
+                script: match &s.fx {
+                    crate::midi_fx::MidiFx::Scripter { source } => source.clone(),
+                    _ => String::new(),
+                },
+            })
+            .collect(),
+        macro_midi_cc: t
+            .macro_midi_cc
+            .iter()
+            .any(Option::is_some)
+            .then_some(t.macro_midi_cc),
+        au_instrument: t.au_instrument.as_ref().map(plugin_doc),
+        au_effects: t.au_effects.iter().map(plugin_doc).collect(),
+        hidden: t.hidden,
+        regions: t
+            .regions
+            .iter()
+            .chain(t.live_cells.iter().map(|(_, r)| r.as_ref()))
+            .take(if include_regions { usize::MAX } else { 0 })
+            .map(|r| RegionDoc {
+                name: r.name.clone(),
+                start_bar: r.start_bar,
+                len_bars: r.len_bars,
+                audio_source: String::new(),
+                notes: r
+                    .notes
+                    .iter()
+                    .map(|n| NoteDoc {
+                        start: n.start,
+                        len: n.len,
+                        pitch: n.pitch,
+                        vel: n.vel,
+                        mute: n.mute,
+                        lyric: n.lyric.as_str().to_string(),
+                        expression: (!n.expression.is_empty()).then_some(n.expression.points()),
+                    })
+                    .collect(),
+                controls: r
+                    .controls
+                    .iter()
+                    .map(|c| ControlDoc {
+                        start: c.start,
+                        num: c.num,
+                        val: c.val,
+                    })
+                    .collect(),
+                takes: r.folder.as_ref().map_or_else(Vec::new, |f| {
+                    f.takes
+                        .iter()
+                        .map(|t| TakeDoc {
+                            notes: t
+                                .notes
+                                .iter()
+                                .map(|n| NoteDoc {
+                                    start: n.start,
+                                    len: n.len,
+                                    pitch: n.pitch,
+                                    vel: n.vel,
+                                    mute: n.mute,
+                                    lyric: n.lyric.as_str().to_string(),
+                                    expression: (!n.expression.is_empty())
+                                        .then_some(n.expression.points()),
+                                })
+                                .collect(),
+                            controls: t
+                                .controls
+                                .iter()
+                                .map(|c| ControlDoc {
+                                    start: c.start,
+                                    num: c.num,
+                                    val: c.val,
+                                })
+                                .collect(),
+                            audio: t
+                                .audio
+                                .iter()
+                                .map(|take| {
+                                    let (frame, frames) = take.audio.part();
+                                    prowave_project::AudioTakeDoc {
+                                        media: register_audio(&take.audio.file, by_source, media),
+                                        start: take.start,
+                                        end: take.end,
+                                        frame,
+                                        frames,
+                                    }
+                                })
+                                .collect(),
+                        })
+                        .collect()
+                }),
+                comp: r.folder.as_ref().map_or_else(Vec::new, |f| {
+                    f.comp
+                        .iter()
+                        .map(|s| CompDoc {
+                            start: s.start,
+                            end: s.end,
+                            take: s.take as u32,
+                        })
+                        .collect()
+                }),
+                // A Flex edit is saved as the recording plus the edit, never the sound
+                // made from it.
+                // An Aria region's sound is made from its notes and words, so only those
+                // are saved.
+                audio: r.audio.as_ref().filter(|_| r.aria.is_none()).map(|a| {
+                    let file = a.flex.as_ref().map_or(&a.file, |f| &f.original);
+                    register_audio(file, by_source, media)
+                }),
+                flex: r.audio.as_ref().and_then(|a| a.flex.as_ref()).map(|f| {
+                    prowave_project::FlexDoc {
+                        mode: f.mode.name().into(),
+                        markers: f.markers.iter().map(|m| [m.src, m.dst]).collect(),
+                        pitch: f
+                            .pitch
+                            .iter()
+                            .map(|p| prowave_project::FlexPitchDoc {
+                                start: p.start,
+                                end: p.end,
+                                semitones: p.semitones,
+                            })
+                            .collect(),
+                        melody: f.melody.as_ref().map(crate::pitch_editor::to_doc),
+                        keep_formants: f.keep_formants,
+                    }
+                }),
+                aria: r.aria.as_ref().map(|a| aria_to_doc(a, &r.notes)),
+                audio_start: r.audio.as_ref().map_or(0, |a| a.start_frame),
+                audio_frames: r.audio.as_ref().and_then(|a| a.len_frames),
+                mute: r.params.mute,
+                quantize: r.params.quantize,
+                transpose: r.params.transpose,
+                velocity: r.params.velocity,
+                gain_db: r.params.gain_db,
+                fade_in: r.params.fade_in,
+                fade_out: r.params.fade_out,
+                fade_curve: curve_name(r.params.fade_curve).into(),
+                reverse: r.params.reverse,
+                offset_secs: r
+                    .audio
+                    .as_ref()
+                    .and_then(|a| a.flex.as_ref())
+                    .map_or(r.params.offset_secs, |f| {
+                        f.target_offset(r.params.offset_secs)
+                    }),
+                crossfade: r.params.crossfade,
+                loop_beats: r.params.loop_beats,
+                q_swing: r.params.q_swing,
+                color: r.params.color.map(|c| [c.r(), c.g(), c.b()]),
+                q_velocity: r.params.q_velocity,
+                q_length: r.params.q_length,
+                q_flam: r.params.q_flam,
+                q_range: r.params.q_range,
+                q_strength: r.params.q_strength,
+                pattern: match r.generated.as_ref().map(|g| &g.source) {
+                    Some(Generator::Pattern(p)) => Some(pattern_to_doc(p)),
+                    _ => None,
+                },
+                drummer: match r.generated.as_ref().map(|g| &g.source) {
+                    Some(Generator::Drummer(d)) => Some(drummer_to_doc(d)),
+                    _ => None,
+                },
+                session_player: match r.generated.as_ref().map(|g| &g.source) {
+                    Some(Generator::Session(sp)) => serde_json::to_string(sp).ok(),
+                    _ => None,
+                },
+            })
+            .collect(),
+        live_cells: Vec::new(),
+    };
+    if include_regions {
+        track.live_cells = t
+            .live_cells
+            .iter()
+            .zip(track.regions.drain(t.regions.len()..))
+            .map(|((scene, _), clip)| prowave_project::LiveCellDoc { scene, clip })
+            .collect();
+    }
+    track
+}
+
 pub fn to_doc(p: &Project) -> (ProjectDoc, Vec<MediaFile>) {
-    let mut media: Vec<MediaFile> = Vec::new();
-    let mut by_source: HashMap<PathBuf, String> = HashMap::new();
+    let mut media = Vec::new();
+    let mut by_source = HashMap::new();
     let tracks = p
         .tracks
         .iter()
-        .map(|t| {
-            let mut track = TrackDoc {
-                name: t.name.clone(),
-                kind: kind_to_doc(t.kind),
-                color: [t.color.r(), t.color.g(), t.color.b()],
-                mute: t.mute,
-                solo: t.solo,
-                volume_db: t.volume_db,
-                pan: t.pan,
-                inserts: t.inserts.iter().map(|s| s.name().to_string()).collect(),
-                fx: t.inserts.iter().map(insert_doc).collect(),
-                sends: t
-                    .sends
-                    .iter()
-                    .filter_map(|s| {
-                        Some(prowave_project::SendDoc {
-                            bus: s.bus?,
-                            level: s.level,
-                            pre: s.pre,
-                        })
-                    })
-                    .collect(),
-                auto_mode: t.auto.mode.label().into(),
-                auto_volume: points_to_doc(&t.auto.volume),
-                auto_pan: points_to_doc(&t.auto.pan),
-                auto_fx: t
-                    .auto
-                    .fx
-                    .iter()
-                    .map(|l| prowave_project::AutoFxDoc {
-                        slot: l.slot,
-                        param: l.param,
-                        points: points_to_doc(&l.points),
-                    })
-                    .collect(),
-                auto_send: t
-                    .auto
-                    .sends
-                    .iter()
-                    .map(|l| prowave_project::AutoSendDoc {
-                        slot: l.slot,
-                        points: points_to_doc(&l.points),
-                    })
-                    .collect(),
-                group: t.group,
-                instrument: t.instrument.map(str::to_string),
-                category: t.category.map(str::to_string),
-                transpose: t.params.transpose,
-                velocity: t.params.velocity,
-                key_limit: t.params.key_limit,
-                vel_limit: t.params.vel_limit,
-                delay_ms: t.params.delay_ms,
-                no_transpose: t.params.no_transpose,
-                no_reset: t.params.no_reset,
-                send_bus: t.sends.first().and_then(|s| s.bus),
-                send_level: t.sends.first().map_or(0.0, |s| s.level),
-                send_pre: t.sends.first().is_some_and(|s| s.pre),
-                height: t.height,
-                indent: t.indent,
-                folded: t.folded,
-                summing_stack: t.summing_stack,
-                vca: t.vca,
-                midi_port: t.midi_port.clone(),
-                midi_channel: t.midi_channel,
-                midi_program: t.midi_program,
-                midi_bank: t.midi_bank,
-                soundfont: t.soundfont.as_ref().map(|s| s.path.clone()),
-                soundfont_bank: t.soundfont.as_ref().map_or(0, |s| s.bank),
-                soundfont_program: t.soundfont.as_ref().map_or(0, |s| s.program),
-                sampler: t.sampler.as_ref().map(sampler_doc),
-                epiano: t.epiano.map(|e| e.params.to_vec()),
-                drums: t.drums.as_ref().map(drums_doc),
-                studio_instrument: t.studio_inst.clone(),
-                instrument_bypass: t.instrument_bypass,
-                hosted_instrument: if t.hosted_instrument != 0 {
-                    crate::hosted_plugins::info(t.hosted_instrument).map(|info| {
-                        prowave_project::PluginDoc {
-                            format: info.format.name().into(),
-                            id: info.id,
-                            name: info.name,
-                            vendor: info.vendor,
-                            path: info.path.to_string_lossy().into_owned(),
-                            state: crate::hosted_plugins::state(t.hosted_instrument)
-                                .map(|state| hex(&state))
-                                .unwrap_or_default(),
-                            ..Default::default()
-                        }
-                    })
-                } else {
-                    None
-                },
-                deepwater: t.deepwater.as_ref().map(|d| prowave_project::DeepwaterDoc {
-                    sample: d.sample.clone().unwrap_or_default(),
-                    params: d.params.to_vec(),
-                }),
-                icon: t.icon.map(|k| k.name().to_string()),
-                input: match t.input {
-                    InputSource::Mono(c) | InputSource::Stereo(c) => c,
-                },
-                input_stereo: matches!(t.input, InputSource::Stereo(_)),
-                output: t.output,
-                aux_bus: t.aux_bus,
-                groove: t.params.groove,
-                follow_groove: t.params.follow_groove,
-                midi_fx: t
-                    .midi_fx
-                    .iter()
-                    .map(|s| MidiFxDoc {
-                        kind: s.fx.name().into(),
-                        on: s.on,
-                        settings: s.fx.numbers(),
-                        script: match &s.fx {
-                            crate::midi_fx::MidiFx::Scripter { source } => source.clone(),
-                            _ => String::new(),
-                        },
-                    })
-                    .collect(),
-                au_instrument: t.au_instrument.as_ref().map(plugin_doc),
-                au_effects: t.au_effects.iter().map(plugin_doc).collect(),
-                hidden: t.hidden,
-                regions: t
-                    .regions
-                    .iter()
-                    .chain(t.live_cells.iter().map(|(_, r)| r.as_ref()))
-                    .map(|r| RegionDoc {
-                        name: r.name.clone(),
-                        start_bar: r.start_bar,
-                        len_bars: r.len_bars,
-                        audio_source: String::new(),
-                        notes: r
-                            .notes
-                            .iter()
-                            .map(|n| NoteDoc {
-                                start: n.start,
-                                len: n.len,
-                                pitch: n.pitch,
-                                vel: n.vel,
-                                mute: n.mute,
-                                lyric: n.lyric.as_str().to_string(),
-                            })
-                            .collect(),
-                        controls: r
-                            .controls
-                            .iter()
-                            .map(|c| ControlDoc {
-                                start: c.start,
-                                num: c.num,
-                                val: c.val,
-                            })
-                            .collect(),
-                        takes: r.folder.as_ref().map_or_else(Vec::new, |f| {
-                            f.takes
-                                .iter()
-                                .map(|t| TakeDoc {
-                                    notes: t
-                                        .notes
-                                        .iter()
-                                        .map(|n| NoteDoc {
-                                            start: n.start,
-                                            len: n.len,
-                                            pitch: n.pitch,
-                                            vel: n.vel,
-                                            mute: n.mute,
-                                            lyric: n.lyric.as_str().to_string(),
-                                        })
-                                        .collect(),
-                                    controls: t
-                                        .controls
-                                        .iter()
-                                        .map(|c| ControlDoc {
-                                            start: c.start,
-                                            num: c.num,
-                                            val: c.val,
-                                        })
-                                        .collect(),
-                                    audio: t
-                                        .audio
-                                        .iter()
-                                        .map(|take| {
-                                            let (frame, frames) = take.audio.part();
-                                            prowave_project::AudioTakeDoc {
-                                                media: register_audio(
-                                                    &take.audio.file,
-                                                    &mut by_source,
-                                                    &mut media,
-                                                ),
-                                                start: take.start,
-                                                end: take.end,
-                                                frame,
-                                                frames,
-                                            }
-                                        })
-                                        .collect(),
-                                })
-                                .collect()
-                        }),
-                        comp: r.folder.as_ref().map_or_else(Vec::new, |f| {
-                            f.comp
-                                .iter()
-                                .map(|s| CompDoc {
-                                    start: s.start,
-                                    end: s.end,
-                                    take: s.take as u32,
-                                })
-                                .collect()
-                        }),
-                        // A Flex edit is saved as the recording plus the edit, never the sound
-                        // made from it.
-                        // An Aria region's sound is made from its notes and words, so only those
-                        // are saved.
-                        audio: r.audio.as_ref().filter(|_| r.aria.is_none()).map(|a| {
-                            let file = a.flex.as_ref().map_or(&a.file, |f| &f.original);
-                            register_audio(file, &mut by_source, &mut media)
-                        }),
-                        flex: r.audio.as_ref().and_then(|a| a.flex.as_ref()).map(|f| {
-                            prowave_project::FlexDoc {
-                                mode: f.mode.name().into(),
-                                markers: f.markers.iter().map(|m| [m.src, m.dst]).collect(),
-                                pitch: f
-                                    .pitch
-                                    .iter()
-                                    .map(|p| prowave_project::FlexPitchDoc {
-                                        start: p.start,
-                                        end: p.end,
-                                        semitones: p.semitones,
-                                    })
-                                    .collect(),
-                                melody: f.melody.as_ref().map(crate::pitch_editor::to_doc),
-                                keep_formants: f.keep_formants,
-                            }
-                        }),
-                        aria: r.aria.as_ref().map(|a| aria_to_doc(a, &r.notes)),
-                        audio_start: r.audio.as_ref().map_or(0, |a| a.start_frame),
-                        audio_frames: r.audio.as_ref().and_then(|a| a.len_frames),
-                        mute: r.params.mute,
-                        quantize: r.params.quantize,
-                        transpose: r.params.transpose,
-                        velocity: r.params.velocity,
-                        gain_db: r.params.gain_db,
-                        fade_in: r.params.fade_in,
-                        fade_out: r.params.fade_out,
-                        fade_curve: curve_name(r.params.fade_curve).into(),
-                        reverse: r.params.reverse,
-                        offset_secs: r
-                            .audio
-                            .as_ref()
-                            .and_then(|a| a.flex.as_ref())
-                            .map_or(r.params.offset_secs, |f| {
-                                f.target_offset(r.params.offset_secs)
-                            }),
-                        crossfade: r.params.crossfade,
-                        loop_beats: r.params.loop_beats,
-                        q_swing: r.params.q_swing,
-                        color: r.params.color.map(|c| [c.r(), c.g(), c.b()]),
-                        q_velocity: r.params.q_velocity,
-                        q_length: r.params.q_length,
-                        q_flam: r.params.q_flam,
-                        q_range: r.params.q_range,
-                        q_strength: r.params.q_strength,
-                        pattern: match r.generated.as_ref().map(|g| &g.source) {
-                            Some(Generator::Pattern(p)) => Some(pattern_to_doc(p)),
-                            _ => None,
-                        },
-                        drummer: match r.generated.as_ref().map(|g| &g.source) {
-                            Some(Generator::Drummer(d)) => Some(drummer_to_doc(d)),
-                            _ => None,
-                        },
-                        session_player: match r.generated.as_ref().map(|g| &g.source) {
-                            Some(Generator::Session(sp)) => serde_json::to_string(sp).ok(),
-                            _ => None,
-                        },
-                    })
-                    .collect(),
-                live_cells: Vec::new(),
-            };
-            track.live_cells = t
-                .live_cells
-                .iter()
-                .zip(track.regions.drain(t.regions.len()..))
-                .map(|((scene, _), clip)| prowave_project::LiveCellDoc { scene, clip })
-                .collect();
-            track
-        })
+        .map(|t| track_document(t, &mut by_source, &mut media, true))
         .collect();
     let doc = ProjectDoc {
         name: p.name.clone(),
@@ -798,6 +833,13 @@ pub fn to_doc(p: &Project) -> (ProjectDoc, Vec<MediaFile>) {
         count_in: p.count_in,
         notes: p.notes.clone(),
         master_vol: p.master_vol,
+        surround: (p.surround != prowave_engine::surround::Config::default()).then_some(
+            prowave_project::SurroundDoc {
+                channels: p.surround.layout.channels() as u8,
+                binaural: p.surround.binaural,
+                offset: p.surround.offset,
+            },
+        ),
         master_fx: p.master_inserts.iter().map(insert_doc).collect(),
         selected_track: p.selected_track,
         tracks,
@@ -871,6 +913,111 @@ pub fn to_doc(p: &Project) -> (ProjectDoc, Vec<MediaFile>) {
     (doc, media)
 }
 
+pub(crate) const STRIP_EXTENSION: &str = "douri-strip";
+const MAX_STRIP_BYTES: u64 = 32 * 1024 * 1024;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct StripPreset {
+    version: u32,
+    strip: TrackDoc,
+}
+
+pub(crate) fn save_strip(track: &Track, path: &Path) -> Result<(), String> {
+    use std::io::Write as _;
+    let strip = track_document(track, &mut HashMap::new(), &mut Vec::new(), false);
+    let preset = StripPreset {
+        version: 1,
+        strip: TrackDoc {
+            kind: strip.kind,
+            instrument: strip.instrument,
+            category: strip.category,
+            fx: strip.fx,
+            midi_fx: strip.midi_fx,
+            macro_midi_cc: strip.macro_midi_cc,
+            instrument_bypass: strip.instrument_bypass,
+            studio_instrument: strip.studio_instrument,
+            marbble_instrument: strip.marbble_instrument,
+            bass808: strip.bass808,
+            sampler: strip.sampler,
+            soundfont: strip.soundfont,
+            soundfont_bank: strip.soundfont_bank,
+            soundfont_program: strip.soundfont_program,
+            epiano: strip.epiano,
+            drums: strip.drums,
+            deepwater: strip.deepwater,
+            hosted_instrument: strip.hosted_instrument,
+            au_instrument: strip.au_instrument,
+            au_effects: strip.au_effects,
+            ..TrackDoc::default()
+        },
+    };
+    let json = serde_json::to_vec_pretty(&preset).map_err(|e| e.to_string())?;
+    if json.len() as u64 > MAX_STRIP_BYTES {
+        return Err(crate::i18n::tr("Channel Strip Preset is too large").into());
+    }
+    let directory = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut temp = tempfile::NamedTempFile::new_in(directory).map_err(|e| e.to_string())?;
+    temp.write_all(&json).map_err(|e| e.to_string())?;
+    temp.persist(path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub(crate) fn load_strip(
+    track: &mut Track,
+    path: &Path,
+    ctx: &egui::Context,
+) -> Result<(), String> {
+    use std::io::Read as _;
+    let mut json = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|f| f.take(MAX_STRIP_BYTES + 1).read_to_end(&mut json))
+        .map_err(|e| e.to_string())?;
+    if json.len() as u64 > MAX_STRIP_BYTES {
+        return Err(crate::i18n::tr("Channel Strip Preset is too large").into());
+    }
+    let preset: StripPreset = serde_json::from_slice(&json).map_err(|e| e.to_string())?;
+    if preset.version != 1 || kind_to_doc(track.kind) != preset.strip.kind {
+        return Err(crate::i18n::tr("Incompatible Channel Strip Preset").into());
+    }
+    let doc = ProjectDoc {
+        tracks: vec![TrackDoc {
+            regions: Vec::new(),
+            live_cells: Vec::new(),
+            ..preset.strip
+        }],
+        ..ProjectDoc::default()
+    };
+    let (mut loaded, warnings) = from_doc(&doc, path.parent().unwrap_or(Path::new(".")), ctx);
+    if !warnings.is_empty() {
+        return Err(warnings.join("\n"));
+    }
+    let Some(strip) = loaded.tracks.pop() else {
+        return Err(crate::i18n::tr("Incompatible Channel Strip Preset").into());
+    };
+    track.instrument = strip.instrument;
+    track.category = strip.category;
+    track.inserts = strip.inserts;
+    track.midi_fx = strip.midi_fx;
+    track.macro_midi_cc = strip.macro_midi_cc;
+    track.instrument_bypass = strip.instrument_bypass;
+    track.studio_inst = strip.studio_inst;
+    track.marbble_inst = strip.marbble_inst;
+    track.bass808 = strip.bass808;
+    track.sampler = strip.sampler;
+    track.soundfont = strip.soundfont;
+    track.epiano = strip.epiano;
+    track.drums = strip.drums;
+    track.deepwater = strip.deepwater;
+    track.hosted_instrument = strip.hosted_instrument;
+    track.au_instrument = strip.au_instrument;
+    track.au_effects = strip.au_effects;
+    track.auto.fx.clear();
+    Ok(())
+}
+
 /// Builds a project from `doc`; audio regions open their files from `media_dir`. Regions whose
 /// file is missing or unreadable are dropped and reported in the returned warnings.
 /// The take folder of a region document, if it has a sensible one: two or more takes and a
@@ -899,6 +1046,10 @@ fn folder_from_doc(
                     vel: n.vel.clamp(1, 127),
                     mute: n.mute,
                     lyric: crate::lyrics::Lyric::new(&n.lyric),
+                    expression: n
+                        .expression
+                        .map(prowave_engine::note_expression::NoteExpression::new)
+                        .unwrap_or_default(),
                     phoneme: crate::lyrics::Lyric::NONE,
                     aria_id: None,
                 })
@@ -1090,6 +1241,10 @@ pub fn from_doc(doc: &ProjectDoc, media_dir: &Path, ctx: &egui::Context) -> (Pro
                         vel: n.vel.clamp(1, 127),
                         mute: n.mute,
                         lyric: crate::lyrics::Lyric::new(&n.lyric),
+                        expression: n
+                            .expression
+                            .map(prowave_engine::note_expression::NoteExpression::new)
+                            .unwrap_or_default(),
                         phoneme: r
                             .aria
                             .as_ref()
@@ -1170,6 +1325,7 @@ pub fn from_doc(doc: &ProjectDoc, media_dir: &Path, ctx: &egui::Context) -> (Pro
             monitor: false,
             volume_db: t.volume_db.clamp(-60.0, 6.0),
             pan: t.pan.clamp(-1.0, 1.0),
+            surround_pan: t.surround_pan.map(prowave_engine::surround::sanitize),
             inserts: inserts_from_doc(t),
             instrument: t.instrument.as_deref().map(intern),
             regions,
@@ -1203,8 +1359,32 @@ pub fn from_doc(doc: &ProjectDoc, media_dir: &Path, ctx: &egui::Context) -> (Pro
             sampler: sampler_of(t),
             epiano: epiano_of(t),
             drums: drums_of(t),
-            bass808: None,
-            marbble_inst: None,
+            bass808: t.bass808.as_ref().map(|b| {
+                let mut bass = prowave_engine::Bass808Spec {
+                    sample: b.sample.clone(),
+                    root_hz: finite_in(b.root_hz, 0.0, 20_000.0, 0.0),
+                    ..Default::default()
+                };
+                for (i, &value) in b
+                    .params
+                    .iter()
+                    .take(prowave_engine::bass808::BASS808_PARAMS.len())
+                    .enumerate()
+                {
+                    bass.params.set(i, value);
+                }
+                bass
+            }),
+            marbble_inst: t.marbble_instrument.as_ref().and_then(|d| {
+                let info = prowave_engine::marbble_dsp::instrument::find(&d.id)?;
+                let mut instrument = crate::model::MarbbleInstUse::new(&d.id);
+                for p in info.params {
+                    if let Some(value) = d.params.get(&p.id).copied().filter(|v| v.is_finite()) {
+                        instrument.params.insert(p.id, value);
+                    }
+                }
+                Some(instrument)
+            }),
             studio_inst: t.studio_instrument.as_ref().and_then(|instrument| {
                 use prowave_engine::studio_instrument::Kind;
                 if Kind::from_id(&instrument.id).is_some() && t.kind == TrackKindDoc::Instrument {
@@ -1252,6 +1432,10 @@ pub fn from_doc(doc: &ProjectDoc, media_dir: &Path, ctx: &egui::Context) -> (Pro
                     })
                 })
                 .collect(),
+            macro_midi_cc: t
+                .macro_midi_cc
+                .unwrap_or([None; 8])
+                .map(|cc| cc.filter(|&c| c <= 119)),
             au_instrument: t.au_instrument.as_ref().map(plugin_slot),
             au_effects: t.au_effects.iter().map(plugin_slot).collect(),
         });
@@ -1371,6 +1555,13 @@ pub fn from_doc(doc: &ProjectDoc, media_dir: &Path, ctx: &egui::Context) -> (Pro
         .take(crate::side_panes::MAX_NOTES)
         .collect();
     p.master_vol = doc.master_vol.clamp(0.0, 2.0);
+    if let Some(surround) = doc.surround {
+        p.surround = prowave_engine::surround::Config {
+            layout: prowave_engine::surround::Layout::from_channels(surround.channels),
+            binaural: surround.binaural,
+            offset: prowave_engine::surround::sanitize(surround.offset),
+        };
+    }
     p.master_inserts = inserts_from_fx_docs(&doc.master_fx);
     p.groups = doc
         .groups
@@ -1526,11 +1717,15 @@ fn generated_from_doc(r: &RegionDoc) -> Option<Generated> {
 /// How a SMPTE frame rate is written in the project file.
 pub fn smpte_rate_name(r: SmpteRate) -> &'static str {
     match r {
+        SmpteRate::Fps23_976 => "23.976",
         SmpteRate::Fps24 => "24",
         SmpteRate::Fps25 => "25",
         SmpteRate::Fps29_97NonDrop => "29.97",
         SmpteRate::Fps29_97Drop => "29.97df",
         SmpteRate::Fps30 => "30",
+        SmpteRate::Fps50 => "50",
+        SmpteRate::Fps59_94 => "59.94",
+        SmpteRate::Fps60 => "60",
     }
 }
 
@@ -1652,6 +1847,10 @@ fn sampler_doc(s: &crate::model::SamplerUse) -> prowave_project::SamplerDoc {
         path: s.source.path().to_string_lossy().into_owned(),
         root_key,
         looped,
+        soundfont_preset: match &s.source {
+            SamplerSource::SoundFont { preset, .. } => *preset,
+            _ => None,
+        },
         params: s.params.to_vec(),
     }
 }
@@ -1668,12 +1867,16 @@ fn sampler_of(t: &TrackDoc) -> Option<crate::model::SamplerUse> {
     let source = match d.kind.as_str() {
         "sfz" => SamplerSource::Sfz(path),
         "exs" => SamplerSource::Exs(path),
+        "sf2" => SamplerSource::SoundFont {
+            path,
+            preset: d.soundfont_preset,
+        },
         "audio" => SamplerSource::Audio {
             path,
             root: d.root_key.min(127),
             looped: d.looped,
         },
-        _ => return None,
+        kind => SamplerSource::program_of_kind(path, kind)?,
     };
     let mut params = prowave_engine::sampler::defaults();
     for (slot, v) in params.iter_mut().zip(&d.params) {
@@ -2236,6 +2439,7 @@ pub(crate) mod tests {
             lyric: crate::lyrics::Lyric::new("word"),
             phoneme: crate::lyrics::Lyric::new("あ"),
             aria_id: Some(id),
+            expression: Default::default(),
             ..Note::default()
         });
         region.aria = Some(part);
@@ -3152,6 +3356,7 @@ pub(crate) mod tests {
                             vel: 0,
                             mute: false,
                             lyric: String::new(),
+                            expression: None,
                         }],
                         ..RegionDoc::default()
                     },
@@ -3222,6 +3427,7 @@ pub(crate) mod tests {
             lyric: crate::lyrics::Lyric::default(),
             phoneme: crate::lyrics::Lyric::NONE,
             aria_id: None,
+            expression: Default::default(),
         };
         let pedal = |val: u8| Control {
             start: 0.0,
@@ -3345,6 +3551,14 @@ pub(crate) mod tests {
         );
         let (q, _) = from_doc(&doc, Path::new("."), &egui::Context::default());
         assert_eq!(q.tracks[0].sampler, p.tracks[0].sampler);
+        let source = SamplerSource::SoundFont {
+            path: "/s/keys.sf2".into(),
+            preset: Some((2, 15)),
+        };
+        p.tracks[0].sampler = Some(SamplerUse::new(source.clone()));
+        let (saved, _) = to_doc(&p);
+        let (loaded, _) = from_doc(&saved, Path::new("."), &egui::Context::default());
+        assert_eq!(loaded.tracks[0].sampler.as_ref().unwrap().source, source);
         for (kind, source) in [
             ("sfz", SamplerSource::Sfz("/s/kit.sfz".into())),
             ("exs", SamplerSource::Exs("/s/kit.exs".into())),

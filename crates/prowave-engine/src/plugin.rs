@@ -133,6 +133,11 @@ pub trait PluginInstrument: Send {
     fn note_on(&mut self, pitch: u8, vel: u8);
     /// Note-off event: `pitch` (0..127). Must not allocate.
     fn note_off(&mut self, pitch: u8);
+    fn supports_note_expression(&self) -> bool {
+        false
+    }
+    fn expression_note(&mut self, _on: bool, _channel: u8, _pitch: u8, _velocity: u8) {}
+    fn note_expression(&mut self, _channel: u8, _pitch: u8, _values: [Option<i16>; 3]) {}
     /// Live controller event: 0..127 standard CC, 128 pitch bend (14-bit 0..16383). Must not allocate.
     fn control(&mut self, number: u8, value: u16);
     /// Releases every sounding note at once. Must not allocate.

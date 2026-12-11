@@ -2,9 +2,9 @@
 
 ## 1. Overview
 
-**Dōri** (`triadwoozie/douri`) is a cross-platform digital audio workstation written in Rust that processes untrusted inputs by design: audio and container files downloaded from the internet (`.wav`, `.aiff`, `.caf` Apple Loops, `.mp3`, `.flac`, `.ogg`, `.mka`/`.mkv`), MIDI files, third-party plugins (CLAP, VST3, LV2, LADSPA), project and editorial files (`.douri`, `.prowave`, `.logicx`/`.band` bundles, `.otio`), impulse responses for Convolution Reverb, multisample instruments (`.sfz`, `.exs`, `.sf2`, `.gig`, Akai, E-Mu), `.zip` sample packs, local IPC/OSC messages, and ONNX models for Aria vocal synthesis and stem separation. A compromise in any of these surfaces could expose microphone input, local files, or network access.
+**Dōri** (`triadwoozie/douri`) is a cross-platform digital audio workstation written in Rust. It processes untrusted audio and container files (`.wav`, `.aiff`, `.caf`, `.mp3`, `.flac`, `.ogg`, `.mka`/`.mkv`), MIDI files, third-party plugins (CLAP, VST3, LV2, LADSPA), project and editorial files (`.douri`, `.prowave`, `.logicx`/`.band`, `.otio`), reverb impulse responses, multisample instruments, `.zip` sample packs, local IPC/OSC messages, and user-supplied ONNX models for stem separation. A compromise in one of these paths could expose microphone input, local files, or network access.
 
-Our security posture: **Rust memory safety is necessary but not sufficient.** Dōri combines compile-time memory safety and `#![forbid(alloc)]` real-time audio isolation with out-of-process plugin sandboxing, strict parser resource limits, and supply chain verification.
+Dōri keeps file input, IPC and inference off the audio callback. Debug builds use allocation guards on the real-time processing path.
 
 ---
 
@@ -12,12 +12,12 @@ Our security posture: **Rust memory safety is necessary but not sufficient.** D�
 
 | Threat | Vector / Actor | Impact | Mitigation |
 | --- | --- | --- | --- |
-| **Malicious audio, container, or IR file** (oversized chunks, malformed `.caf`/`.aiff` Apple Loop tags, corrupt Matroska blocks, multi-GB IRs) | Internet downloads, File Browser, Tagged User Loops | RCE in decoder, OOM DoS, audio thread stall | Pure-Rust `symphonia` + custom bounded Apple Loop parser (zero C/C++ media FFI), strict chunk/sample-rate/channel limits, `500 MB` IR cap, off-audio-thread decoding |
+| **Malicious audio, container, or IR file** (oversized chunks, malformed `.caf`/`.aiff` loop metadata, corrupt Matroska blocks, multi-GB IRs) | Internet downloads, File Browser, Tagged User Loops | RCE in decoder, OOM DoS, audio thread stall | Pure-Rust `symphonia` + custom bounded tagged loop parser (zero C/C++ media FFI), strict chunk/sample-rate/channel limits, `500 MB` IR cap, off-audio-thread decoding |
 | **Malicious third-party plugin** (compromised or buggy CLAP, VST3, LV2, or LADSPA binary) | Untrusted plugin downloads | Arbitrary code execution, keylogging, mic capture, file encryption | Out-of-process plugin host, OS-level FS/network sandboxing, heartbeat watchdog + auto-restart, quarantine after repeated crashes, explicit user consent for external folder access |
 | **Malicious project, bundle, or sample archive** (`.douri`, `.logicx`/`.band`, `.otio`, `.zip` sample pack, sampler patch with path traversal) | Shared projects, online sample packs, editorial interchange | Zip Slip file overwrite (`~/.ssh/`, startup scripts), deserialization DoS | Canonical path containment checks (`canonical_dest.starts_with(&canonical_root)`), rejection of `..` and symlinks, file count/size caps, safe `serde` deserialization |
 | **Malicious MIDI file or Rhai / MCP script** (SysEx flood, infinite loop, memory exhaustion) | Imported `.mid`, MIDI FX scripting, MCP automation | UI/audio freeze, unauthorized file/command execution | MIDI file (`100 MB`) and SysEx size limits, sandboxed Rhai engine (no FS, network, or process APIs), strict operation count and `10 ms` execution timeout |
-| **Malicious IPC or OSC packet** (oversized Alloy timeline snapshot, malformed UDP OSC flood, `NaN`/`Inf` parameter injection) | Local process or LAN peer (`alloy_sync`, OSC UDP) | Memory exhaustion, transport desync, invalid DSP state | Disabled-by-default OSC bound to `127.0.0.1`, user-only socket/pipe permissions, `4 MiB` IPC / `64 KiB` UDP frame limits, finite float clamping |
-| **Supply chain or model compromise** (malicious crate update, tampered Sound Library archive or ONNX weights) | `crates.io`, external pack mirrors | Backdoor in release binary or build script | Committed `Cargo.lock`, `cargo deny`, `cargo vet`, `build.rs` network ban, SHA-256 verification on downloaded packs and ONNX models |
+| **Malicious IPC or OSC packet** (oversized Alloy timeline snapshot, malformed UDP OSC flood, `NaN`/`Inf` parameter injection) | Local process or LAN peer (`alloy_sync`, OSC UDP) | Memory exhaustion, transport desync, invalid DSP state | Disabled-by-default OSC bound to `127.0.0.1`, local IPC, `1 MiB` IPC / `8 KiB` UDP frame limits, finite float validation |
+| **Supply chain or model compromise** (malicious crate update, tampered Sound Library archive or ONNX weights) | `crates.io`, external pack mirrors, user-supplied model files | Backdoor in a build or unsafe input to a local parser | Committed `Cargo.lock`, dependency checks, and trusted sources for user-supplied files |
 
 ---
 
@@ -32,7 +32,7 @@ Our security posture: **Rust memory safety is necessary but not sufficient.** D�
 * Every `unsafe` block requires a `// SAFETY:` comment documenting upheld invariants and verification under `cargo miri` where applicable.
 
 
-* **Zero Real-Time Allocations (`#![forbid(alloc)]`):** `crates/prowave-engine/` enforces `#![forbid(alloc)]`. The real-time audio callback must never allocate heap memory, block on mutexes, touch the filesystem, or perform network/IPC I/O.
+* **Zero real-time allocations:** `crates/prowave-engine/` uses `assert_no_alloc` around processing in debug builds. The real-time callback must never allocate heap memory, block on mutexes, touch the filesystem, or perform network or IPC I/O.
 * **Panic Prevention:** `clippy::unwrap_used` and `clippy::expect_used` are denied in engine, DSP, instrument, and plugin-host crates.
 * **Buffer & Process Boundaries:**
 * All audio process buffers are validated against `MAX_BLOCK_SIZE = 8192`.
@@ -43,7 +43,7 @@ Our security posture: **Rust memory safety is necessary but not sufficient.** D�
 
 ### 3.2 Audio, Container & Project Parsing
 
-All untrusted files are probed and decoded on **background worker threads** (never on the audio or UI thread) with hard resource ceilings:
+Keep file probing and decoding off the audio callback. Set resource ceilings for each parser and run long-running media decoding on workers. The following is an example of bounded input:
 
 ```rust
 const MAX_AUDIO_CHUNK_SIZE: u64 = 500 * 1024 * 1024; // 500 MB
@@ -52,7 +52,7 @@ const MAX_CHANNELS: u16 = 64;
 const MAX_IR_SIZE: u64 = 500 * 1024 * 1024;
 const MAX_PROJECT_FILES: usize = 10_000;
 const MAX_MIDI_FILE_SIZE: u64 = 100 * 1024 * 1024;
-const MAX_IPC_FRAME_SIZE: usize = 4 * 1024 * 1024; // 4 MB
+const MAX_IPC_FRAME_SIZE: usize = 1024 * 1024; // 1 MiB
 
 fn decode_audio(path: &Path) -> Result<AudioBuffer> {
     let file = File::open(path)?;
@@ -62,7 +62,7 @@ fn decode_audio(path: &Path) -> Result<AudioBuffer> {
 
 ```
 
-* **Pure-Rust Media Demuxing:** Use `symphonia` (`.wav`, `.aiff`, `.mp3`, `.flac`, `.ogg`, and Matroska `.mka`/`.mkv`) and Dōri's pure-Rust `.caf`/`.aiff` Apple Loop reader rather than C/C++ multimedia libraries.
+* **Pure-Rust Media Demuxing:** Use `symphonia` (`.wav`, `.aiff`, `.mp3`, `.flac`, `.ogg`, and Matroska `.mka`/`.mkv`) and Dōri's pure-Rust `.caf`/`.aiff` tagged loop reader rather than C/C++ multimedia libraries.
 * **Archive & Bundle Extraction (Zip Slip Guard):** When opening `.douri`, `.prowave`, `.logicx`/`.band`, `.h2drumkit`, or `.zip` sample packs, reject entries containing `..`, root prefixes, or symlinks, canonicalize target paths, verify `canonical_dest.starts_with(&canonical_root)`, and cap extracted entries at `MAX_PROJECT_FILES`.
 * **Editorial & Multisample Parsers:** Validate OpenTimelineIO (`.otio`) JSON depth/size and sanitize external sample references inside `.sfz`, `.exs`, `.sf2`, `.gig`, Akai (`.akp`/`.pgm`/`.xpm`), and E-Mu (`.sbk`/`.ebk`) instruments so relative paths cannot escape the instrument's base directory.
 
@@ -92,8 +92,8 @@ Third-party plugins are never loaded in-process inside the main Dōri DAW binary
 
 ### 3.5 Local IPC & OSC Security (`alloy_sync.rs` & OSC)
 
-* **Alloy Live-Sync IPC:** Unix domain socket (`/tmp/douri_blender.sock`, created with `0600` owner-only permissions) and Windows named pipe (`\\.\pipe\douri_blender`, ACL restricted to the current user SID). Enforce `MAX_IPC_FRAME_SIZE` (`4 MiB`), `protocol_version` validation, and monotonic `seq` deduplication. Media paths referenced inside incoming `.otio` snapshots are validated before loading.
-* **OSC UDP Listener:** Disabled by default. Binds to `127.0.0.1` unless the user explicitly configures a LAN interface. Caps datagrams at `64 KiB`, validates OSC address syntax, and clamps incoming float values while rejecting `NaN` and `±Inf`.
+* **Alloy Live-Sync IPC:** The Unix socket (`/tmp/douri_blender.sock`) uses `0600` permissions and checks the peer's UID. The Windows named pipe (`\\.\pipe\douri_blender`) rejects remote clients and uses Windows' default access controls. The bridge limits messages to `1 MiB`, validates the protocol version, and deduplicates `seq` values. Live timeline snapshots update markers without opening linked media.
+* **OSC UDP Listener:** Disabled by default. Binds to `127.0.0.1` unless the user explicitly configures a LAN interface. Caps datagrams at `8 KiB`, validates OSC address syntax, and clamps incoming float values while rejecting `NaN` and `±Inf`.
 
 ---
 
@@ -123,7 +123,7 @@ Third-party plugins are never loaded in-process inside the main Dōri DAW binary
 
 
 * **GPL-3.0 License Boundary:** Dōri is licensed under **GPL-3.0**. `deny.toml` permits `GPL-3.0`, `LGPL-2.1`, `LGPL-3.0`, `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `MPL-2.0`, `ISC`, and `Zlib`, while explicitly **banning** `GPL-2.0-only` and `AGPL-3.0` crates from linking into Dōri binaries (plugins under those licenses run solely out-of-process via LV2/LADSPA).
-* **Content & Model Integrity:** Verify SHA-256 checksums on Sound Library packs and Aria/stem-separation ONNX model downloads before unpacking or loading.
+* **Local model files:** Stem Splitter does not download ONNX models or verify user-supplied weights against a signed catalog. Only load models from a source you trust.
 
 ---
 
@@ -139,7 +139,7 @@ Third-party plugins are never loaded in-process inside the main Dōri DAW binary
 ## 7. Privacy
 
 * **Zero Telemetry by Default:** Dōri collects no usage analytics, crash telemetry, or hardware fingerprints without explicit user opt-in.
-* **Local-First AI & DSP:** Aria vocal synthesis, Chord ID, and 4-stem separation run 100% locally via ONNX Runtime—no audio, MIDI, or lyrics leave the user's machine.
+* **Local processing:** Aria renders sample-based voicebanks locally. Chord analysis and audio-to-MIDI use native DSP. Stem Splitter uses built-in DSP or runs compatible local ONNX models with Tract. These paths do not upload audio, MIDI, or lyrics.
 * **Active Capture Indicator:** The transport bar displays an unmistakable `REC` indicator whenever audio input recording is armed or capturing.
 * **Offline Audio Engine:** `prowave-engine` makes zero network calls. Sound Library catalog refreshes and release checks occur only when triggered by the user or explicitly enabled in Settings.
 
@@ -167,7 +167,7 @@ Please report security issues privately rather than opening public GitHub issues
 
 ## 9. Security Testing Checklist
 
-* [ ] `cargo xtask check` passes (`cargo fmt`, strict `clippy`, `#![forbid(alloc)]` check, and full test suite).
+* [ ] `cargo xtask check` passes (formatting, strict Clippy, workspace tests, and allocation regression tests).
 * [ ] `cargo deny check advisories bans licenses sources` and `cargo vet` pass with zero errors.
 * [ ] `cargo fuzz run wav_parser -- -max_total_time=300` (corpus: `.wav`, `.aiff`, `.mp3`, `.flac`, `.mka`).
 * [ ] `cargo fuzz run caf_apple_loop_parser -- -max_total_time=300` (malformed `uuid`, `basc`, `cate`, and `-1` EOF `data` chunks).
@@ -177,7 +177,7 @@ Please report security issues privately rather than opening public GitHub issues
 * [ ] Zip Slip regression test: archives containing `../../etc/passwd`, `/etc/passwd`, or `C:\Windows\System32\` are rejected cleanly.
 * [ ] Plugin sandbox & crash test: crashing/hanging CLAP, VST3, LV2, and LADSPA test plugins are isolated, restarted/quarantined cleanly, and blocked from unauthorized network/FS access.
 * [ ] Rhai & MCP timeout test: infinite loops and oversized allocations in Rhai scripts terminate within `10 ms`.
-* [ ] IPC & OSC fuzz/boundary test: oversized (`> 4 MiB`) Alloy socket frames and malformed/`NaN` OSC UDP packets are dropped without affecting audio playback.
+* [ ] IPC & OSC fuzz/boundary test: oversized (`> 1 MiB`) Alloy socket frames and malformed/`NaN` OSC UDP packets are dropped without affecting audio playback.
 
 ---
 
@@ -186,4 +186,4 @@ Please report security issues privately rather than opening public GitHub issues
 * **User-Approved Plugin Folder Access:** Once a user explicitly clicks *Allow* to grant a third-party plugin read access to a sample directory, Dōri cannot prevent that plugin from reading files within that approved folder.
 * **Real-Time Thread Priority:** Low-latency audio requires elevated thread scheduling (`SCHED_FIFO` / RealtimeKit on Linux, MMCSS `Pro Audio` on Windows). A runaway DSP loop could starve CPU cores if unguarded; Dōri mitigates this with a watchdog timer that trips and bypasses processing if callbacks exceed `2x` buffer duration for 3 consecutive blocks.
 * **Extreme Uncompressed File Sizes:** Users who manually override the `500 MB` audio/IR safety ceiling in Settings to load multi-hour uncompressed recordings accept the corresponding RAM usage.
-* **Local Loopback IPC / OSC:** When the user enables Alloy timeline sync or OSC control, any process running under the same local user account can send transport/parameter messages over the user-scoped socket or localhost UDP port.
+* **Local IPC and OSC:** Enabling Alloy timeline sync or OSC grants transport or parameter control to clients that can reach the local endpoint. Loopback OSC does not authenticate the sender.

@@ -12,12 +12,10 @@ const STARTS: [[u8; 4]; 3] = [[0, 0, 0, 0], [0, 59, 55, 0], [1, 0, 0, 0]];
 
 /// A frame rate as the menu names it.
 pub fn rate_label(rate: SmpteRate) -> String {
-    match rate {
-        SmpteRate::Fps24 => trf("{} fps", &[&"24"]),
-        SmpteRate::Fps25 => trf("{} fps", &[&"25"]),
-        SmpteRate::Fps29_97NonDrop => trf("{} fps", &[&"29.97"]),
-        SmpteRate::Fps29_97Drop => trf("{} fps Drop Frame", &[&"29.97"]),
-        SmpteRate::Fps30 => trf("{} fps", &[&"30"]),
+    if rate.is_drop_frame() {
+        trf("{} fps Drop Frame", &[&"29.97"])
+    } else {
+        trf("{} fps", &[&crate::project_io::smpte_rate_name(rate)])
     }
 }
 

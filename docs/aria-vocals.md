@@ -2,7 +2,7 @@
 
 [User guide home](README.md)
 
-Aria sings the notes and lyrics you write. Use it for a lead you can rewrite without recording another take, or to try a harmony against a melody. To tune a performance you recorded with a microphone, use [Flex Pitch](recording-and-arrangement.md#tune-a-recorded-vocal-with-flex-pitch) instead.
+Aria sings the notes and lyrics you write. Use it for a lead you can rewrite without recording another take, or to try a harmony against a melody. To tune a performance you recorded with a microphone, use [Pitch Editing](recording-and-arrangement.md#tune-a-recorded-vocal-with-pitch-editing) instead.
 
 ## Start a vocal part
 

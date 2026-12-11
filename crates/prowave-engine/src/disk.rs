@@ -20,6 +20,7 @@ use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
+use symphonia::core::units::TimeBase;
 
 #[path = "disk_caf.rs"]
 mod caf;
@@ -199,16 +200,31 @@ impl AudioFile {
     /// The whole file as interleaved stereo at its own sample rate, for Flex edits. Stops at
     /// [`crate::analysis::MAX_SECONDS`] (ten minutes), so a long file cannot fill the memory.
     pub fn read_stereo(&self) -> Result<Vec<f32>, AudioError> {
-        let mut src = Source::open(&self.path)?;
-        let limit =
-            (crate::analysis::MAX_SECONDS * f64::from(self.sample_rate.max(1))) as usize * 2;
+        self.read_stereo_span(FileSpan::default())
+    }
+
+    /// Decodes only the selected source frames for a background audio job, with the same
+    /// ten-minute limit as [`Self::read_stereo`].
+    pub fn read_stereo_span(&self, span: FileSpan) -> Result<Vec<f32>, AudioError> {
+        let limit = (crate::analysis::MAX_SECONDS * f64::from(self.sample_rate.max(1))) as u64;
+        let limit = span.len.unwrap_or(limit).min(limit) as usize * 2;
         let mut out = Vec::new();
+        if limit == 0 || (span.start >= self.frames && span.start != 0) {
+            return Ok(out);
+        }
+        let mut src = Source::open(&self.path)?;
+        if span.start != 0 {
+            src.seek_exact(span.start)?;
+        }
         let mut buf = Vec::new();
         while out.len() < limit && src.next_stereo(&mut buf)? {
-            out.extend(buf.iter().map(|s| if s.is_finite() { *s } else { 0.0 }));
+            out.extend(
+                buf.iter()
+                    .take(limit - out.len())
+                    .map(|&s| finite_sample(s)),
+            );
             buf.clear();
         }
-        out.truncate(limit);
         Ok(out)
     }
 
@@ -294,10 +310,35 @@ struct Decoded {
     format: Box<dyn FormatReader>,
     decoder: Box<dyn Decoder>,
     track_id: u32,
+    clock: PacketClock,
+    matroska_path: Option<PathBuf>,
     sbuf: Option<SampleBuffer<f32>>,
     /// Frames still to drop: a seek lands on a packet, which can start before the frame asked
     /// for.
     skip: u64,
+}
+
+#[derive(Clone, Copy)]
+struct PacketClock {
+    time_base: TimeBase,
+    sample_rate: u32,
+    start: u64,
+}
+
+impl PacketClock {
+    fn to_timestamp(self, frame: u64) -> u64 {
+        let samples_per_tick = u128::from(self.sample_rate) * u128::from(self.time_base.numer);
+        let ticks = u128::from(frame) * u128::from(self.time_base.denom) / samples_per_tick;
+        self.start
+            .saturating_add(u64::try_from(ticks).unwrap_or(u64::MAX))
+    }
+
+    fn to_frames(self, ticks: u64) -> u64 {
+        let samples =
+            u128::from(ticks) * u128::from(self.sample_rate) * u128::from(self.time_base.numer);
+        let denominator = u128::from(self.time_base.denom);
+        u64::try_from((samples + denominator / 2) / denominator).unwrap_or(u64::MAX)
+    }
 }
 
 impl Source {
@@ -319,7 +360,11 @@ impl Source {
         let file = File::open(path)?;
         let mss = MediaSourceStream::new(caf::source(file)?, Default::default());
         let mut hint = Hint::new();
-        if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        let extension = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase);
+        if let Some(ext) = &extension {
             hint.with_extension(ext);
         }
         let probed = symphonia::default::get_probe().format(
@@ -329,27 +374,71 @@ impl Source {
             &MetadataOptions::default(),
         )?;
         let format = probed.format;
-        let track = format.default_track().ok_or(AudioError::NoTrack)?;
-        let params = track.codec_params.clone();
-        let sample_rate = params.sample_rate.ok_or(AudioError::NoTrack)?;
-        let channels = params
-            .channels
-            .map(|c| c.count())
-            .ok_or(AudioError::NoTrack)?;
-        validate_format(sample_rate, channels)?;
-        let decoder = symphonia::default::get_codecs().make(&params, &DecoderOptions::default())?;
-        Ok(Self {
-            kind: Kind::Decoded(Decoded {
-                track_id: track.id,
-                format,
-                decoder,
-                sbuf: None,
-                skip: 0,
-            }),
-            sample_rate,
-            frames: params.n_frames.unwrap_or(0),
-            channels,
-        })
+        let mut failure = AudioError::NoTrack;
+        let default = format.default_track().map(|t| t.id);
+        for track in format
+            .default_track()
+            .into_iter()
+            .chain(format.tracks().iter().filter(|t| Some(t.id) != default))
+        {
+            let mut params = track.codec_params.clone();
+            let Some(sample_rate) = params.sample_rate else {
+                continue;
+            };
+            if let Some(layout) = params.channel_layout.filter(|_| params.channels.is_none()) {
+                params.with_channels(layout.into_channels());
+            }
+            let decoder =
+                match symphonia::default::get_codecs().make(&params, &DecoderOptions::default()) {
+                    Ok(decoder) => decoder,
+                    Err(error) => {
+                        failure = error.into();
+                        continue;
+                    }
+                };
+            let Some(channels) = decoder
+                .codec_params()
+                .channels
+                .or(params.channels)
+                .map(|mask| mask.count())
+            else {
+                continue;
+            };
+            if let Err(error) = validate_format(sample_rate, channels) {
+                failure = error;
+                continue;
+            }
+            let matroska = matches!(extension.as_deref(), Some("mka" | "mkv" | "webm"));
+            let clock = PacketClock {
+                time_base: params
+                    .time_base
+                    .unwrap_or_else(|| TimeBase::new(1, sample_rate)),
+                sample_rate,
+                start: params.start_ts,
+            };
+            let frames = params.n_frames.unwrap_or(0);
+            // The Matroska demuxer reports Segment Duration in timestamp ticks.
+            let frames = if matroska {
+                clock.to_frames(frames)
+            } else {
+                frames
+            };
+            return Ok(Self {
+                kind: Kind::Decoded(Decoded {
+                    track_id: track.id,
+                    format,
+                    decoder,
+                    clock,
+                    matroska_path: matroska.then(|| path.to_path_buf()),
+                    sbuf: None,
+                    skip: 0,
+                }),
+                sample_rate,
+                frames,
+                channels,
+            });
+        }
+        Err(failure)
     }
 
     /// The file through a memory map, if it is plain PCM in a layout `mapped.rs` reads.
@@ -553,16 +642,48 @@ impl Decoded {
 
     /// Seeks to `ts` (source frames); returns the frame the stream actually starts at.
     fn seek(&mut self, ts: u64) -> Result<u64, AudioError> {
+        let Some(path) = &self.matroska_path else {
+            let actual = self.demuxer_seek(ts)?;
+            self.decoder.reset();
+            self.skip = 0;
+            return Ok(actual);
+        };
+        // Symphonia keeps queued blocks after a seek and cannot always seek backwards on a
+        // file without cues. Use a fresh demuxer and seek before the target block.
+        let mut pos = ts.saturating_sub(u64::from(self.clock.sample_rate) / 4);
+        loop {
+            let Kind::Decoded(mut reopened) = Source::probe(path)?.kind else {
+                return Err(AudioError::NoTrack);
+            };
+            let actual = if pos == 0 {
+                Ok(0)
+            } else {
+                reopened.demuxer_seek(pos)
+            };
+            match actual {
+                Ok(actual) if actual <= ts => {
+                    *self = reopened;
+                    return Ok(actual);
+                }
+                Ok(_) | Err(SymError::SeekError(_)) => {}
+                Err(SymError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {}
+                Err(error) => return Err(error.into()),
+            }
+            pos = pos.saturating_sub(ts - pos);
+        }
+    }
+
+    fn demuxer_seek(&mut self, ts: u64) -> Result<u64, SymError> {
         let to = self.format.seek(
             SeekMode::Accurate,
             SeekTo::TimeStamp {
-                ts,
+                ts: self.clock.to_timestamp(ts),
                 track_id: self.track_id,
             },
         )?;
-        self.decoder.reset();
-        self.skip = 0;
-        Ok(to.actual_ts)
+        Ok(self
+            .clock
+            .to_frames(to.actual_ts.saturating_sub(self.clock.start)))
     }
 }
 
@@ -1190,6 +1311,10 @@ mod tests {
     fn rig_span(edit: ClipEdit, span: FileSpan) -> Rig {
         let dir = tempfile::tempdir().unwrap();
         let file = AudioFile::open(write_sine_wav(dir.path())).unwrap();
+        rig_file(file, dir, edit, span)
+    }
+
+    fn rig_file(file: AudioFile, dir: tempfile::TempDir, edit: ClipEdit, span: FileSpan) -> Rig {
         let disk = DiskThread::spawn();
         let clip = disk.stream_span_with_ring(&file, OUT_RATE, 0, 0.0, edit, RING_BLOCKS_MAX, span);
         let (mut tx, rx) = RingBuffer::new(64);
@@ -1891,6 +2016,62 @@ mod tests {
         let short = dir.path().join("short.wav");
         std::fs::write(&short, b"RIFF").unwrap();
         assert!(Source::open(&short).is_err());
+    }
+
+    #[test]
+    fn matroska_selects_decodable_audio_and_seeks_in_pcm_frames() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        for (name, frames) in [("tone.mka", 11_520), ("video-with-audio.mkv", 15_360)] {
+            let path = fixtures.join(name);
+            let file = AudioFile::open(&path).unwrap();
+            assert_eq!(file.sample_rate, 48_000, "{name}");
+            assert_eq!(file.frames, frames, "{name}");
+            let samples = file.read_stereo().unwrap();
+            assert_eq!(samples.len(), frames as usize * 2, "{name}");
+            assert!(samples.iter().any(|sample| sample.abs() > 0.1), "{name}");
+            assert_eq!(
+                file.read_stereo_span(FileSpan {
+                    start: 7_123,
+                    len: Some(37)
+                })
+                .unwrap(),
+                samples[7_123 * 2..7_160 * 2],
+                "{name} background decode starts and ends at the selected frames"
+            );
+            let mut source = Source::open(&path).unwrap();
+            for start in [13_123u64, 7_123, 0]
+                .into_iter()
+                .filter(|v| *v < frames - 16)
+            {
+                source.seek_exact(start).unwrap();
+                let tail = read_all(&mut source);
+                let expected = &samples[start as usize * 2..];
+                assert_eq!(tail.len(), expected.len(), "{name} seek length at {start}");
+                assert_eq!(&tail[..16], &expected[..16], "{name} seek phase at {start}");
+            }
+        }
+    }
+
+    #[test]
+    fn matroska_streams_into_the_engine_from_a_trimmed_video_clip() {
+        let file = AudioFile::open(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/video-with-audio.mkv"),
+        )
+        .unwrap();
+        let mut r = rig_file(
+            file,
+            tempfile::tempdir().unwrap(),
+            ClipEdit::default(),
+            FileSpan {
+                start: 2_400,
+                len: Some(8_640),
+            },
+        );
+        prefetch(&mut r);
+        assert!(r.tx.push(Command::Play).is_ok());
+        let out = run(&mut r, 0.15);
+        assert!(rms(&out) > 0.03);
+        assert_eq!(r.shared.underruns.load(Ordering::Relaxed), 0);
     }
 
     #[test]

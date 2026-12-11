@@ -711,6 +711,7 @@ fn show_event_tab(
                             lyric: crate::lyrics::Lyric::default(),
                             phoneme: crate::lyrics::Lyric::NONE,
                             aria_id: None,
+                            expression: Default::default(),
                         });
                     }
                 }

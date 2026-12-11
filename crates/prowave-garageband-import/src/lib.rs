@@ -112,7 +112,7 @@ fn folder_family(root: &Path) -> Result<Family, String> {
         return Ok(Family::Legacy);
     }
     Err(format!(
-        "{}: not a GarageBand project (no ProjectData or projectData)",
+        "{}: not a .band project (no ProjectData or projectData)",
         root.display()
     ))
 }
@@ -227,7 +227,7 @@ fn media_of_folder(root: &Path, warnings: &mut Vec<String>) -> Vec<MediaFile> {
 fn zip_family(path: &Path) -> Result<Family, String> {
     let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut zip = zip::ZipArchive::new(file)
-        .map_err(|_| format!("{}: not a GarageBand zip", path.display()))?;
+        .map_err(|_| format!("{}: not a .band archive", path.display()))?;
     let mut legacy = false;
     let mut modern = false;
     for i in 0..zip.len() {
@@ -250,7 +250,7 @@ fn zip_family(path: &Path) -> Result<Family, String> {
         Ok(Family::Legacy)
     } else {
         Err(format!(
-            "{}: not a GarageBand project (no ProjectData or projectData)",
+            "{}: not a .band project (no ProjectData or projectData)",
             path.display()
         ))
     }
@@ -405,7 +405,7 @@ fn bundle_name(path: &Path) -> String {
         }
     }
     if name.is_empty() {
-        "GarageBand Project".to_string()
+        ".band Project".to_string()
     } else {
         name
     }
@@ -664,7 +664,7 @@ mod tests {
     fn a_folder_without_project_data_is_an_error() {
         let dir = tempfile::tempdir().unwrap();
         let error = detect(dir.path()).unwrap_err();
-        assert!(error.contains("not a GarageBand project"), "{error}");
+        assert!(error.contains("not a .band project"), "{error}");
     }
 
     #[test]

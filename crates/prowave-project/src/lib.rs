@@ -61,6 +61,8 @@ pub struct NoteDoc {
     pub mute: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub lyric: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expression: Option<[[i16; 4]; 3]>,
 }
 
 /// One take of a take folder.
@@ -388,6 +390,8 @@ pub struct TrackDoc {
     pub solo: bool,
     pub volume_db: f32,
     pub pan: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub surround_pan: Option<[f32; 2]>,
     pub inserts: Vec<String>,
     pub instrument: Option<String>,
     /// Library category of the loaded patch.
@@ -479,6 +483,12 @@ pub struct TrackDoc {
     pub aux_bus: u16,
     /// MIDI FX, first to last.
     pub midi_fx: Vec<MidiFxDoc>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub macro_midi_cc: Option<[Option<u8>; 8]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bass808: Option<Bass808Doc>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub marbble_instrument: Option<StudioInstrumentDoc>,
     /// The Groove Track, and the tracks that follow it.
     pub groove: bool,
     pub follow_groove: bool,
@@ -487,6 +497,14 @@ pub struct TrackDoc {
     pub regions: Vec<RegionDoc>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub live_cells: Vec<LiveCellDoc>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct Bass808Doc {
+    pub sample: String,
+    pub root_hz: f32,
+    pub params: Vec<f32>,
 }
 
 /// One effect of a channel strip: its kind ("Channel EQ", "Compressor", "Space D", "Tape Delay",
@@ -532,13 +550,15 @@ pub struct PluginDoc {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct SamplerDoc {
-    /// `sfz`, `exs` or `audio`.
+    /// `sfz`, `exs`, `sf2`, `xpm` or `audio`.
     pub kind: String,
     /// The instrument or audio file.
     pub path: String,
     /// For `audio`: the key the sample sounds at, and whether it loops.
     pub root_key: u8,
     pub looped: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub soundfont_preset: Option<(u16, u8)>,
     /// The dials (Level, Attack, Release).
     pub params: Vec<f32>,
 }
@@ -658,6 +678,7 @@ impl Default for TrackDoc {
             solo: false,
             volume_db: 0.0,
             pan: 0.0,
+            surround_pan: None,
             inserts: Vec::new(),
             instrument: None,
             category: None,
@@ -706,6 +727,9 @@ impl Default for TrackDoc {
             output: 0,
             aux_bus: 0,
             midi_fx: Vec::new(),
+            macro_midi_cc: None,
+            bass808: None,
+            marbble_instrument: None,
             groove: false,
             follow_groove: false,
             hidden: false,
@@ -742,6 +766,8 @@ pub struct ProjectDoc {
     /// The Note Pad's text.
     pub notes: String,
     pub master_vol: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surround: Option<SurroundDoc>,
     /// The effects on the Stereo Out strip (the master bus), in order.
     pub master_fx: Vec<InsertDoc>,
     pub selected_track: usize,
@@ -789,6 +815,14 @@ pub struct ProjectDoc {
 }
 
 /// How an imported tagged audio loop relates to the project tempo.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct SurroundDoc {
+    pub channels: u8,
+    pub binaural: bool,
+    pub offset: [f32; 2],
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum LoopTempoMode {
@@ -893,6 +927,7 @@ impl Default for ProjectDoc {
             count_in: true,
             notes: String::new(),
             master_vol: 0.8,
+            surround: None,
             master_fx: Vec::new(),
             selected_track: 0,
             tracks: Vec::new(),

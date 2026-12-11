@@ -1,31 +1,31 @@
-# Pro Wave — GarageBand Project Support Spec
+# Pro Wave — .band Project Support Spec
 
 **Status: research, not implemented.** This document is the plan for issue
-[#35](https://github.com/fabox-os/Pro-Wave/issues/35), "Add support for opening GarageBand
-projects". It complements [`LOGICX-FORMAT-SPEC.md`](LOGICX-FORMAT-SPEC.md): the newest GarageBand
-projects use the *same* binary project format as Logic Pro, so one parser serves both.
+[#35](https://github.com/fabox-os/Pro-Wave/issues/35), "Add support for opening .band
+projects". It complements [`LOGICX-FORMAT-SPEC.md`](LOGICX-FORMAT-SPEC.md): the newest .band
+projects use the *same* binary project format as .logicx, so one parser serves both.
 
 Nothing here is Apple code or Apple artwork; every detail below comes from published
-reverse-engineering and from files a user supplies. Pro Wave ships no GarageBand content.
+reverse-engineering and from files a user supplies. Pro Wave ships no .band content.
 
-## 1. What a GarageBand project actually is
+## 1. What a .band project actually is
 
 A `.band` is not a single file. On macOS it is a **bundle** (a directory Finder shows as one
 item); on iPad and iPhone it is exported as a `.band` file that is really a **zip**. Pro Wave
-must accept both the directory and the zip, and both save formats GarageBand allows.
+must accept both the directory and the zip, and both save formats .band allows.
 
 Two families exist, and they differ completely:
 
 | Family | Where | Project data | Media |
 |---|---|---|---|
-| GarageBand 10.x (2014 and later, macOS) | `.band/Alternatives/000/ProjectData` | the Logic Pro binary chunk format | `Media/Audio Files/` (AIFF/CAF/M4A) |
-| GarageBand 6 and earlier, GarageBand for iOS | `.band/projectData` (in the zip on iOS) | an XML property list holding a base64 blob | `Media/` (AIFF) |
+| Modern desktop layout (2014 and later) | `.band/Alternatives/000/ProjectData` | the .logicx binary chunk format | `Media/Audio Files/` (AIFF/CAF/M4A) |
+| Legacy and mobile layout | `.band/projectData` (in the zip on iOS) | an XML property list holding a base64 blob | `Media/` (AIFF) |
 
-A bundle can contain both files: GarageBand 10 keeps an XML `projectData` at the root and the
+A bundle can contain both files: Modern `.band` keeps an XML `projectData` at the root and the
 real arrangement in `Alternatives/000/ProjectData`. The root file is an archive of the project's
 document state (NSKeyedArchiver), the alternative is the arrangement.
 
-### 1.1 GarageBand 10.x bundle
+### 1.1 Modern `.band` bundle
 
 ```
 MySong.band/
@@ -43,7 +43,7 @@ MySong.band/
 └── projectData                    # XML + base64 archive; see 1.2
 ```
 
-### 1.2 GarageBand 6 / iOS bundle
+### 1.2 Legacy/mobile `.band` bundle
 
 ```
 MySong.band/
@@ -57,7 +57,7 @@ names are plain strings, which is how the community first inspected it.
 
 ## 2. The two `projectData` formats
 
-### 2.1 GarageBand 10.x — the Logic Pro chunk format (mostly understood)
+### 2.1 Modern `.band` — the .logicx chunk format (mostly understood)
 
 `Alternatives/000/ProjectData` starts with the 24-byte header of a `.logicx` `ProjectData`:
 
@@ -68,18 +68,18 @@ names are plain strings, which is how the community first inspected it.
   metadata fields, and the chunk's length as a 64-bit little-endian value;
 - the file is read by scanning chunks linearly; there is no index table.
 
-The chunk layouts known from the Logic Pro work (`Song`, `Trak`, `MSeq`, `EvSq`, `AuRg`,
+The chunk layouts known from the .logicx work (`Song`, `Trak`, `MSeq`, `EvSq`, `AuRg`,
 `AuFl`, `Envi`, `Layr`, `AuCO`) are described in
-[`LOGICX-FORMAT-SPEC.md`](LOGICX-FORMAT-SPEC.md) sections 2.2 to 2.4. GarageBand writes the same
+[`LOGICX-FORMAT-SPEC.md`](LOGICX-FORMAT-SPEC.md) sections 2.2 to 2.4. .band writes the same
 chunks with a smaller set of track types.
 
 **Known:** header and chunk framing; the chunk names above; where the fader value sits in
 `AuCO`; that MIDI regions are `MSeq` chunks.
-**Unknown until we have sample projects:** which subset GarageBand writes, whether track order
+**Unknown until we have sample projects:** which subset .band writes, whether track order
 and region start bars are in `Trak`/`AuRg` exactly as Logic stores them, and which version bytes
-GarageBand uses.
+.band uses.
 
-### 2.2 GarageBand 6 / iOS — XML plist with a base64 archive (less understood)
+### 2.2 Legacy/mobile `.band` — XML plist with a base64 archive (less understood)
 
 `projectData` is an XML property list. One `<data>` element holds a large base64 string. Decoded,
 the string is a binary property list (an NSKeyedArchiver graph). Reading it needs three steps:
@@ -97,7 +97,7 @@ without knowing the schema, by walking every string and dictionary in the graph.
 
 ## 3. How the data maps onto Pro Wave
 
-| GarageBand | Pro Wave | Where it comes from |
+| .band | Pro Wave | Where it comes from |
 |---|---|---|
 | Tempo, time signature, key | `Project` tempo map, signature, key | `MetaData.plist`; the archive in the old format |
 | Tracks (audio, instrument, drummer) | `Track` of the same kind | `Trak` chunks / archive |
@@ -118,15 +118,15 @@ Two crates, sharing the chunk reader:
 - `prowave-logicx-import` (planned in the Logic spec) — the chunk reader, the plists and the
   mapping code for the chunk format.
 - `prowave-garageband-import` — a small crate in front of it: bundle and zip detection, the
-  GarageBand 10 bundle layout, and the old XML + base64 + NSKeyedArchiver reader.
+  Modern `.band` bundle layout, and the old XML + base64 + NSKeyedArchiver reader.
 
 Sketch:
 
 ```rust
 /// A project bundle found on disk: the file or folder the user picked, and its kind.
 pub enum Bundle {
-    GarageBand10(PathBuf),   // a .band folder (or unzipped iOS 10+ export)
-    GarageBandZip(PathBuf),  // an iOS .band zip
+    .band10(PathBuf),   // a .band folder (or unzipped iOS 10+ export)
+    .bandZip(PathBuf),  // an iOS .band zip
     LegacyBand(PathBuf),     // projectData is the XML + base64 form
 }
 
@@ -185,7 +185,7 @@ Wave can play, without promising an import it cannot finish.
 
 ## 7. Testing plan
 
-- **Synthetic GarageBand 10 bundles** built in test code: a chunk writer (the inverse of the
+- **Synthetic Modern `.band` bundles** built in test code: a chunk writer (the inverse of the
   reader) produces `ProjectData` with `Song`, two `Trak`s, one `MSeq` and one `AuRg`, plus a
   `MetaData.plist` and a tiny WAV. Tests read it back and compare the imported model.
 - **Synthetic legacy bundles**: an XML plist with a base64-encoded binary plist built in test
@@ -200,9 +200,9 @@ Wave can play, without promising an import it cannot finish.
 The import cannot be finished correctly without at least one real project of each family. We
 need:
 
-1. A **GarageBand 10.x** project (`.band` folder or zip) with one software-instrument track with
+1. A **Modern `.band`** project (`.band` folder or zip) with one software-instrument track with
    a few MIDI notes, one audio track, a tempo and a name; macOS version noted.
-2. A **GarageBand for iOS** project with the same content (share the project to Files, then zip
+2. A **Mobile `.band`** project with the same content (share the project to Files, then zip
    it), iOS version noted.
 3. Permission to use them as fixtures, or failing that, answers to the field questions below.
 
@@ -211,15 +211,15 @@ and their order, and whether the track names appear in `Trak` data as plain stri
 
 ## 9. Sources
 
-- MultimediaWiki, "GarageBand" — bundle layouts for versions ≤ 6 and 10.0.3, the XML + base64
+- MultimediaWiki, ".band" — bundle layouts for versions ≤ 6 and 10.0.3, the XML + base64
   `projectData`, and the `strings` extraction trick:
-  <https://wiki.multimedia.cx/index.php/GarageBand>
-- `fastfourier666/cigol` — reverse engineering of the Logic/GarageBand 10 binary chunk format
+  [Bundle format notes](https://wiki.multimedia.cx/index.php/GarageBand)
+- `fastfourier666/cigol` — reverse engineering of the modern bundle binary chunk format
   (header, 36-byte chunk headers, reversed four-character codes):
   <https://gitlab.com/fastfourier666/cigol>
-- "Exporting MIDI from iOS GarageBand projects" — an iOS `.band` as a zip with an XML
+- "Exporting MIDI from iOS .band projects" — an iOS `.band` as a zip with an XML
   `projectData` and a base64 payload: <https://groundjuggling.wordpress.com/export-midi-from-ios-garage-band-projects/>
 - `larkob/GB2MIDI` — a related tool (it extracts MIDI from Apple loop files, not from projects),
   useful only as background: <https://github.com/larkob/GB2MIDI>
 - This repository's [`LOGICX-FORMAT-SPEC.md`](LOGICX-FORMAT-SPEC.md) — the chunk format shared with
-  GarageBand 10.
+  Modern `.band`.

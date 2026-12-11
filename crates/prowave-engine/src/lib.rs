@@ -11,6 +11,8 @@
 static ALLOC_GUARD: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
 
 mod analysis;
+pub mod note_expression;
+pub use fx::multicomp_idx;
 pub mod audio_cleanup;
 pub mod auto_pan;
 pub mod bass808;
@@ -46,8 +48,10 @@ pub mod marbble_fx;
 pub mod marbble_guard;
 pub mod marbble_inst;
 pub mod melody;
+pub mod surround;
 pub use marbble_dsp;
 pub mod guitar_board;
+mod guitar_saturation;
 pub mod master_assist;
 pub mod meter;
 pub mod modal_voice;

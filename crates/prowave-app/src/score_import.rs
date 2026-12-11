@@ -368,6 +368,7 @@ fn hydrogen_hit(
             lyric: crate::lyrics::Lyric::NONE,
             phoneme: crate::lyrics::Lyric::NONE,
             aria_id: None,
+            expression: Default::default(),
             mute: false,
         },
         (hit.probability * 100.0).round().clamp(1.0, 100.0) as u8,
@@ -496,6 +497,7 @@ fn commit(
                 lyric: crate::lyrics::Lyric::NONE,
                 phoneme: crate::lyrics::Lyric::NONE,
                 aria_id: None,
+                expression: Default::default(),
                 mute: false,
             })
             .collect();

@@ -695,6 +695,14 @@ fn arpeggiate(
                 pitch: order[k % order.len()],
                 vel,
                 track: first.track,
+                expression: group
+                    .iter()
+                    .find(|n| {
+                        order[k % order.len()]
+                            .checked_sub(n.pitch)
+                            .is_some_and(|d| d % 12 == 0)
+                    })
+                    .map_or_else(Default::default, |n| n.expression),
             });
             at += step;
             k += 1;
@@ -749,6 +757,7 @@ mod tests {
             pitch,
             vel: 100,
             track: 3,
+            ..NoteEvent::default()
         }
     }
 

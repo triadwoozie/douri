@@ -155,6 +155,7 @@ mod tests {
             lyric: crate::lyrics::Lyric::default(),
             phoneme: crate::lyrics::Lyric::NONE,
             aria_id: None,
+            expression: Default::default(),
         }
     }
 
@@ -223,6 +224,7 @@ mod tests {
             lyric: crate::lyrics::Lyric::default(),
             phoneme: crate::lyrics::Lyric::NONE,
             aria_id: None,
+            expression: Default::default(),
         }];
         assert_eq!(hit_note(&notes, 1.5, 60, 0.2), Some((0, false)));
         assert_eq!(hit_note(&notes, 2.9, 60, 0.2), Some((0, true)));

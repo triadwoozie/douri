@@ -29,6 +29,7 @@ fn main() {
                     pitch: 40 + (t * 3 + k * 4 + (i % 7) as u8) % 48,
                     vel: 100,
                     track: t as u16,
+                    ..NoteEvent::default()
                 });
             }
         }

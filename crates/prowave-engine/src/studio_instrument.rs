@@ -284,6 +284,7 @@ pub struct Player {
     kind: Kind,
     inst: Box<dyn Instrument>,
     held: [bool; 128],
+    expression_held: [Option<u8>; 16],
     left: [f32; BLOCK],
     right: [f32; BLOCK],
     frame: usize,
@@ -337,10 +338,20 @@ impl Player {
 
     fn new(kind: Kind, mut inst: Box<dyn Instrument>, sampled: bool) -> Self {
         inst.set_tempo(120.0);
+        let mpe = match kind {
+            Kind::Alchemist => Some((alchemy::MONO_MODE, alchemy::MONO_BEND)),
+            Kind::Sculptor => Some((sculpture::MONO_MODE, sculpture::MONO_BEND)),
+            _ => None,
+        };
+        if let Some((mode, bend)) = mpe {
+            inst.set(mode, 1.0);
+            inst.set(bend, 48.0);
+        }
         Self {
             kind,
             inst,
             held: [false; 128],
+            expression_held: [None; 16],
             left: [0.0; BLOCK],
             right: [0.0; BLOCK],
             frame: BLOCK,
@@ -349,7 +360,8 @@ impl Player {
         }
     }
 
-    pub(crate) fn set_parameter(&mut self, id: u32, value: f32) {
+    /// Changes a live-safe parameter without allocating.
+    pub fn set_parameter(&mut self, id: u32, value: f32) {
         if !value.is_finite() || !self.kind.live_parameter(id) {
             return;
         }
@@ -360,7 +372,8 @@ impl Player {
         }
     }
 
-    pub(crate) fn set_tempo(&mut self, bpm: f64) {
+    /// Sets the tempo used by tempo-synced modulation.
+    pub fn set_tempo(&mut self, bpm: f64) {
         if self.bpm != bpm {
             self.bpm = bpm;
             self.inst.set_tempo(bpm);
@@ -379,7 +392,41 @@ impl Player {
         self.inst.note_off(pitch);
     }
 
-    pub(crate) fn control(&mut self, number: u8, value: u16) {
+    pub(crate) fn supports_note_expression(&self) -> bool {
+        matches!(self.kind, Kind::Alchemist | Kind::Sculptor)
+    }
+
+    /// Starts or releases a note on a reserved expression channel.
+    pub fn expression_note(&mut self, on: bool, channel: u8, pitch: u8, velocity: u8) {
+        let Some(slot) = self.expression_held.get_mut(usize::from(channel)) else {
+            return;
+        };
+        if on {
+            *slot = Some(pitch);
+            self.inst.note_on_ch(channel, pitch, velocity.clamp(1, 127));
+        } else {
+            *slot = None;
+            self.inst.note_off_ch(channel, pitch);
+        }
+    }
+
+    /// Updates pitch (cents), slide, and pressure independently on a member channel.
+    pub fn note_expression(&mut self, channel: u8, [pitch, slide, pressure]: [Option<i16>; 3]) {
+        if let Some(cents) = pitch {
+            let bend = (i32::from(cents) * 8192 / 4800).clamp(-8192, 8191) as i16;
+            self.inst.pitch_bend_ch(channel, bend);
+        }
+        if let Some(slide) = slide {
+            self.inst
+                .controller_ch(channel, 74, slide.clamp(0, 127) as u8);
+        }
+        if let Some(pressure) = pressure {
+            self.inst.pressure_ch(channel, pressure.clamp(0, 127) as u8);
+        }
+    }
+
+    /// Applies a live MIDI controller, including note resets.
+    pub fn control(&mut self, number: u8, value: u16) {
         match number {
             crate::soundfont::PITCH_BEND_CONTROL => {
                 self.inst.pitch_bend(value.min(16383) as i16 - 8192)
@@ -387,6 +434,7 @@ impl Player {
             120 => {
                 self.inst.reset();
                 self.held.fill(false);
+                self.expression_held.fill(None);
                 self.frame = BLOCK;
             }
             123 => self.all_notes_off(),
@@ -397,6 +445,11 @@ impl Player {
 
     pub(crate) fn all_notes_off(&mut self) {
         self.inst.controller(64, 0);
+        for (channel, note) in self.expression_held.iter_mut().enumerate() {
+            if let Some(note) = note.take() {
+                self.inst.note_off_ch(channel as u8, note);
+            }
+        }
         for (note, down) in self.held.iter_mut().enumerate() {
             if std::mem::take(down) {
                 self.inst.note_off(note as u8);
@@ -404,7 +457,8 @@ impl Player {
         }
     }
 
-    pub(crate) fn render(&mut self) -> (f32, f32) {
+    /// Renders the next stereo frame using the player's preallocated scratch space.
+    pub fn render(&mut self) -> (f32, f32) {
         if self.frame == BLOCK {
             self.left.fill(0.0);
             self.right.fill(0.0);

@@ -985,6 +985,7 @@ fn draw_bar_ruler_and_strip(
                             lyric: Default::default(),
                             phoneme: crate::lyrics::Lyric::NONE,
                             aria_id: None,
+                            expression: Default::default(),
                         });
                     }
                 }

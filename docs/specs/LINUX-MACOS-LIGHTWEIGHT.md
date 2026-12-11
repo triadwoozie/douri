@@ -122,7 +122,7 @@ DirectX 12 and OpenGL together (`crates/prowave-app/src/graphics.rs`).
 
 `prowave --layout-shots <folder>` saves pictures of the window at 1920x1080, 1470x920 (13-inch
 MacBook Air), 1280x800 and 1024x700, to check that nothing overlaps on small screens.
-- Compare with Logic Pro: same 24-track project in Logic = 1.2GB RAM, ProWave = 300MB
+- Compare with .logicx: same 24-track project in the source application = 1.2GB RAM, ProWave = 300MB
 
 ---
 

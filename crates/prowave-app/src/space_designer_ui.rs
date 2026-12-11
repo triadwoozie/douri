@@ -1,4 +1,4 @@
-//! The window of Space D, Logic Pro's Space Designer: a light grey plug-in window with a dark
+//! The Space D convolution reverb has a light grey panel with a dark
 //! top bar (power, preset, Compare, Copy, Paste, Undo, Redo, View), the Sampled IR and
 //! Synthesized IR tabs, the impulse response drawn with its Volume Envelope and three handles
 //! to drag, and the orange controls below (Input, Predelay, Length, Size, X-Over, Lo and Hi
@@ -55,7 +55,7 @@ struct Memory {
     preview: Option<Preview>,
 }
 
-/// The Copy and Paste clipboard, for every Space Designer window.
+/// The Copy and Paste clipboard, for every Convolution Reverb window.
 fn clipboard() -> &'static std::sync::Mutex<Option<[f32; MAX_FX_PARAMS]>> {
     static CLIP: std::sync::OnceLock<std::sync::Mutex<Option<[f32; MAX_FX_PARAMS]>>> =
         std::sync::OnceLock::new();
@@ -190,7 +190,7 @@ pub(crate) fn window(
     }
     let k = mem.view as f32 / 100.0;
     let frame = egui::Frame::window(&ctx.global_style()).fill(PANEL);
-    egui::Window::new("Space D")
+    egui::Window::new(crate::i18n::tr("Convolution Reverb"))
         .id(id.with("window"))
         .open(&mut open)
         .resizable(false)
@@ -1169,7 +1169,7 @@ fn body(
     g.text(
         foot.center(),
         Align2::CENTER_CENTER,
-        "Space Designer",
+        "Convolution Reverb",
         FontId::proportional(17.0 * k),
         Color32::from_gray(0x66),
     );
@@ -1504,7 +1504,7 @@ fn ir_kind(params: &[f32; MAX_FX_PARAMS]) -> i32 {
     (params[sd::IR_TYPE].round() as i32).clamp(0, 2)
 }
 
-/// The Space Designer plays the file at `path`: the file is read now (the menu was just used,
+/// The Convolution Reverb plays the file at `path`: the file is read now (the menu was just used,
 /// and it also tells how long the response is), the response is switched to it, and Length is
 /// set to its length (up to the 10 seconds Length allows).
 fn choose_ir_file(edited: &mut Insert, edits: &mut Vec<Edit>, path: &std::path::Path) {

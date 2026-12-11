@@ -2,7 +2,7 @@
 
 <h1 align="center">Dōri</h1>
 
-<p align="center"><b>A pure-Rust digital audio workstation inspired by Logic Pro 13 built with cross-platform desktop support.</b></p>
+<p align="center"><b>A pure-Rust digital audio workstation for Linux, Windows, and macOS.</b></p>
 
 <p align="center">Sample-accurate transport, MIDI and audio editing, a Piano Roll, a 64-bit Mixer with real-time DSP effects and automation, and a lock-free audio engine — rendered with <code>egui</code> (<code>wgpu</code>/Vulkan) and played through <code>cpal</code> (PipeWire/ALSA, WASAPI/ASIO, CoreAudio), without Electron or JUCE.</p>
 
@@ -60,7 +60,7 @@ Counted directly from source (`menus::enabled` and `ROADMAP.md`). Run `cargo xta
 
 ## Features
 
-- **Lock-Free Audio Engine:** Zero-allocation real-time path (`#![forbid(alloc)]` + `assert_no_alloc`), 64-bit summing bus, sample-accurate PDC, PipeWire-native JACK & quantum diagnostics, native Windows ASIO / `IAudioClient3` WASAPI, and loopback latency calibration.
+- **Lock-Free Audio Engine:** Allocation-free callbacks checked with `assert_no_alloc`, a 64-bit summing bus, sample-accurate PDC, PipeWire/JACK diagnostics, Windows ASIO and WASAPI, and loopback latency calibration.
 - **Arranging & Editing:** Multi-track arranger (Audio, Instrument, Drummer, Pattern, Aux, VCA, Folder, External MIDI), Marquee selection, gap-free snap grid, Option/Alt-drag duplication, Take Folders, Per-Note PSOLA Pitch Editor, and autosave crash recovery.
 - **MIDI & Scoring:** Piano Roll (swing/scale quantize, velocity/CC lanes), Step Sequencer, Event List, MIDI FX chain (including sandboxed Rhai **Scripter**), and Score Editor with MusicXML export.
 - **Built-In Instruments:** Transient-Slicing Sampler (`Pads` / `Slices` / `Instrument` with interactive ADSR), Modal Voice, TripleOscillator (`TriOsc`), WaveDraw wavetable synth, 808 Bass, Subtractive Synth, Electric Piano, Tonewheel Organ, velocity-metered Drum Machine, and `.exs`/`.sfz`/`.sf2` playback.
@@ -132,7 +132,7 @@ Copyright (C) 2026 Dōri contributors. Original work Copyright (C) 2026 Pro-Wave
 Dōri is free software licensed under the **GNU General Public License v3.0 or later** (**GPL-3.0-or-later**). Per **Section 5 of GPLv3**, Dōri attributes and builds upon:
 
 - **[fabox-os/Pro-Wave](https://github.com/fabox-os/Pro-Wave)** (GPL-3.0-or-later): Upstream DAW architecture, lock-free engine, egui UI, DSP effects, and the Eddy, Chartroom, and Tidegauge contributions adapted for region loops, Command Finder, and MultiMeter.
-- **[bramble-apps/echoes-pro-studio](https://github.com/bramble-apps/echoes-pro-studio)** (GPL-3.0, Bramble Office): Plug-in Manager hiding/filtering, Logic Pro / GarageBand parameter conversion curves (`logicmap.rs`), and dual-bus Stomp Board / Amp-Cabinet split routing (`split_routing.rs`).
+- **[bramble-apps/echoes-pro-studio](https://github.com/bramble-apps/echoes-pro-studio)** (GPL-3.0, Bramble Office): Plug-in Manager hiding/filtering, `.logicx`/`.band` parameter conversion curves (`logicmap.rs`), and dual-bus Stomp Board / Amp-Cabinet split routing (`split_routing.rs`).
 - **[transit-audio/transit](https://github.com/transit-audio/transit)** (MIT / Apache-2.0): Windows ASIO/WASAPI backends, PipeWire discovery, privacy-redacted diagnostics, latency calibrator, Modal Voice, and Compressor.
 - **[LMMS/lmms](https://github.com/LMMS/lmms)** (GPL-2.0-or-later): TripleOscillator (`TriOsc`), WaveDraw wavetable synth, Peak Follower & LFO modulators, and CC-0 waveforms (`shapes/`).
 - **[yuribeats/prowave](https://github.com/yuribeats/prowave)** (GPL-3.0-or-later): Arranging tools (Marquee, snap grid, Option-drag), crash recovery, and 808 Bass synth.
@@ -146,13 +146,12 @@ Dōri is free software licensed under the **GNU General Public License v3.0 or l
 - **[billyblu2000/accomontage2](https://github.com/billyblu2000/accomontage2)** (MIT License, Billy Yi): Chord voicing and accompaniment taxonomy for Keyboard Session Players.
 - **[Phosphor Icons](https://phosphoricons.com/)** (MIT License, Helena Zhang & Tobias Fried): Vector studio icons via `phosphor-egui`.
 - **[JackMechem/marbble](https://github.com/JackMechem/marbble)** (MIT License, Copyright (c) 2026 Jack Mechem): 17 built-in DSP effects, plug-in delay compensation (PDC), six vintage/modern synthesizers (`Tre`, `Sei`, `Cinque`, `Uno`, `Sedici`, `Onda`), Marbble Sampler, denormal/NaN audio guards, and floating panel bridge.
-- **[facebookresearch/demucs](https://github.com/facebookresearch/demucs)** (MIT License, Meta Platforms, Inc.): HTDemucs neural stem separation integration and ONNX stem model compatibility.
 - **[OpenUtau](https://github.com/stakira/OpenUtau)** (MIT License, Copyright (c) 2014 StAkira / OpenUtau contributors): Reference for Aria's voicebank formats, `.ustx` sequences, and background phrase rendering.
-- **[cadencii/cadencii](https://github.com/cadencii/cadencii)** (GPL-3.0, kbinani): Reference for UTAU `UtauVoiceDB`, 13-arg resampler CLI, RLE pitch encoding, vibrato handles, and click-free wavtool stitching in Aria.
+- **[cadencii/cadencii](https://github.com/cadencii/cadencii)** (GPL-3.0, kbinani): Reference for sample voicebank `UtauVoiceDB`, 13-arg resampler CLI, RLE pitch encoding, vibrato handles, and click-free wavtool stitching in Aria.
 - **[SessionLoops/PitchNet](https://github.com/SessionLoops/PitchNet)** (AGPLv3, Session Loops & HachiTune contributors): External VST3 / standalone vocal pitch editor integration.
 - **[aubio/aubio](https://github.com/aubio/aubio)** (GPL-3.0, Paul Brossier): Fast YIN pitch estimation and spectral-flux onset detection algorithms (`audio_cleanup.rs`).
 - **[audacity/audacity](https://github.com/audacity/audacity)** (GPL-2.0/3.0, Audacity Team): DC offset removal, click removal, and spectral noise reduction DSP (`audio_cleanup.rs`).
-- **[geoffmyers/apple-loops-scripts](https://github.com/geoffmyers/apple-loops-scripts)**: Apple Loop CAF/AIFF chunk and metadata layout references (`apple_loops.rs`).
+- **[geoffmyers/apple-loops-scripts](https://github.com/geoffmyers/apple-loops-scripts)**: tagged loop CAF/AIFF chunk and metadata layout references (`apple_loops.rs`).
 
 See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for full attributions and [`LICENSE`](LICENSE) for complete license terms.
 

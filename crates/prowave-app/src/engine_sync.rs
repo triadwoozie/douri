@@ -49,6 +49,8 @@ pub struct EngineSync {
     tuning: Option<f32>,
     cycle: (bool, f64, f64),
     master: Option<f32>,
+    surround: prowave_engine::surround::Config,
+    surround_pans: Vec<Option<[f32; 2]>>,
     position: Option<f64>,
     mixes: Vec<Mix>,
     /// Last synth patch sent for each track (re-sent whenever the Library changes it).
@@ -596,6 +598,7 @@ fn notes_within(
                 pitch: pitch as u8,
                 vel: vel as u8,
                 track,
+                expression: n.expression,
             })
         })
         .collect()
@@ -924,6 +927,8 @@ impl EngineSync {
             tuning: None,
             cycle: (false, 0.0, 0.0),
             master: None,
+            surround: prowave_engine::surround::Config::default(),
+            surround_pans: Vec::new(),
             position: None,
             mixes: Vec::new(),
             patches: Vec::new(),
@@ -1082,7 +1087,11 @@ impl EngineSync {
         if self.tempo.as_ref() != Some(&key) && self.send(tempo_map(p)) {
             self.tempo = Some(key);
         }
-        let mtc = (p.mtc_out.is_some(), p.smpte_rate, p.smpte_offset_frames());
+        let mtc = (
+            p.mtc_out.is_some() && p.smpte_rate.supports_mtc(),
+            p.smpte_rate,
+            p.smpte_offset_frames(),
+        );
         if self.mtc != Some(mtc)
             && self.send(Command::SetMtc {
                 on: mtc.0,
@@ -1134,6 +1143,22 @@ impl EngineSync {
             })
         {
             self.master = Some(p.master_vol);
+        }
+        if self.surround != p.surround && self.send(Command::SetSurround(p.surround)) {
+            self.surround = p.surround;
+        }
+        let n = p.tracks.len().min(MAX_TRACKS).max(self.surround_pans.len());
+        self.surround_pans.resize(n, None);
+        for i in 0..n {
+            let position = p.tracks.get(i).and_then(|track| track.surround_pan);
+            if self.surround_pans[i] != position
+                && self.send(Command::SetSurroundPan {
+                    track: i as u16,
+                    position,
+                })
+            {
+                self.surround_pans[i] = position;
+            }
         }
         // Library patches: send each track's synth patch whenever it changes. Stop at the
         // first rejection so `patches` stays indexed by track; the rest go next frame.
@@ -2244,6 +2269,7 @@ mod tests {
             aux_bus: 0,
             volume_db: 0.0,
             pan: 0.0,
+            surround_pan: None,
             inserts: vec![],
             instrument: None,
             live_cells: Default::default(),
@@ -2287,6 +2313,7 @@ mod tests {
             midi_program: None,
             midi_bank: None,
             midi_fx: Vec::new(),
+            macro_midi_cc: [None; 8],
             au_instrument: None,
             au_effects: Vec::new(),
             midi_in_port: None,
@@ -2304,6 +2331,7 @@ mod tests {
             lyric: crate::lyrics::Lyric::default(),
             phoneme: crate::lyrics::Lyric::NONE,
             aria_id: None,
+            expression: Default::default(),
         }
     }
 

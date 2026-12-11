@@ -13,6 +13,8 @@ mod status;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+mod package_philosophers_stone;
+
 /// Crates whose `unsafe` code must pass miri (AGENTS.md §3).
 const MIRI_CRATES: &[&str] = &["prowave-engine", "prowave-dsp", "prowave-instruments"];
 
@@ -324,10 +326,17 @@ fn main() -> ExitCode {
                 false
             }
         },
+        "package-philosophers-stone" => match package_philosophers_stone::run(&root()) {
+            Ok(()) => true,
+            Err(e) => {
+                eprintln!("xtask: {e}");
+                false
+            }
+        },
         "package-installers" => package_installers::run(&root()),
         "package-rpm" => package_installers::build_rpm(&root()),
         _ => {
-            eprintln!("usage: cargo xtask <check [--full]|miri|rt-check|test-crate <crate>|bench|status|package-installers|package-rpm>");
+            eprintln!("usage: cargo xtask <check [--full]|miri|rt-check|test-crate <crate>|bench|status|package-philosophers-stone|package-installers|package-rpm>");
             false
         }
     };

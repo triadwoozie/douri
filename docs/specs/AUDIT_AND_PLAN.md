@@ -7,13 +7,13 @@
 - `yuribeats/prowave` (GPL-3.0-or-later)
 - `storytold/soundcraft` (MIT / Apache-2.0)
 - `Ardour` (GPL-2.0-or-later)
-- Logic Pro Documentation (Clean-Room Functional Spec Only)
+- .logicx Documentation (Clean-Room Functional Spec Only)
 
 ---
 
 ## 1. Executive Summary & Architectural Tenets
 
-**Dōri** is an open-source digital audio workstation implemented in pure Rust + `egui`, engineered for low-latency music production, deep Logic Pro workflow parity, and uncompromising real-time audio thread discipline.
+**Dōri** is an open-source digital audio workstation implemented in pure Rust + `egui`, engineered for low-latency music production, deep .logicx workflow parity, and uncompromising real-time audio thread discipline.
 
 ### Core Non-Negotiables (from `AGENTS.md`)
 1. **Zero Allocations on Audio Thread (`assert_no_alloc`):**
@@ -23,7 +23,7 @@
 2. **Linux-First & Cross-Platform Integrity:**
    - Linux is primary: native PipeWire/ALSA support via `cpal`, pure Wayland support with optional X11 fallback (`winit` / `eframe`), and zero hard dependencies on macOS frameworks.
    - Windows cross-compilation via `cargo-zigbuild` and GitHub Actions CI must remain completely green.
-3. **Clean-Room Logic Pro Parity:**
+3. **Clean-Room .logicx Parity:**
    - Apple documentation (`references/docs/*.pdf`) is used strictly for parameter range alignment, control scaling, and signal-flow modeling. No proprietary code or assets are copied.
 
 ---
@@ -40,18 +40,18 @@
 - **DSP Effects:**
   - `Pult EQ` (Pultec EQP-1A / MEQ-5 style tube equalizer).
   - Multi-Band Compressor (4-band with linkable crossovers).
-  - Space Designer (convolution reverb with envelope/filter shapes, predelay, reverse, length/size stretching, and mastering presets).
-  - Amp Designer & Bass Amp Designer.
+  - Convolution Reverb (convolution reverb with envelope/filter shapes, predelay, reverse, length/size stretching, and mastering presets).
+  - Guitar Amp & Bass Guitar Amp.
   - Channel EQ (8-band), Compressor (vintage circuit modes), Tape Delay, Chorus, Phaser, Noise Gate, Limiter.
 - **Arranging & Editing:**
   - Split at Playhead and Join for Audio, Pattern, Drummer, and take-folder regions.
   - Automation curves (Read, Touch, Latch, Write).
   - Score editor with MusicXML export.
 - **Import Formats:**
-  - Logic Pro `.logicx` bundle metadata & ProjectData parsing (`prowave-logicx-import`).
-  - GarageBand `.band` audio project import (`prowave-garageband-import`).
+  - `.logicx` bundle metadata and ProjectData parsing (`prowave-logicx-import`).
+  - `.band` audio project import (`prowave-garageband-import`).
   - Hydrogen `.h2song` sessions (`prowave-hydrogen-import`).
-  - SFZ & EXS24 parsing (`prowave-sfz`, `prowave-exs`).
+  - SFZ and EXS instrument parsing (`prowave-sfz`, `prowave-exs`).
 
 ### Critical Baseline Gaps on Linux
 | Area | Gap / Limitation in Upstream | Impact | Recommended Solution |
@@ -60,7 +60,7 @@
 | **Plugin UI Windows** | Plugin GUI window embedding is only implemented for macOS (`mac.rs`). Linux (X11 `xcb`/Wayland) and Windows (`HWND`) are stubs. | Opening a third-party VST3/CLAP shows generic parameter sliders rather than the plugin's GUI. | Implement X11 socket embedding / child window handling. |
 | **Bounce Architecture** | Realtime-only bounce loop in `run_bounce` (audio plays while bouncing to file). | Slow mixdowns, cannot perform 10x–50x faster-than-realtime offline export. | Port faster-than-realtime offline bounce engine from `soundcraft`. |
 | **Dithering & Metering** | Missing true-peak intersample overs detection and EBU R128 integrated/momentary LUFS metering. | Mastering workflow incomplete; export lacks TPDF dither. | Port EBU R128 meter and dither algorithms from `soundcraft`. |
-| **Flex Pitch UI** | Pitch lane is stubbed in `flex_edit.rs`; per-note pitch correction grid not interactive. | Cannot do Melodyne/Logic-style note pitch/drift/formant tweaking. | Adapt Pitch Editor from `yuribeats`. |
+| **Pitch Editing UI** | Pitch lane is stubbed in `flex_edit.rs`; per-note pitch correction grid not interactive. | Cannot do per-note pitch/drift/formant tweaking. | Adapt Pitch Editor from `yuribeats`. |
 
 ---
 
@@ -71,7 +71,7 @@
 ### Commit Inventory & Classification
 
 #### 1. Commit `9246da8` ("Pro Wave Mac 0.1.0")
-- **Contents:** Audio Unit hosting, VST3 hosting, Ableton-style automation, Lemon Studio effects (distortion, limiter, clipper, transient processor), Pro Wave Tune autotune, SP-303 Sampler.
+- **Contents:** Audio Unit hosting, VST3 hosting, clip and track automation, Lemon Studio effects (distortion, limiter, clipper, transient processor), automatic pitch correction, and a sample player.
 - **Audit Assessment:** **Needs Adaptation**.
   - *Keep:* Lemon FX suite (`crates/prowave-engine/src/native_fx/lemon_*.rs`), pitch tracker (`tune/tracker.rs`), transient processor. Pure Rust DSP, realtime-safe.
   - *Skip:* Hard macOS dependencies (`objc2`, `block2`, `coremidi`).
@@ -95,10 +95,10 @@
   - *Needs Adaptation:* "Get Free Plug-ins" shell script assumes macOS paths (`/Library/Audio/Plug-Ins/`). Needs Linux paths (`~/.vst3`, `~/.clap`).
 
 #### 5. Commit `9ac3160` ("Pro Wave (Yuri's Version) 0.2.0")
-- **Contents:** Logic-style arranging tools (Marquee tool, 12 tools menu, crossfades, shuffle modes), 808 synth (`bass808.rs`), CHIMERA voice engine (`crates/chimera`), Vocal Top Line/Singer, autosave & crash recovery (`recovery.rs`), control interface & MCP (`prowavectl`).
+- **Contents:** Studio arranging tools (Marquee tool, 12 tools menu, crossfades, shuffle modes), 808 synth (`bass808.rs`), CHIMERA voice engine (`crates/chimera`), Vocal Top Line/Singer, autosave & crash recovery (`recovery.rs`), control interface & MCP (`prowavectl`).
 - **Audit Assessment:** **High Value — Selective Porting**.
   - **Safe Cherry-Pick / Direct Port:**
-    - `crates/prowave-app/src/marquee.rs` (Logic-style marquee selection and split).
+    - `crates/prowave-app/src/marquee.rs` (Studio marquee selection and split).
     - `crates/prowave-app/src/snap_grid.rs` (Gap-free snap grid).
     - `crates/prowave-app/src/recovery.rs` (Project autosave & crash recovery copies).
     - `crates/prowave-engine/src/bass808.rs` (808 Bass instrument: sine/square layers, glide, envelope).
@@ -141,7 +141,7 @@
 ### Lightweight Assets & Math to Extract
 1. **Hardware MIDI Patch Name Definitions (`references/ardour/share/patchfiles/`)**
    - *Status:* **Asset Drop-in**.
-   - Over 250 `.midnam` XML patch files covering Roland, Yamaha, Korg, Moog, Alesis, Access Virus, and Nord synthesizers.
+   - Over 250 `.midnam` XML patch files for hardware synthesizers.
    - Allows Dōri's External MIDI tracks to display patch/preset names by device manufacturer and model instead of raw MSB/LSB numbers.
 2. **Scala Microtuning Math (`references/ardour/libs/ardour/scala_*.cc`)**
    - *Status:* **Port Math to Pure Rust**.
@@ -151,15 +151,15 @@
 
 ---
 
-## 6. Clean-Room Logic Pro Documentation Reference (`references/docs/*.pdf`)
+## 6. Clean-Room .logicx Documentation Reference (`references/docs/*.pdf`)
 
 The 4 Apple reference PDFs are located in `references/docs/` for clean-room functional alignment:
 
 | Document | Page Count | Functional Domain & Clean-Room Lookup Scope |
 | :--- | :---: | :--- |
-| `logic-pro-mac-user-guide.pdf` | 1,349 | Core arranging workflow, Marquee tool behaviors, Flex Time algorithm definitions, Track Stack hierarchy (Folder vs Summing), Automation modes, Marker navigation, Shortcut defaults. |
-| `logic-pro-mac-effects-user-guide.pdf` | 389 | Complete parameter specifications, min/max ranges, default values, and dB scales for Channel EQ, Compressor circuit models (Opto/FET/VCA), Space Designer parameters, Limiter, and Loudness Meter. |
-| `logic-pro-mac-instruments-user-guide.pdf` | 774 | Synth architecture (ES2 mod matrix, Retro Synth oscillators), Sampler zone/group mapping rules, Vintage Electric Piano physical modeling parameters, Vintage B3 drawbar scales. |
+| `logic-pro-mac-user-guide.pdf` | 1,349 | Core arranging workflow, Marquee tool behaviors, Time Stretch algorithm definitions, Track Stack hierarchy (Folder vs Summing), Automation modes, Marker navigation, Shortcut defaults. |
+| `logic-pro-mac-effects-user-guide.pdf` | 389 | Complete parameter specifications, min/max ranges, default values, and dB scales for Channel EQ, Compressor circuit models (Opto/FET/VCA), Convolution Reverb parameters, Limiter, and Loudness Meter. |
+| `logic-pro-mac-instruments-user-guide.pdf` | 774 | Modulation routing, analog-model oscillators, Sampler zone and group mapping, electric-piano physical modeling, and organ drawbar scales. |
 | `logic-pro-mac-control-surfaces-support-guide.pdf` | 220 | Mackie Control Universal (MCU) protocol MIDI message format, rotary encoder response curves, 7-segment/LCD byte mapping for physical controller support. |
 
 ---

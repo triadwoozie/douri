@@ -72,11 +72,13 @@ Click a filled cell to launch it, or use **Launch Scene** above a column to laun
 
 ## Fit a recording to the song
 
+To recover a MIDI part from audio, right-click an audio region and choose the pitch-to-MIDI command for one clear melody, or **Convert Drum Transients to MIDI** for a rhythmic part. Both commands use native signal processing on the selected region's trimmed span, off the audio thread. Neither requires an ONNX model. Check the new notes against the original before quantizing or replacing the source.
+
 ### Smart Tempo
 
 Start with a whole audio region. A region that plays only part of a recording, such as one side of a split, can't be analyzed for Smart Tempo.
 
-For a [tagged Apple Loop](file-browser-and-export.md#use-apple-loops-with-smart-tempo), choose the import tempo behavior before adding it. Dōri uses the recorded beat count when placing the loop.
+For a [tagged loop](file-browser-and-export.md#use-tagged-loops-with-smart-tempo), choose the import tempo behavior before adding it. Dōri uses the recorded beat count when placing the loop.
 
 ![Smart Tempo Editor with detected beats above Adapt Project Tempo and Region Follows Project Tempo](screenshots/smart-tempo.webp)
 
@@ -84,16 +86,16 @@ For a [tagged Apple Loop](file-browser-and-export.md#use-apple-loops-with-smart-
 2. Leave the project BPM as it is and click **Region Follows Project Tempo** to fit the recording to the song. If the recording sets the pace, click **Adapt Project Tempo** instead. Play it with the metronome or drums to check the result.
 3. For a performance spread across several tracks, right-click an audio region and choose **Smart Tempo > Adapt Project Tempo to All Audio Regions**, or use **Analyse All Audio Regions** in the editor. Dōri listens to the unmuted, whole audio regions together and fits the project's beat grid to the performance. To stretch audio to a tempo already in the project, use **Region Follows Project Tempo** on each region that needs it.
 
-### Tighten timing with Flex Time
+### Tighten timing with Time Stretch
 
-Right-click an audio region and choose **Flex Time > Flex Mode**. Try **Rhythmic** for drums, **Monophonic** for a single-note bass or voice, or **Polyphonic** for chords. Then choose **Quantize Audio to 1/8** or **Quantize Audio to 1/16** in the same menu. Play back the result before moving on, especially if the part has swing.
+Right-click an audio region and choose **Time Stretch > Flex Mode**. Try **Rhythmic** for drums, **Monophonic** for a single-note bass or voice, or **Polyphonic** for chords. Then choose **Quantize Audio to 1/8** or **Quantize Audio to 1/16** in the same menu. Play back the result before moving on, especially if the part has swing.
 
-Use **Show/Hide Flex** above the tracks to see the Flex markers. Drag a marker to move that hit without moving the whole region. Use **Flex Time > Remove Flex Edits** to take the edits off the region.
+Use **Show/Hide Flex** above the tracks to see the Flex markers. Drag a marker to move that hit without moving the whole region. Use **Time Stretch > Remove Flex Edits** to take the edits off the region.
 
-### Tune a recorded vocal with Flex Pitch
+### Tune a recorded vocal with Pitch Editing
 
 1. For a single-note vocal take, select the audio region and choose **View > Show Flex Editor**. Wait for Dōri to find the notes in the **Crest** window.
-2. Drag a note up or down to correct its pitch. For a pass across the whole take, use the region menu's **Flex Pitch > Correct Pitch to Key**; check the song's key before applying it.
-3. Listen in context. If the tone of the voice changes too much with a pitch move, use **Flex Pitch > Keep Formants** when that option is shown. When formants are already preserved, the menu offers **Let Formants Follow Pitch**.
+2. Drag a note up or down to correct its pitch. For a pass across the whole take, use the region menu's **Pitch Editing > Correct Pitch to Key**; check the song's key before applying it.
+3. Listen in context. If the tone of the voice changes too much with a pitch move, use **Pitch Editing > Keep Formants** when that option is shown. When formants are already preserved, the menu offers **Let Formants Follow Pitch**.
 
 Use the [Mixer](mixing-and-effects.md) to balance the edited tracks, or [bounce the result](file-browser-and-export.md#bounce-a-mix-to-wav).

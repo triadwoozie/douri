@@ -21,13 +21,13 @@ designs can always be learned from.
 | dragonfly-reverb (michaelwillis) | reverbs, LV2/VST | GPL-3.0 | GPL-3 only |
 | Pitchtune (SourceForge) | GTK tuner program | GPL, version not stated | Unresolved |
 | rakarrack (SourceForge) | multi-effects for JACK | unknown | Unresolved |
-| fat1.lv2 (x42) | AutoTune LV2 | GPL-2.0 | GPL-2 only |
+| fat1.lv2 (x42) | Pitch correction LV2 | GPL-2.0 | GPL-2 only |
 | Invada Studio (Launchpad) | LV2 effects | GPL v2 | GPL-2 only |
 | Jali (hergezod) | Karplus-Strong instrument, VST3 | MIT | Permissive |
-| halden6 (ThorstenWeberGER) | Juno-60-style polysynth | AGPL-3.0 | AGPL, review first |
+| halden6 (ThorstenWeberGER) | vintage analog polysynth model | AGPL-3.0 | AGPL, review first |
 | LibreAudio/Suite | plugin toolbox (pre-release) | GPL-3.0 | GPL-3 only |
 | setBfree (pantherb) | tonewheel organ, LV2/JACK | GPL-2.0 | GPL-2 only |
-| hexter (keithadler) | DX7 modelling synth | GPL-2.0-or-later | GPL-2 family |
+| hexter (keithadler) | six-operator FM synth | GPL-2.0-or-later | GPL-2 family |
 | jack-meterbridge (stephanb2) | JACK meter bridge | GPL-2.0 (COPYING) vs GPL-3.0 (README) | Conflict, check COPYING |
 | IEMPluginSuite (IEM) | plugin suite | not read (HTTP 403) | Unknown |
 | Bristol (SourceForge) | vintage synth emulations | GPL-2.0 | GPL-2 only |

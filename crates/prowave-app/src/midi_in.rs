@@ -23,6 +23,8 @@ pub struct MidiIn {
     preferred: Option<String>,
     tx: SyncSender<LiveNote>,
     rx: Receiver<LiveNote>,
+    controls_tx: SyncSender<(u8, u8)>,
+    controls_rx: Receiver<(u8, u8)>,
     last_try: Option<Instant>,
     live_midi_tx: Option<Arc<Mutex<rtrb::Producer<prowave_engine::LiveMidiEvent>>>>,
     armed_track: Option<Arc<AtomicUsize>>,
@@ -139,6 +141,7 @@ impl MidiIn {
     pub fn new(controller: Option<&str>) -> Self {
         // Bounded: a device that floods the port cannot fill the memory.
         let (tx, rx) = sync_channel(4096);
+        let (controls_tx, controls_rx) = sync_channel(512);
         let (hotplug_tx, hotplug_rx) = std::sync::mpsc::channel();
         // Background watcher: poll midir ports every 300ms, only signaling when ports change.
         let _ = std::thread::Builder::new()
@@ -168,6 +171,8 @@ impl MidiIn {
             preferred: None,
             tx,
             rx,
+            controls_tx,
+            controls_rx,
             last_try: None,
             live_midi_tx: None,
             armed_track: None,
@@ -257,6 +262,7 @@ impl MidiIn {
         };
         let (port, name) = (&ports[index], names[index].clone());
         let tx = self.tx.clone();
+        let controls = self.controls_tx.clone();
         let live_tx = self.live_midi_tx.clone();
         let armed = self.armed_track.clone();
         let seen_as = name.clone();
@@ -281,6 +287,11 @@ impl MidiIn {
                 // Forward to UI recorder for region recording
                 if let Some(note) = parse(msg) {
                     let _ = tx.try_send(note);
+                }
+                if let [status, cc @ 0..=119, value @ 0..=127, ..] = *msg {
+                    if status & 0xf0 == 0xb0 {
+                        let _ = controls.try_send((cc, value));
+                    }
                 }
             },
             (),
@@ -308,6 +319,10 @@ impl MidiIn {
         while let Ok(note) = self.rx.try_recv() {
             out.push(note);
         }
+    }
+
+    pub(crate) fn controls(&self) -> impl Iterator<Item = (u8, u8)> + '_ {
+        self.controls_rx.try_iter()
     }
 }
 

@@ -289,6 +289,135 @@ fn piano_text(dial: usize, steps: i32) -> String {
     }
 }
 
+pub(crate) fn show_simple_instrument(
+    ctx: &egui::Context,
+    p: &mut Project,
+    owner: &mut Option<u64>,
+) {
+    use crate::daw_knob::{self, DawKnobConfig, DawKnobStyle};
+    let Some(id) = *owner else { return };
+    let Some(track) = p.tracks.iter_mut().find(|t| t.live_cells.id() == id) else {
+        *owner = None;
+        return;
+    };
+    let mut open = true;
+    let window = egui::Window::new(&track.name)
+        .id(egui::Id::unique(("instrument-controls", id)))
+        .open(&mut open)
+        .frame(crate::fx_ui::studio_window(ctx));
+    crate::window_place::floating(ctx, window, vec2(360.0, 214.0), vec2(220.0, 130.0)).show(
+        ctx,
+        |ui| {
+            let painter = ui.painter().clone();
+            let mut knobs = |ui: &mut Ui,
+                             rows: &[SamplerRow],
+                             values: &mut [f32],
+                             defaults: &[f32],
+                             units: &[&str]| {
+                ui.horizontal_wrapped(|ui| {
+                    for &(index, label, scale, (min, max)) in rows {
+                        let (cell, _) = ui.allocate_exact_size(vec2(92.0, 78.0), Sense::hover());
+                        let result = daw_knob::draw(
+                            ui,
+                            &painter,
+                            cell,
+                            DawKnobConfig {
+                                id: ui.scope_id().with(index),
+                                label: tr(label).trim_end_matches(':'),
+                                help_id: "",
+                                style: DawKnobStyle::Continuous,
+                                min: min as f32 / scale,
+                                max: max as f32 / scale,
+                                default: defaults[index],
+                                log: false,
+                                bipolar: min < 0,
+                                accent: false,
+                                unit: units[index],
+                                diameter: 38.0,
+                            },
+                            values[index],
+                            None,
+                        );
+                        if result.changed {
+                            values[index] = result.value;
+                        }
+                    }
+                });
+            };
+            if let Some(piano) = &mut track.epiano {
+                ui.label(tr("Electric Piano"));
+                knobs(
+                    ui,
+                    &PIANO_ROWS,
+                    &mut piano.params,
+                    &prowave_engine::epiano::defaults(),
+                    &["", "Hz", "", "", "x", "dB"],
+                );
+            } else if let Some(sampler) = &mut track.sampler {
+                ui.label(sampler.source.name());
+                if let crate::sampler_load::SamplerSource::SoundFont { path, preset } =
+                    &mut sampler.source
+                {
+                    if let Some(bank) = crate::soundfonts::loaded(&path.to_string_lossy()) {
+                        let selected = preset
+                            .and_then(|key| {
+                                bank.presets().iter().find(|p| key == (p.bank, p.program))
+                            })
+                            .or_else(|| bank.presets().first());
+                        if let Some(selected) = selected {
+                            egui::ComboBox::from_id_salt("sampler-program")
+                                .selected_text(&selected.name)
+                                .show_ui(ui, |ui| {
+                                    for program in bank.presets() {
+                                        if ui
+                                            .selectable_label(selected == program, &program.name)
+                                            .clicked()
+                                        {
+                                            *preset = Some((program.bank, program.program));
+                                        }
+                                    }
+                                });
+                        }
+                    }
+                }
+                knobs(
+                    ui,
+                    &SAMPLER_ROWS,
+                    &mut sampler.params,
+                    &prowave_engine::sampler::defaults(),
+                    &["dB", "ms", "ms"],
+                );
+                if let Some(error) = crate::sampler_load::error(sampler.source.path()) {
+                    ui.colored_label(crate::theme::ACCENT_AMBER, error);
+                }
+            } else if let Some(sf) = &mut track.soundfont {
+                if let Some(bank) = crate::soundfonts::loaded(&sf.path) {
+                    egui::ComboBox::from_id_salt("soundfont-program")
+                        .selected_text(soundfont_label(sf))
+                        .show_ui(ui, |ui| {
+                            for preset in bank.presets() {
+                                if ui
+                                    .selectable_label(
+                                        (sf.bank, sf.program) == (preset.bank, preset.program),
+                                        &preset.name,
+                                    )
+                                    .clicked()
+                                {
+                                    (sf.bank, sf.program) = (preset.bank, preset.program);
+                                }
+                            }
+                        });
+                } else {
+                    ui.label(soundfont_label(sf));
+                }
+            }
+        },
+    );
+    if !open {
+        *owner = None;
+    }
+}
+
 /// Draws the Electric Piano's dials under the instrument row and returns the new dials when one
 /// was dragged. Each row is one `ROW_H` tall; `y` moves past them.
 fn piano_rows(
@@ -1762,6 +1891,62 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                     let audio = p.tracks[ti].kind == TrackKind::Audio;
                     let mut tp = p.tracks[ti].params;
 
+                    if !matches!(p.tracks[ti].kind, TrackKind::Folder | TrackKind::Vca) {
+                        let preset_rect =
+                            Rect::from_min_size(pos2(left, y), vec2(w - 8.0, ROW_H - 2.0));
+                        if let Some(response) = popup(
+                            ui,
+                            &g_upper,
+                            preset_rect,
+                            "strip_preset",
+                            tr("Channel Strip Presets"),
+                            true,
+                        ) {
+                            egui::Popup::menu(&response).show(|ui| {
+                                let save = ui.button(tr("Save As")).clicked();
+                                let load = ui.button(tr("Open…")).clicked();
+                                if !save && !load {
+                                    return;
+                                }
+                                ui.close();
+                                let dialog = rfd::FileDialog::new().add_filter(
+                                    tr("Channel Strip Presets"),
+                                    &[crate::project_io::STRIP_EXTENSION],
+                                );
+                                if save {
+                                    if let Some(mut path) = dialog.save_file() {
+                                        if path.extension().is_none() {
+                                            path.set_extension(crate::project_io::STRIP_EXTENSION);
+                                        }
+                                        if let Err(e) =
+                                            crate::project_io::save_strip(&p.tracks[ti], &path)
+                                        {
+                                            s.status = Some(crate::i18n::trf(
+                                                "cannot save {}: {}",
+                                                &[&path.display(), &e],
+                                            ));
+                                        }
+                                    }
+                                } else if let Some(path) = dialog.pick_file() {
+                                    match crate::project_io::load_strip(
+                                        &mut p.tracks[ti],
+                                        &path,
+                                        ui.ctx(),
+                                    ) {
+                                        Ok(()) => changed_song = true,
+                                        Err(e) => {
+                                            s.status = Some(crate::i18n::trf(
+                                                "cannot open {}: {}",
+                                                &[&path.display(), &e],
+                                            ))
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                        y += ROW_H;
+                    }
+
                     let tgen_r = Rect::from_min_size(pos2(left, y), vec2(w, ROW_H));
                     if sub_disclosure(
                         ui,
@@ -2047,15 +2232,15 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                             label(&g_upper, label_right, y, tr("Flex Mode:"), true);
                             let flex_label = match tp.flex_mode {
                                 None => tr("Off"),
-                                Some(prowave_engine::FlexMode::FlexPitch) => tr("Flex Pitch"),
+                                Some(prowave_engine::FlexMode::FlexPitch) => tr("Pitch Editing"),
                                 Some(prowave_engine::FlexMode::Monophonic) => {
-                                    tr("Flex Time - Monophonic")
+                                    tr("Time Stretch - Monophonic")
                                 }
                                 Some(prowave_engine::FlexMode::Rhythmic) => {
-                                    tr("Flex Time - Rhythmic")
+                                    tr("Time Stretch - Rhythmic")
                                 }
                                 Some(prowave_engine::FlexMode::Polyphonic) => {
-                                    tr("Flex Time - Polyphonic")
+                                    tr("Time Stretch - Polyphonic")
                                 }
                                 Some(m) => m.name(),
                             };
@@ -2077,18 +2262,18 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                                         ui.close();
                                     }
                                     for (mode, lbl) in [
-                                        (prowave_engine::FlexMode::FlexPitch, tr("Flex Pitch")),
+                                        (prowave_engine::FlexMode::FlexPitch, tr("Pitch Editing")),
                                         (
                                             prowave_engine::FlexMode::Monophonic,
-                                            tr("Flex Time - Monophonic"),
+                                            tr("Time Stretch - Monophonic"),
                                         ),
                                         (
                                             prowave_engine::FlexMode::Rhythmic,
-                                            tr("Flex Time - Rhythmic"),
+                                            tr("Time Stretch - Rhythmic"),
                                         ),
                                         (
                                             prowave_engine::FlexMode::Polyphonic,
-                                            tr("Flex Time - Polyphonic"),
+                                            tr("Time Stretch - Polyphonic"),
                                         ),
                                     ] {
                                         if ui
@@ -2315,131 +2500,136 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                                 if let Some(resp) =
                                     popup(ui, &g_upper, rect, "soundfont", &shown, true)
                                 {
-                                    if resp.double_clicked() {
-                                        if studio.is_some() {
-                                            s.studio_editor.open(&p.tracks[ti]);
-                                        } else if hosted_inst != 0 {
-                                            s.mixer.inst_window = Some(ti);
-                                            s.mixer.fx_window = None;
-                                            s.mixer.plugin_controls = false;
-                                        } else if has_drums {
-                                            s.show_drum_machine = Some(ti);
-                                        } else if marbble_inst_name.is_some() {
-                                            s.show_marbble_inst = Some(ti);
-                                        } else if has_bass808 {
-                                            s.show_bass808 = Some(ti);
-                                        }
+                                    let picker = resp.id.with("instrument-menu");
+                                    let arrow = resp
+                                        .interact_pointer_pos()
+                                        .is_some_and(|pt| pt.x >= rect.right() - 16.0);
+                                    if resp.secondary_clicked()
+                                        || (resp.clicked()
+                                            && (arrow || !s.mixer.request_instrument_editor(p, ti)))
+                                    {
+                                        egui::Popup::toggle_id(ui.ctx(), picker);
                                     }
-                                    egui::Popup::menu(&resp).show(|ui| {
-                                        if crate::studio_ui::menu(ui, &mut p.tracks[ti]) {
-                                            s.studio_editor.open(&p.tracks[ti]);
-                                            ui.close();
-                                        }
-                                        if studio.is_some() {
-                                            if ui.button(tr("Edit Instrument…")).clicked() {
+                                    egui::Popup::from_toggle_button_response(&resp)
+                                        .id(picker)
+                                        .open_memory(None)
+                                        .close_behavior(
+                                            egui::PopupCloseBehavior::CloseOnClickOutside,
+                                        )
+                                        .show(|ui| {
+                                            if crate::studio_ui::menu(ui, &mut p.tracks[ti]) {
                                                 s.studio_editor.open(&p.tracks[ti]);
                                                 ui.close();
                                             }
-                                            if ui.button(tr("No Plug-in")).clicked() {
-                                                p.tracks[ti].clear_studio_instrument();
-                                                ui.close();
-                                            }
-                                        }
-                                        if ui.button(tr("Choose SoundFont…")).clicked() {
-                                            if let Some(path) = rfd::FileDialog::new()
-                                                .add_filter("SoundFont", &["sf2", "SF2"])
-                                                .pick_file()
-                                            {
-                                                use_soundfont_file(
-                                                    p,
-                                                    ti,
-                                                    path.to_string_lossy().into_owned(),
-                                                );
-                                            }
-                                            ui.close();
-                                        }
-                                        if ui.button(tr("Choose Hydrogen Drum Kit…")).clicked() {
-                                            // A kit is a downloaded `.h2drumkit` archive, or the `drumkit.xml`
-                                            // of one that is already unpacked.
-                                            if let Some(path) = rfd::FileDialog::new()
-                                                .add_filter(
-                                                    "Hydrogen drum kit",
-                                                    &["h2drumkit", "xml"],
-                                                )
-                                                .pick_file()
-                                            {
-                                                match hydrogen_kit_file(&path) {
-                                                    Ok(file) => use_soundfont_file(p, ti, file),
-                                                    Err(e) => {
-                                                        tracing::warn!("{e}");
-                                                        s.status = Some(e);
-                                                    }
+                                            if studio.is_some() {
+                                                if ui.button(tr("Edit Instrument…")).clicked() {
+                                                    s.studio_editor.open(&p.tracks[ti]);
+                                                    ui.close();
+                                                }
+                                                if ui.button(tr("No Plug-in")).clicked() {
+                                                    p.tracks[ti].clear_studio_instrument();
+                                                    ui.close();
                                                 }
                                             }
-                                            ui.close();
-                                        }
-                                        if ui.button(tr("Electric Piano")).clicked() {
-                                            p.tracks[ti].clear_studio_instrument();
-                                            p.tracks[ti].epiano =
-                                                Some(crate::model::EPianoUse::default());
-                                            p.tracks[ti].soundfont = None;
-                                            p.tracks[ti].sampler = None;
-                                            p.tracks[ti].drums = None;
-                                            p.tracks[ti].deepwater = None;
-                                            p.tracks[ti].bass808 = None;
-                                            p.tracks[ti].hosted_instrument = 0;
-                                            ui.close();
-                                        }
-                                        if ui.button("Deepwater").clicked() {
-                                            p.tracks[ti].clear_studio_instrument();
-                                            p.tracks[ti].deepwater =
-                                                Some(crate::model::DeepwaterUse::default());
-                                            p.tracks[ti].epiano = None;
-                                            p.tracks[ti].soundfont = None;
-                                            p.tracks[ti].sampler = None;
-                                            p.tracks[ti].drums = None;
-                                            p.tracks[ti].bass808 = None;
-                                            p.tracks[ti].marbble_inst = None;
-                                            p.tracks[ti].hosted_instrument = 0;
-                                            s.show_deepwater = Some(ti);
-                                            ui.close();
-                                        }
-                                        if has_deepwater {
-                                            if ui.button(tr("Edit Deepwater…")).clicked() {
+                                            if ui.button(tr("Choose SoundFont…")).clicked() {
+                                                if let Some(path) = rfd::FileDialog::new()
+                                                    .add_filter(
+                                                        tr("Formats"),
+                                                        &["sf2", "SF2", "xpm", "XPM"],
+                                                    )
+                                                    .pick_file()
+                                                {
+                                                    use_soundfont_file(
+                                                        p,
+                                                        ti,
+                                                        path.to_string_lossy().into_owned(),
+                                                    );
+                                                }
+                                                ui.close();
+                                            }
+                                            if ui.button(tr("Choose Hydrogen Drum Kit…")).clicked()
+                                            {
+                                                // A kit is a downloaded `.h2drumkit` archive, or the `drumkit.xml`
+                                                // of one that is already unpacked.
+                                                if let Some(path) = rfd::FileDialog::new()
+                                                    .add_filter(
+                                                        "Hydrogen drum kit",
+                                                        &["h2drumkit", "xml"],
+                                                    )
+                                                    .pick_file()
+                                                {
+                                                    match hydrogen_kit_file(&path) {
+                                                        Ok(file) => use_soundfont_file(p, ti, file),
+                                                        Err(e) => {
+                                                            tracing::warn!("{e}");
+                                                            s.status = Some(e);
+                                                        }
+                                                    }
+                                                }
+                                                ui.close();
+                                            }
+                                            if ui.button(tr("Electric Piano")).clicked() {
+                                                p.tracks[ti].clear_studio_instrument();
+                                                p.tracks[ti].epiano =
+                                                    Some(crate::model::EPianoUse::default());
+                                                p.tracks[ti].soundfont = None;
+                                                p.tracks[ti].sampler = None;
+                                                p.tracks[ti].drums = None;
+                                                p.tracks[ti].deepwater = None;
+                                                p.tracks[ti].bass808 = None;
+                                                p.tracks[ti].hosted_instrument = 0;
+                                                ui.close();
+                                            }
+                                            if ui.button("Deepwater").clicked() {
+                                                p.tracks[ti].clear_studio_instrument();
+                                                p.tracks[ti].deepwater =
+                                                    Some(crate::model::DeepwaterUse::default());
+                                                p.tracks[ti].epiano = None;
+                                                p.tracks[ti].soundfont = None;
+                                                p.tracks[ti].sampler = None;
+                                                p.tracks[ti].drums = None;
+                                                p.tracks[ti].bass808 = None;
+                                                p.tracks[ti].marbble_inst = None;
+                                                p.tracks[ti].hosted_instrument = 0;
                                                 s.show_deepwater = Some(ti);
                                                 ui.close();
                                             }
-                                            if ui.button(tr("Remove Deepwater")).clicked() {
-                                                p.tracks[ti].deepwater = None;
-                                                ui.close();
+                                            if has_deepwater {
+                                                if ui.button(tr("Edit Deepwater…")).clicked() {
+                                                    s.show_deepwater = Some(ti);
+                                                    ui.close();
+                                                }
+                                                if ui.button(tr("Remove Deepwater")).clicked() {
+                                                    p.tracks[ti].deepwater = None;
+                                                    ui.close();
+                                                }
                                             }
-                                        }
-                                        ui.separator();
-                                        if ui.button("808 Bass").clicked() {
-                                            p.tracks[ti].clear_studio_instrument();
-                                            p.tracks[ti].bass808 =
-                                                Some(prowave_engine::Bass808Spec::default());
-                                            p.tracks[ti].soundfont = None;
-                                            p.tracks[ti].sampler = None;
-                                            p.tracks[ti].epiano = None;
-                                            p.tracks[ti].drums = None;
-                                            p.tracks[ti].hosted_instrument = 0;
-                                            s.show_bass808 = Some(ti);
-                                            ui.close();
-                                        }
-                                        if has_bass808 {
-                                            if ui.button("Edit 808 Bass…").clicked() {
+                                            ui.separator();
+                                            if ui.button("808 Bass").clicked() {
+                                                p.tracks[ti].clear_studio_instrument();
+                                                p.tracks[ti].bass808 =
+                                                    Some(prowave_engine::Bass808Spec::default());
+                                                p.tracks[ti].soundfont = None;
+                                                p.tracks[ti].sampler = None;
+                                                p.tracks[ti].epiano = None;
+                                                p.tracks[ti].drums = None;
+                                                p.tracks[ti].hosted_instrument = 0;
                                                 s.show_bass808 = Some(ti);
                                                 ui.close();
                                             }
-                                            if ui.button("Remove 808 Bass").clicked() {
-                                                p.tracks[ti].bass808 = None;
-                                                ui.close();
+                                            if has_bass808 {
+                                                if ui.button("Edit 808 Bass…").clicked() {
+                                                    s.show_bass808 = Some(ti);
+                                                    ui.close();
+                                                }
+                                                if ui.button("Remove 808 Bass").clicked() {
+                                                    p.tracks[ti].bass808 = None;
+                                                    ui.close();
+                                                }
                                             }
-                                        }
-                                        ui.separator();
-                                        ui.menu_button(tr("Marbble Synths & Sampler"), |ui| {
-                                            for info in
+                                            ui.separator();
+                                            ui.menu_button(tr("Marbble Synths & Sampler"), |ui| {
+                                                for info in
                                                 prowave_engine::marbble_dsp::instrument::registry()
                                             {
                                                 let active = p.tracks[ti]
@@ -2462,234 +2652,281 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                                                     ui.close();
                                                 }
                                             }
-                                            if p.tracks[ti].marbble_inst.is_some() {
-                                                ui.separator();
-                                                if ui
-                                                    .button(tr("Open Marbble Instrument…"))
-                                                    .clicked()
-                                                {
-                                                    s.show_marbble_inst = Some(ti);
-                                                    ui.close();
+                                                if p.tracks[ti].marbble_inst.is_some() {
+                                                    ui.separator();
+                                                    if ui
+                                                        .button(tr("Open Marbble Instrument…"))
+                                                        .clicked()
+                                                    {
+                                                        s.show_marbble_inst = Some(ti);
+                                                        ui.close();
+                                                    }
+                                                    if ui
+                                                        .button(tr("Remove Marbble Instrument"))
+                                                        .clicked()
+                                                    {
+                                                        p.tracks[ti].marbble_inst = None;
+                                                        ui.close();
+                                                    }
                                                 }
-                                                if ui
-                                                    .button(tr("Remove Marbble Instrument"))
-                                                    .clicked()
-                                                {
-                                                    p.tracks[ti].marbble_inst = None;
-                                                    ui.close();
-                                                }
-                                            }
-                                        });
-                                        ui.separator();
-                                        if ui.button(tr("Drum Machine")).clicked() {
-                                            p.tracks[ti].clear_studio_instrument();
-                                            p.tracks[ti].drums =
-                                                Some(crate::drum_kit::DrumsUse::new());
-                                            p.tracks[ti].sampler = None;
-                                            p.tracks[ti].epiano = None;
-                                            p.tracks[ti].soundfont = None;
-                                            p.tracks[ti].bass808 = None;
-                                            p.tracks[ti].hosted_instrument = 0;
-                                            s.show_drum_machine = Some(ti);
-                                            ui.close();
-                                        }
-                                        if has_drums {
-                                            if ui.button(tr("Edit Drum Machine…")).clicked() {
+                                            });
+                                            ui.separator();
+                                            if ui.button(tr("Drum Machine")).clicked() {
+                                                p.tracks[ti].clear_studio_instrument();
+                                                p.tracks[ti].drums =
+                                                    Some(crate::drum_kit::DrumsUse::new());
+                                                p.tracks[ti].sampler = None;
+                                                p.tracks[ti].epiano = None;
+                                                p.tracks[ti].soundfont = None;
+                                                p.tracks[ti].bass808 = None;
+                                                p.tracks[ti].hosted_instrument = 0;
                                                 s.show_drum_machine = Some(ti);
                                                 ui.close();
                                             }
-                                            if ui.button(tr("Remove Drum Machine")).clicked() {
-                                                p.tracks[ti].drums = None;
-                                                ui.close();
+                                            if has_drums {
+                                                if ui.button(tr("Edit Drum Machine…")).clicked() {
+                                                    s.show_drum_machine = Some(ti);
+                                                    ui.close();
+                                                }
+                                                if ui.button(tr("Remove Drum Machine")).clicked() {
+                                                    p.tracks[ti].drums = None;
+                                                    ui.close();
+                                                }
                                             }
-                                        }
-                                        let clap_insts: Vec<_> =
-                                            crate::hosted_plugins::catalog_instruments()
-                                                .into_iter()
-                                                .filter(|i| {
-                                                    i.format == crate::hosted_plugins::Format::Clap
-                                                })
-                                                .collect();
-                                        if !clap_insts.is_empty() {
-                                            ui.separator();
-                                            ui.menu_button("CLAP Instruments", |ui| {
-                                                for inst in &clap_insts {
-                                                    let picked = hosted_inst != 0
-                                                        && crate::hosted_plugins::info(hosted_inst)
+                                            let clap_insts: Vec<_> =
+                                                crate::hosted_plugins::catalog_instruments()
+                                                    .into_iter()
+                                                    .filter(|i| {
+                                                        i.format
+                                                            == crate::hosted_plugins::Format::Clap
+                                                    })
+                                                    .collect();
+                                            if !clap_insts.is_empty() {
+                                                ui.separator();
+                                                ui.menu_button("CLAP Instruments", |ui| {
+                                                    for inst in &clap_insts {
+                                                        let picked = hosted_inst != 0
+                                                            && crate::hosted_plugins::info(
+                                                                hosted_inst,
+                                                            )
                                                             .as_ref()
                                                             .map(|i| &i.id)
-                                                            == Some(&inst.id);
-                                                    if ui
-                                                        .selectable_label(picked, &inst.name)
-                                                        .clicked()
+                                                                == Some(&inst.id);
+                                                        if ui
+                                                            .selectable_label(picked, &inst.name)
+                                                            .clicked()
+                                                        {
+                                                            let slot = crate::hosted_plugins::add(
+                                                                inst, None,
+                                                            );
+                                                            p.tracks[ti].clear_studio_instrument();
+                                                            p.tracks[ti].hosted_instrument = slot;
+                                                            p.tracks[ti].soundfont = None;
+                                                            p.tracks[ti].sampler = None;
+                                                            p.tracks[ti].epiano = None;
+                                                            p.tracks[ti].drums = None;
+                                                            p.tracks[ti].bass808 = None;
+                                                            ui.close();
+                                                        }
+                                                    }
+                                                });
+                                            }
+                                            let vst3_insts: Vec<_> =
+                                                crate::hosted_plugins::catalog_instruments()
+                                                    .into_iter()
+                                                    .filter(|i| {
+                                                        i.format
+                                                            == crate::hosted_plugins::Format::Vst3
+                                                    })
+                                                    .collect();
+                                            if !vst3_insts.is_empty() {
+                                                ui.menu_button("VST3 Instruments", |ui| {
+                                                    for inst in &vst3_insts {
+                                                        let picked = hosted_inst != 0
+                                                            && crate::hosted_plugins::info(
+                                                                hosted_inst,
+                                                            )
+                                                            .as_ref()
+                                                            .map(|i| &i.id)
+                                                                == Some(&inst.id);
+                                                        if ui
+                                                            .selectable_label(picked, &inst.name)
+                                                            .clicked()
+                                                        {
+                                                            let slot = crate::hosted_plugins::add(
+                                                                inst, None,
+                                                            );
+                                                            p.tracks[ti].clear_studio_instrument();
+                                                            p.tracks[ti].hosted_instrument = slot;
+                                                            p.tracks[ti].soundfont = None;
+                                                            p.tracks[ti].sampler = None;
+                                                            p.tracks[ti].epiano = None;
+                                                            p.tracks[ti].drums = None;
+                                                            p.tracks[ti].bass808 = None;
+                                                            ui.close();
+                                                        }
+                                                    }
+                                                });
+                                            }
+                                            if hosted_inst != 0 {
+                                                ui.separator();
+                                                if ui
+                                                    .button(format!(
+                                                        "Remove {}",
+                                                        crate::hosted_plugins::name(hosted_inst),
+                                                    ))
+                                                    .clicked()
+                                                {
+                                                    p.tracks[ti].hosted_instrument = 0;
+                                                    ui.close();
+                                                }
+                                            }
+                                            ui.separator();
+                                            ui.menu_button(tr("Sampler"), |ui| {
+                                                use crate::sampler_load::SamplerSource;
+                                                if ui.button(tr("Load SFZ Instrument…")).clicked()
+                                                {
+                                                    if let Some(path) = rfd::FileDialog::new()
+                                                        .add_filter("SFZ", &["sfz", "SFZ"])
+                                                        .pick_file()
                                                     {
-                                                        let slot =
-                                                            crate::hosted_plugins::add(inst, None);
-                                                        p.tracks[ti].clear_studio_instrument();
-                                                        p.tracks[ti].hosted_instrument = slot;
-                                                        p.tracks[ti].soundfont = None;
+                                                        use_sampler(
+                                                            p,
+                                                            ti,
+                                                            SamplerSource::Sfz(path),
+                                                        );
+                                                    }
+                                                    ui.close();
+                                                }
+                                                if ui.button(tr("Load EXS Instrument…")).clicked()
+                                                {
+                                                    if let Some(path) = rfd::FileDialog::new()
+                                                        .add_filter("EXS", &["exs", "EXS"])
+                                                        .pick_file()
+                                                    {
+                                                        use_sampler(
+                                                            p,
+                                                            ti,
+                                                            SamplerSource::Exs(path),
+                                                        );
+                                                    }
+                                                    ui.close();
+                                                }
+                                                if ui
+                                                    .button(tr("Load Multisample Instrument…"))
+                                                    .clicked()
+                                                {
+                                                    if let Some(path) = rfd::FileDialog::new()
+                                                        .add_filter(
+                                                            tr("Multisample Instruments"),
+                                                            crate::sampler_load::MULTISAMPLE_EXTS,
+                                                        )
+                                                        .pick_file()
+                                                    {
+                                                        if let Some(source) =
+                                                            SamplerSource::multisample(path)
+                                                        {
+                                                            use_sampler(p, ti, source);
+                                                        } else {
+                                                            s.status = Some(
+                                                                tr("Unsupported instrument file")
+                                                                    .to_owned(),
+                                                            );
+                                                        }
+                                                    }
+                                                    ui.close();
+                                                }
+                                                if ui
+                                                    .button(tr("Load Audio File (Sample Player)…"))
+                                                    .clicked()
+                                                {
+                                                    if let Some(path) = rfd::FileDialog::new()
+                                                        .add_filter(
+                                                            "Audio",
+                                                            &[
+                                                                "wav", "aif", "aiff", "flac",
+                                                                "ogg", "mp3", "caf", "m4a",
+                                                            ],
+                                                        )
+                                                        .pick_file()
+                                                    {
+                                                        use_sampler(
+                                                            p,
+                                                            ti,
+                                                            SamplerSource::Audio {
+                                                                path,
+                                                                root: 60,
+                                                                looped: false,
+                                                            },
+                                                        );
+                                                    }
+                                                    ui.close();
+                                                }
+                                                if let Some(s) = &sampler {
+                                                    if let Some(e) =
+                                                        crate::sampler_load::error(s.source.path())
+                                                    {
+                                                        ui.colored_label(
+                                                            crate::theme::ACCENT_CRIMSON,
+                                                            crate::i18n::trf(
+                                                                "Cannot load: {}",
+                                                                &[&e],
+                                                            ),
+                                                        );
+                                                    }
+                                                    ui.separator();
+                                                    if ui.button(tr("Remove Sampler")).clicked() {
                                                         p.tracks[ti].sampler = None;
-                                                        p.tracks[ti].epiano = None;
-                                                        p.tracks[ti].drums = None;
-                                                        p.tracks[ti].bass808 = None;
                                                         ui.close();
                                                     }
                                                 }
                                             });
-                                        }
-                                        let vst3_insts: Vec<_> =
-                                            crate::hosted_plugins::catalog_instruments()
-                                                .into_iter()
-                                                .filter(|i| {
-                                                    i.format == crate::hosted_plugins::Format::Vst3
-                                                })
-                                                .collect();
-                                        if !vst3_insts.is_empty() {
-                                            ui.menu_button("VST3 Instruments", |ui| {
-                                                for inst in &vst3_insts {
-                                                    let picked = hosted_inst != 0
-                                                        && crate::hosted_plugins::info(hosted_inst)
-                                                            .as_ref()
-                                                            .map(|i| &i.id)
-                                                            == Some(&inst.id);
-                                                    if ui
-                                                        .selectable_label(picked, &inst.name)
-                                                        .clicked()
-                                                    {
-                                                        let slot =
-                                                            crate::hosted_plugins::add(inst, None);
-                                                        p.tracks[ti].clear_studio_instrument();
-                                                        p.tracks[ti].hosted_instrument = slot;
-                                                        p.tracks[ti].soundfont = None;
-                                                        p.tracks[ti].sampler = None;
-                                                        p.tracks[ti].epiano = None;
-                                                        p.tracks[ti].drums = None;
-                                                        p.tracks[ti].bass808 = None;
-                                                        ui.close();
-                                                    }
+                                            if piano.is_some() {
+                                                ui.separator();
+                                                if ui.button(tr("Remove Electric Piano")).clicked()
+                                                {
+                                                    p.tracks[ti].epiano = None;
+                                                    ui.close();
                                                 }
-                                            });
-                                        }
-                                        if hosted_inst != 0 {
-                                            ui.separator();
-                                            if ui
-                                                .button(format!(
-                                                    "Remove {}",
-                                                    crate::hosted_plugins::name(hosted_inst),
-                                                ))
-                                                .clicked()
+                                            }
+                                            if let (Some(sf), None, None) =
+                                                (current.as_ref(), piano, sampler.as_ref())
                                             {
-                                                p.tracks[ti].hosted_instrument = 0;
-                                                ui.close();
-                                            }
-                                        }
-                                        ui.separator();
-                                        ui.menu_button(tr("Sampler"), |ui| {
-                                            use crate::sampler_load::SamplerSource;
-                                            if ui.button(tr("Load SFZ Instrument…")).clicked() {
-                                                if let Some(path) = rfd::FileDialog::new()
-                                                    .add_filter("SFZ", &["sfz", "SFZ"])
-                                                    .pick_file()
+                                                if let Some(bank) =
+                                                    crate::soundfonts::loaded(&sf.path)
                                                 {
-                                                    use_sampler(p, ti, SamplerSource::Sfz(path));
-                                                }
-                                                ui.close();
-                                            }
-                                            if ui.button(tr("Load EXS Instrument…")).clicked() {
-                                                if let Some(path) = rfd::FileDialog::new()
-                                                    .add_filter("EXS", &["exs", "EXS"])
-                                                    .pick_file()
-                                                {
-                                                    use_sampler(p, ti, SamplerSource::Exs(path));
-                                                }
-                                                ui.close();
-                                            }
-                                            if ui
-                                                .button(tr("Load Audio File (Quick Sampler)…"))
-                                                .clicked()
-                                            {
-                                                if let Some(path) = rfd::FileDialog::new()
-                                                    .add_filter(
-                                                        "Audio",
-                                                        &[
-                                                            "wav", "aif", "aiff", "flac", "ogg",
-                                                            "mp3", "caf", "m4a",
-                                                        ],
-                                                    )
-                                                    .pick_file()
-                                                {
-                                                    use_sampler(
-                                                        p,
-                                                        ti,
-                                                        SamplerSource::Audio {
-                                                            path,
-                                                            root: 60,
-                                                            looped: false,
-                                                        },
-                                                    );
-                                                }
-                                                ui.close();
-                                            }
-                                            if let Some(s) = &sampler {
-                                                if let Some(e) =
-                                                    crate::sampler_load::error(s.source.path())
-                                                {
-                                                    ui.colored_label(
-                                                        egui::Color32::from_rgb(0xe0, 0x70, 0x60),
-                                                        crate::i18n::trf("Cannot load: {}", &[&e]),
-                                                    );
+                                                    ui.separator();
+                                                    egui::ScrollArea::vertical()
+                                                        .max_height(320.0)
+                                                        .show(ui, |ui| {
+                                                            for preset in bank.presets() {
+                                                                let picked = preset.bank == sf.bank
+                                                                    && preset.program == sf.program;
+                                                                if ui
+                                                                    .selectable_label(
+                                                                        picked,
+                                                                        &preset.name,
+                                                                    )
+                                                                    .clicked()
+                                                                {
+                                                                    p.tracks[ti].soundfont =
+                                                                        Some(SoundFontUse {
+                                                                            path: sf.path.clone(),
+                                                                            bank: preset.bank,
+                                                                            program: preset.program,
+                                                                        });
+                                                                    ui.close();
+                                                                }
+                                                            }
+                                                        });
                                                 }
                                                 ui.separator();
-                                                if ui.button(tr("Remove Sampler")).clicked() {
-                                                    p.tracks[ti].sampler = None;
+                                                if ui.button(tr("Remove SoundFont")).clicked() {
+                                                    p.tracks[ti].soundfont = None;
                                                     ui.close();
                                                 }
                                             }
                                         });
-                                        if piano.is_some() {
-                                            ui.separator();
-                                            if ui.button(tr("Remove Electric Piano")).clicked() {
-                                                p.tracks[ti].epiano = None;
-                                                ui.close();
-                                            }
-                                        }
-                                        if let (Some(sf), None, None) =
-                                            (current.as_ref(), piano, sampler.as_ref())
-                                        {
-                                            if let Some(bank) = crate::soundfonts::loaded(&sf.path)
-                                            {
-                                                ui.separator();
-                                                egui::ScrollArea::vertical()
-                                                    .max_height(320.0)
-                                                    .show(ui, |ui| {
-                                                        for preset in bank.presets() {
-                                                            let picked = preset.bank == sf.bank
-                                                                && preset.program == sf.program;
-                                                            if ui
-                                                                .selectable_label(
-                                                                    picked,
-                                                                    &preset.name,
-                                                                )
-                                                                .clicked()
-                                                            {
-                                                                p.tracks[ti].soundfont =
-                                                                    Some(SoundFontUse {
-                                                                        path: sf.path.clone(),
-                                                                        bank: preset.bank,
-                                                                        program: preset.program,
-                                                                    });
-                                                                ui.close();
-                                                            }
-                                                        }
-                                                    });
-                                            }
-                                            ui.separator();
-                                            if ui.button(tr("Remove SoundFont")).clicked() {
-                                                p.tracks[ti].soundfont = None;
-                                                ui.close();
-                                            }
-                                        }
-                                    });
                                 }
                                 y += ROW_H;
                                 if let Some(ep) = p.tracks[ti].epiano {

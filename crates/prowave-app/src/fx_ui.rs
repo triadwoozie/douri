@@ -268,86 +268,80 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState, meters: &Mete
         .stroke(stroke)
         .corner_radius(CornerRadius::same(8))
         .inner_margin(egui::Margin::ZERO);
-    egui::Window::new(title)
-        .id(plumbline
-            .as_ref()
-            .map_or_else(|| egui::Id::unique("fx_window"), |(id, _)| *id))
-        .open(&mut open)
-        .resizable(false)
-        .frame(frame)
-        .show(ctx, |ui| {
-            header(ui, &mut edited, family_name, accent);
-            egui::Frame::NONE
-                .inner_margin(egui::Margin::symmetric(12, 10))
-                .show(ui, |ui| {
-                    ui.set_width(window_width(edited.kind));
-                    if edited.kind == FxKind::ChannelEq {
-                        channel_eq_window(
-                            ui,
-                            &mut edited,
-                            track,
-                            slot,
-                            beat,
-                            input_level,
-                            &mut edits,
-                        );
-                    } else if edited.kind == FxKind::PitchCorrection {
-                        pitch_correction_window(
-                            ui,
-                            &mut edited,
-                            track,
-                            slot,
-                            beat,
-                            accent,
-                            &mut edits,
-                        );
-                    } else if let Some((_, hist)) = &plumbline {
-                        crate::plumbline_ui::face(ui, &edited, track, slot, beat, hist, &mut edits);
-                    } else if matches!(
-                        edited.kind,
-                        FxKind::Amp | FxKind::GuitarBoard | FxKind::MasteringAssistant
-                    ) {
-                        let mut face = RigFace {
-                            insert: &edited,
-                            track,
-                            slot,
-                            beat,
-                            edits: &mut edits,
-                        };
-                        match edited.kind {
-                            FxKind::Amp => amp_faceplate(ui, &mut face),
-                            FxKind::GuitarBoard => guitar_board_face(ui, &mut face),
-                            FxKind::MasteringAssistant => {
-                                mastering_face(ui, &mut face, reduction);
-                                if master {
-                                    analyze_master = s.mastering.controls(ui);
-                                }
-                            }
-                            _ => (),
-                        }
-                    } else {
-                        let mut displayed = edited;
-                        if edited.kind == FxKind::Delay {
-                            for (param, info) in edited.kind.params().iter().enumerate() {
-                                let target = AutoTarget::Fx {
-                                    slot: slot as u8,
-                                    param: param as u8,
-                                };
-                                if let Some(norm) = track.auto.played(target, beat) {
-                                    displayed.params[param] = info.from_norm(norm);
-                                }
+    let width = window_width(edited.kind);
+    crate::window_place::floating(
+        ctx,
+        egui::Window::new(title),
+        vec2(width + 26.0, 520.0),
+        vec2(270.0, 170.0),
+    )
+    .id(plumbline
+        .as_ref()
+        .map_or_else(|| egui::Id::unique("fx_window"), |(id, _)| *id))
+    .open(&mut open)
+    .frame(frame)
+    .show(ctx, |ui| {
+        header(ui, &mut edited, family_name, accent);
+        egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(12, 10))
+            .show(ui, |ui| {
+                let face_width = if matches!(edited.kind, FxKind::Amp | FxKind::GuitarBoard) {
+                    ui.available_width().clamp(220.0, width)
+                } else {
+                    width
+                };
+                ui.set_width(face_width);
+                if edited.kind == FxKind::ChannelEq {
+                    channel_eq_window(ui, &mut edited, track, slot, beat, input_level, &mut edits);
+                } else if edited.kind == FxKind::PitchCorrection {
+                    pitch_correction_window(ui, &mut edited, track, slot, beat, accent, &mut edits);
+                } else if let Some((_, hist)) = &plumbline {
+                    crate::plumbline_ui::face(ui, &edited, track, slot, beat, hist, &mut edits);
+                } else if matches!(
+                    edited.kind,
+                    FxKind::Amp | FxKind::GuitarBoard | FxKind::MasteringAssistant
+                ) {
+                    let mut face = RigFace {
+                        insert: &edited,
+                        track,
+                        slot,
+                        beat,
+                        edits: &mut edits,
+                    };
+                    match edited.kind {
+                        FxKind::Amp => amp_faceplate(ui, &mut face),
+                        FxKind::GuitarBoard => guitar_board_face(ui, &mut face),
+                        FxKind::MasteringAssistant => {
+                            mastering_face(ui, &mut face, reduction);
+                            if master {
+                                analyze_master = s.mastering.controls(ui);
                             }
                         }
-                        visual(ui, &displayed, reduction, beat, accent);
-                        ui.add_space(10.0);
-                        if edited.kind == FxKind::Plugin {
-                            plugin_rack(ui, &edited, track, slot, beat, accent, &mut edits);
-                        } else {
-                            knob_rack(ui, &mut edited, track, slot, beat, accent, &mut edits);
+                        _ => (),
+                    }
+                } else {
+                    let mut displayed = edited;
+                    if edited.kind == FxKind::Delay {
+                        for (param, info) in edited.kind.params().iter().enumerate() {
+                            let target = AutoTarget::Fx {
+                                slot: slot as u8,
+                                param: param as u8,
+                            };
+                            if let Some(norm) = track.auto.played(target, beat) {
+                                displayed.params[param] = info.from_norm(norm);
+                            }
                         }
                     }
-                });
-        });
+                    visual(ui, &displayed, reduction, beat, accent);
+                    ui.add_space(10.0);
+                    if edited.kind == FxKind::Plugin {
+                        plugin_rack(ui, &edited, track, slot, beat, accent, &mut edits);
+                    } else {
+                        knob_rack(ui, &mut edited, track, slot, beat, accent, &mut edits);
+                    }
+                }
+            });
+    });
     finish(p, s, ti, slot, insert, edited, edits, open);
     if analyze_master {
         if let Some(error) = s.mastering.analyze(p, slot) {
@@ -544,144 +538,146 @@ fn plugin_window(
         .inner_margin(egui::Margin::ZERO);
     let mut edits: Vec<Edit> = Vec::new();
     let mut to_editor = false;
-    egui::Window::new(format!("{owner} · {}", insert.name()))
-        .id(egui::Id::unique("plugin_window"))
-        .open(&mut open)
-        .resizable([false, true])
-        .default_height(420.0)
-        .frame(frame)
-        .show(ctx, |ui| {
-            ui.set_width(520.0);
-            egui::Frame::NONE
-                .fill(HEAD_BG)
-                .inner_margin(egui::Margin::symmetric(14, 7))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        if power_button(ui, !bypass) {
-                            bypass = !bypass;
-                        }
-                        ui.label(RichText::new(insert.name()).size(13.5).color(TXT));
-                        if let Some(info) = &info {
-                            let about = format!("{} · {}", info.vendor, info.format.name());
-                            ui.label(RichText::new(about).size(9.5).color(DIM));
-                        }
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            // Logic's View menu: Controls is this window, Editor the plug-in's.
-                            let has_editor =
-                                !crashed && instance.as_ref().is_some_and(|i| i.has_editor());
-                            if has_editor {
-                                let label = RichText::new(tr("Editor")).size(10.5);
-                                if ui.add(egui::Button::new(label)).clicked() {
-                                    to_editor = true;
-                                }
+    crate::window_place::floating(
+        ctx,
+        egui::Window::new(format!("{owner} · {}", insert.name())),
+        vec2(522.0, 420.0),
+        vec2(290.0, 190.0),
+    )
+    .id(egui::Id::unique("plugin_window"))
+    .open(&mut open)
+    .frame(frame)
+    .show(ctx, |ui| {
+        ui.set_width(ui.available_width().min(520.0));
+        egui::Frame::NONE
+            .fill(HEAD_BG)
+            .inner_margin(egui::Margin::symmetric(14, 7))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    if power_button(ui, !bypass) {
+                        bypass = !bypass;
+                    }
+                    ui.label(RichText::new(insert.name()).size(13.5).color(TXT));
+                    if let Some(info) = &info {
+                        let about = format!("{} · {}", info.vendor, info.format.name());
+                        ui.label(RichText::new(about).size(9.5).color(DIM));
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        // Logic's View menu: Controls is this window, Editor the plug-in's.
+                        let has_editor =
+                            !crashed && instance.as_ref().is_some_and(|i| i.has_editor());
+                        if has_editor {
+                            let label = RichText::new(tr("Editor")).size(10.5);
+                            if ui.add(egui::Button::new(label)).clicked() {
+                                to_editor = true;
                             }
-                            if let Some(inst) = &instance {
-                                let ext = match info.as_ref().map(|i| i.format) {
-                                    Some(prowave_plugin_host::Format::Clap) => "clappreset",
-                                    _ => "vstpreset",
-                                };
-                                if ui
-                                    .add(egui::Button::new(RichText::new(tr("Save…")).size(10.5)))
-                                    .clicked()
-                                {
-                                    if let Some(blob) = crate::hosted_plugins::state(insert.hosted)
-                                    {
-                                        if let Some(path) = rfd::FileDialog::new()
-                                            .add_filter("Preset", &[ext])
-                                            .set_file_name(format!("{}.{ext}", insert.name()))
-                                            .save_file()
-                                        {
-                                            let _ = std::fs::write(path, blob);
-                                        }
-                                    }
-                                }
-                                if ui
-                                    .add(egui::Button::new(RichText::new(tr("Open…")).size(10.5)))
-                                    .clicked()
-                                {
+                        }
+                        if let Some(inst) = &instance {
+                            let ext = match info.as_ref().map(|i| i.format) {
+                                Some(prowave_plugin_host::Format::Clap) => "clappreset",
+                                _ => "vstpreset",
+                            };
+                            if ui
+                                .add(egui::Button::new(RichText::new(tr("Save…")).size(10.5)))
+                                .clicked()
+                            {
+                                if let Some(blob) = crate::hosted_plugins::state(insert.hosted) {
                                     if let Some(path) = rfd::FileDialog::new()
-                                        .add_filter("Preset", &[ext, "vstpreset", "clappreset"])
-                                        .pick_file()
+                                        .add_filter("Preset", &[ext])
+                                        .set_file_name(format!("{}.{ext}", insert.name()))
+                                        .save_file()
                                     {
-                                        if let Ok(blob) = std::fs::read(path) {
-                                            inst.load_state(&blob);
-                                        }
-                                    }
-                                }
-                                let ab = s.mixer.plugin_ab.entry(insert.hosted).or_default();
-                                let active_b = ab.active_b;
-                                let ab_label = if active_b { "B" } else { "A" };
-                                if ui
-                                    .add(
-                                        egui::Button::new(
-                                            RichText::new(format!("A/B: {ab_label}"))
-                                                .size(10.5)
-                                                .color(if active_b {
-                                                    theme::ACCENT_CYAN
-                                                } else {
-                                                    theme::ACCENT_BLUE
-                                                }),
-                                        )
-                                        .fill(theme::CARD_BG),
-                                    )
-                                    .on_hover_text(tr("Toggle A/B plug-in state"))
-                                    .clicked()
-                                {
-                                    let current = crate::hosted_plugins::state(insert.hosted);
-                                    if active_b {
-                                        ab.slot_b = current;
-                                        if let Some(ref saved_a) = ab.slot_a {
-                                            inst.load_state(saved_a);
-                                        }
-                                        ab.active_b = false;
-                                    } else {
-                                        ab.slot_a = current;
-                                        if let Some(ref saved_b) = ab.slot_b {
-                                            inst.load_state(saved_b);
-                                        }
-                                        ab.active_b = true;
+                                        let _ = std::fs::write(path, blob);
                                     }
                                 }
                             }
-                            ui.label(RichText::new(tr("Controls")).size(10.5).color(DIM));
-                        });
+                            if ui
+                                .add(egui::Button::new(RichText::new(tr("Open…")).size(10.5)))
+                                .clicked()
+                            {
+                                if let Some(path) = rfd::FileDialog::new()
+                                    .add_filter("Preset", &[ext, "vstpreset", "clappreset"])
+                                    .pick_file()
+                                {
+                                    if let Ok(blob) = std::fs::read(path) {
+                                        inst.load_state(&blob);
+                                    }
+                                }
+                            }
+                            let ab = s.mixer.plugin_ab.entry(insert.hosted).or_default();
+                            let active_b = ab.active_b;
+                            let ab_label = if active_b { "B" } else { "A" };
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new(format!("A/B: {ab_label}")).size(10.5).color(
+                                            if active_b {
+                                                theme::ACCENT_CYAN
+                                            } else {
+                                                theme::ACCENT_BLUE
+                                            },
+                                        ),
+                                    )
+                                    .fill(theme::CARD_BG),
+                                )
+                                .on_hover_text(tr("Toggle A/B plug-in state"))
+                                .clicked()
+                            {
+                                let current = crate::hosted_plugins::state(insert.hosted);
+                                if active_b {
+                                    ab.slot_b = current;
+                                    if let Some(ref saved_a) = ab.slot_a {
+                                        inst.load_state(saved_a);
+                                    }
+                                    ab.active_b = false;
+                                } else {
+                                    ab.slot_a = current;
+                                    if let Some(ref saved_b) = ab.slot_b {
+                                        inst.load_state(saved_b);
+                                    }
+                                    ab.active_b = true;
+                                }
+                            }
+                        }
+                        ui.label(RichText::new(tr("Controls")).size(10.5).color(DIM));
                     });
                 });
-            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-            ui.painter().rect_filled(rect, 0.0, LINE);
-            egui::Frame::NONE
-                .inner_margin(egui::Margin::symmetric(12, 10))
-                .show(ui, |ui| {
-                    if crashed {
-                        ui.label(
-                            RichText::new(tr(
-                                "The plug-in stopped working. The sound passes through its slot.",
-                            ))
-                            .color(TXT),
-                        );
-                        ui.add_space(6.0);
-                        reload = ui.button(tr("Reload")).clicked();
-                        return;
-                    }
-                    let Some(instance) = &instance else {
-                        // Loaded by the engine's next sync, or not at all: say which.
-                        let text = crate::hosted_plugins::error(insert.hosted)
-                            .unwrap_or_else(|| tr("Loading…").to_string());
-                        ui.label(RichText::new(text).color(DIM));
-                        return;
-                    };
-                    ui.add(
-                        egui::TextEdit::singleline(&mut s.mixer.plugin_search)
-                            .hint_text(tr("Search"))
-                            .desired_width(f32::INFINITY),
+            });
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+        ui.painter().rect_filled(rect, 0.0, LINE);
+        egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(12, 10))
+            .show(ui, |ui| {
+                if crashed {
+                    ui.label(
+                        RichText::new(tr(
+                            "The plug-in stopped working. The sound passes through its slot.",
+                        ))
+                        .color(TXT),
                     );
                     ui.add_space(6.0);
-                    let track = (!master).then(|| &p.tracks[ti]);
-                    let search = s.mixer.plugin_search.clone();
-                    let beat = p.position_beats;
-                    plugin_controls(ui, instance, &search, track, slot, beat, &mut edits);
-                });
-        });
+                    reload = ui.button(tr("Reload")).clicked();
+                    return;
+                }
+                let Some(instance) = &instance else {
+                    // Loaded by the engine's next sync, or not at all: say which.
+                    let text = crate::hosted_plugins::error(insert.hosted)
+                        .unwrap_or_else(|| tr("Loading…").to_string());
+                    ui.label(RichText::new(text).color(DIM));
+                    return;
+                };
+                ui.add(
+                    egui::TextEdit::singleline(&mut s.mixer.plugin_search)
+                        .hint_text(tr("Search"))
+                        .desired_width(f32::INFINITY),
+                );
+                ui.add_space(6.0);
+                let track = (!master).then(|| &p.tracks[ti]);
+                let search = s.mixer.plugin_search.clone();
+                let beat = p.position_beats;
+                plugin_controls(ui, instance, &search, track, slot, beat, &mut edits);
+            });
+    });
     if to_editor {
         s.mixer.plugin_controls = false;
         s.mixer.plugin_editor = None;
@@ -1023,15 +1019,14 @@ fn header(ui: &mut Ui, edited: &mut Insert, family_name: &str, accent: Color32) 
                         if ui
                             .add(
                                 egui::Button::new(
-                                    RichText::new("WebView")
-                                        .size(10.5)
-                                        .color(Color32::from_rgb(0x4c, 0xc9, 0xf0)),
+                                    RichText::new(tr("WebView")).size(10.5).color(theme::TEXT),
                                 )
                                 .min_size(vec2(58.0, 20.0)),
                             )
                             .clicked()
                         {
                             crate::marbble_panel_host::open_effect_webview(
+                                ui.ctx(),
                                 mid,
                                 &edited.label(),
                                 &edited.params,
@@ -1111,6 +1106,7 @@ fn knob_rack(
     accent: Color32,
     edits: &mut Vec<Edit>,
 ) {
+    use prowave_engine::multicomp_idx::FOUR_BANDS;
     let cells = insert.kind.params().len();
     // Hardware auxiliary controls for specific built-in FX engines.
     if insert.kind == FxKind::Filter && cells >= 3 {
@@ -1198,6 +1194,27 @@ fn knob_rack(
                 insert.bypass = !insert.bypass;
             }
             ui.label(RichText::new("ENGAGE").size(9.5).color(DIM));
+            if insert.kind == FxKind::MultiComp {
+                let target = AutoTarget::Fx {
+                    slot: slot as u8,
+                    param: FOUR_BANDS as u8,
+                };
+                let played = track.auto.played(target, beat);
+                let mut four = played.unwrap_or(insert.params[FOUR_BANDS]) >= 0.5;
+                if ui
+                    .add_enabled(
+                        played.is_none() && automation::editable(track, target),
+                        egui::Checkbox::new(&mut four, tr("Four Bands")),
+                    )
+                    .changed()
+                {
+                    edits.push(Edit {
+                        param: FOUR_BANDS,
+                        value: u8::from(four) as f32,
+                        ended: true,
+                    });
+                }
+            }
         });
         ui.add_space(2.0);
     }
@@ -1207,6 +1224,9 @@ fn knob_rack(
                 continue;
             }
             if insert.kind == FxKind::LemonDist && k < 3 {
+                continue;
+            }
+            if insert.kind == FxKind::MultiComp && k == FOUR_BANDS {
                 continue;
             }
             let info = &insert.kind.params()[k];
@@ -1774,24 +1794,51 @@ fn rig_card() -> egui::Frame {
 fn amp_faceplate(ui: &mut Ui, face: &mut RigFace<'_>) {
     let amps = AMP_MODELS.map(tr);
     let cabs = AMP_CABS.map(tr);
-    ui.horizontal(|ui| {
-        ui.label(tr("Amp"));
-        face.choose(ui, 0, &amps, 145.0);
-        ui.label(tr("Cabinet"));
-        face.choose(ui, 7, &cabs, 145.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
+            ui.label(tr("Amp"));
+            face.choose(ui, 0, &amps, 128.0);
+        });
+        ui.horizontal(|ui| {
+            ui.label(tr("Cabinet"));
+            face.choose(ui, 7, &cabs, 128.0);
+        });
     });
     ui.add_space(6.0);
     rig_card().show(ui, |ui| {
+        if ui.available_width() < 380.0 {
+            ui.horizontal_wrapped(|ui| {
+                for (idx, label) in [
+                    (1, tr("Gain")),
+                    (2, tr("Bass")),
+                    (3, tr("Mid")),
+                    (4, tr("Treble")),
+                    (5, tr("Presence")),
+                    (6, tr("Master")),
+                    (8, tr("Mic")),
+                    (9, tr("Mic Distance")),
+                    (10, tr("Circuit Clip")),
+                    (11, tr("Tape Saturation")),
+                ] {
+                    face.knob(ui, idx, label);
+                }
+            });
+            return;
+        }
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 for row in [
                     [(1, tr("Gain")), (2, tr("Bass")), (3, tr("Mid"))],
                     [(4, tr("Treble")), (5, tr("Presence")), (6, tr("Master"))],
                 ] {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         for (idx, name) in row {
                             face.knob(ui, idx, name);
                         }
+                        ui.horizontal(|ui| {
+                            face.knob(ui, 10, tr("Circuit Clip"));
+                            face.knob(ui, 11, tr("Tape Saturation"));
+                        });
                     });
                 }
             });
@@ -1828,7 +1875,7 @@ fn guitar_board_face(ui: &mut Ui, face: &mut RigFace<'_>) {
 
     let mode = face.value(0).round() as usize;
     rig_card().show(ui, |ui| {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(tr("Routing"));
             face.choose(
                 ui,
@@ -1858,11 +1905,14 @@ fn guitar_board_face(ui: &mut Ui, face: &mut RigFace<'_>) {
         tr("Chorus"),
         tr("Phaser"),
         tr("Delay"),
+        tr("Circuit Clip"),
+        tr("Tape Saturation"),
     ];
-    for (line, row) in order.chunks_exact(3).enumerate() {
+    let columns = ((ui.available_width() / 194.0) as usize).clamp(1, 3);
+    for (line, row) in order.chunks(columns).enumerate() {
         ui.horizontal(|ui| {
             for (j, &n) in row.iter().enumerate() {
-                let j = line * 3 + j;
+                let j = line * columns + j;
                 let base = CONFIG + n * STRIDE;
                 ui.push_id(n, |ui| {
                     rig_card().show(ui, |ui| {
@@ -2561,6 +2611,86 @@ pub(crate) fn render_channel_eq_editor(
             }
         });
     });
+
+    if !compact {
+        let styles = [tr("Modern"), "1073", "Pultec"];
+        let curve = (insert.params[eq_idx::CURVE].round() as usize).min(styles.len() - 1);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("EQ Curve"));
+            egui::ComboBox::from_id_salt("channel_eq_curve")
+                .selected_text(styles[curve])
+                .show_ui(ui, |ui| {
+                    for (i, style) in styles.into_iter().enumerate() {
+                        if ui.selectable_label(i == curve, style).clicked() {
+                            eq_set_param(track, slot, insert, edits, eq_idx::CURVE, i as f32, true);
+                        }
+                    }
+                });
+        });
+
+        let knob = |ui: &mut Ui, insert: &mut Insert, edits: &mut Vec<Edit>, param| {
+            let info = &FxKind::ChannelEq.params()[param];
+            let target = AutoTarget::Fx {
+                slot: slot as u8,
+                param: param as u8,
+            };
+            if let Some((value, ended)) = param_knob(
+                ui,
+                info,
+                insert.params[param],
+                track.is_some_and(|t| !automation::editable(t, target)),
+                track.is_some_and(|t| !t.auto.lane(target).is_empty()),
+                theme::ACCENT_BLUE,
+                FxKind::ChannelEq,
+                None,
+            ) {
+                eq_set_param(track, slot, insert, edits, param, value, ended);
+            }
+        };
+        if curve == 2 {
+            ui.horizontal_wrapped(|ui| {
+                for param in [eq_idx::LOW_ATTEN, eq_idx::HIGH_ATTEN] {
+                    knob(ui, insert, edits, param);
+                }
+            });
+        }
+        egui::CollapsingHeader::new(tr("Dynamic EQ")).show(ui, |ui| {
+            let bus = insert.params[eq_idx::SIDECHAIN].round() as u16;
+            let label = |n| {
+                if n == 0 {
+                    tr("Internal").to_owned()
+                } else {
+                    trf("Bus {}", &[&n])
+                }
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(tr("Side Chain"));
+                egui::ComboBox::from_id_salt("dynamic_key")
+                    .selected_text(label(bus))
+                    .height(180.0)
+                    .show_ui(ui, |ui| {
+                        for n in 0..=prowave_engine::MAX_BUSES as u16 {
+                            if ui.selectable_label(n == bus, label(n)).clicked() {
+                                eq_set_param(
+                                    track,
+                                    slot,
+                                    insert,
+                                    edits,
+                                    eq_idx::SIDECHAIN,
+                                    f32::from(n),
+                                    true,
+                                );
+                            }
+                        }
+                    });
+            });
+            ui.horizontal_wrapped(|ui| {
+                for param in eq_idx::DYNAMIC..=eq_idx::DYNAMIC_THRESHOLD {
+                    knob(ui, insert, edits, param);
+                }
+            });
+        });
+    }
 
     ui.add_space(gap_v);
 
@@ -3440,7 +3570,7 @@ fn transfer_curve(
     });
 }
 
-/// The three-band compressor: where the bands split and how each one is set.
+/// Crossover frequencies and band settings.
 fn multicomp(
     ui: &mut Ui,
     params: &[f32; prowave_engine::MAX_FX_PARAMS],
@@ -3448,16 +3578,32 @@ fn multicomp(
     accent: Color32,
 ) {
     inset(ui, 150.0, |g, rect| {
+        use prowave_engine::multicomp_idx as idx;
         let plot = rect.shrink2(vec2(12.0, 18.0));
         let low_mid = params[3].clamp(20.0, 20_000.0);
         let mid_high = params[7].clamp(low_mid, 20_000.0);
+        let four = params[idx::FOUR_BANDS] >= 0.5;
+        let high_top = params[idx::UPPER_CROSSOVER].clamp(mid_high, 20_000.0);
         let x = |hz: f32| plot.left() + (hz / 20.0).log10() / 3.0 * plot.width();
         let bands = [
-            (plot.left(), x(low_mid), "LOW", params[0], params[1]),
-            (x(low_mid), x(mid_high), "MID", params[4], params[5]),
-            (x(mid_high), plot.right(), "HIGH", params[8], params[9]),
+            (plot.left(), x(low_mid), "1", params[0], params[1]),
+            (x(low_mid), x(mid_high), "2", params[4], params[5]),
+            (
+                x(mid_high),
+                if four { x(high_top) } else { plot.right() },
+                "3",
+                params[8],
+                params[9],
+            ),
+            (
+                x(high_top),
+                plot.right(),
+                "4",
+                params[idx::TOP_THRESHOLD],
+                params[idx::TOP_RATIO],
+            ),
         ];
-        for (a, b, name, threshold, ratio) in bands {
+        for (a, b, name, threshold, ratio) in bands.into_iter().take(if four { 4 } else { 3 }) {
             let band = Rect::from_x_y_ranges(a..=b, plot.top()..=plot.bottom());
             g.rect_filled(
                 band.shrink(2.0),
@@ -3485,11 +3631,14 @@ fn multicomp(
                 DIM,
             );
         }
-        for crossover in [low_mid, mid_high] {
+        for crossover in [low_mid, mid_high, high_top]
+            .into_iter()
+            .take(if four { 3 } else { 2 })
+        {
             let cx = x(crossover);
             g.line_segment(
                 [pos2(cx, plot.top()), pos2(cx, plot.bottom())],
-                Stroke::new(1.0, Color32::from_gray(0x4a)),
+                theme::BORDER_STROKE,
             );
             g.text(
                 pos2(cx, plot.top() - 4.0),
@@ -3503,7 +3652,7 @@ fn multicomp(
             pos2(rect.right() - 16.0, plot.top()),
             pos2(rect.right() - 6.0, plot.bottom()),
         );
-        g.rect_filled(meter, CornerRadius::same(2), Color32::from_gray(0x0c));
+        g.rect_filled(meter, CornerRadius::same(2), theme::CANVAS_BG);
         let amount = reduction.clamp(0.0, 24.0) / 24.0;
         g.rect_filled(
             Rect::from_min_max(

@@ -103,13 +103,19 @@ pub(crate) fn filters(pr: &[f32; crate::fx::MAX_FX_PARAMS], sr: f32) -> [Biquad;
     let hboost = dial(pr[idx::HIGH_BOOST]) * MAX_HIGH_DB;
     let hatten = dial(pr[idx::HIGH_ATTEN]) * MAX_CUT_DB;
     let corner = atten_freq_hz(pr[idx::ATTEN_FREQ]) * 0.5;
+    let [low_boost, low_atten] = low_pair(low, boost, atten, sr);
     [
-        // The boost shelf is smooth, the attenuator sits higher and is gentle: both up makes the
-        // Pultec trick's bump below and dip above.
-        Biquad::make(Shape::LowShelf, low, QB, boost, sr),
-        Biquad::make(Shape::LowShelf, low * FA, QA, -atten, sr),
+        low_boost,
+        low_atten,
         Biquad::make(Shape::Peak, high, q, hboost, sr),
         Biquad::make(Shape::HighShelf, corner, 0.55, -hatten, sr),
+    ]
+}
+
+pub(crate) fn low_pair(low_hz: f32, boost: f32, atten: f32, sr: f32) -> [Biquad; 2] {
+    [
+        Biquad::make(Shape::LowShelf, low_hz, QB, boost, sr),
+        Biquad::make(Shape::LowShelf, low_hz * FA, QA, -atten, sr),
     ]
 }
 

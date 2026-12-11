@@ -1,8 +1,8 @@
 Pro Wave — Linux x86_64 build
 =============================
 
-Pro Wave is a DAW (music production app) in the style of Apple Logic Pro, written in
-Rust. This is an early development build: expect missing features and rough edges.
+Pro Wave is a digital audio workstation written in Rust. This is an early
+development build: expect missing features and rough edges.
 
 NOTE: this build has not been tested on a real Linux machine yet (it was compiled either
 from Windows or on GitHub's build servers). Please report what works and what doesn't (see

@@ -1,10 +1,10 @@
-# Pro Wave — Logic Pro .logicx Support Spec
+# `.logicx` project bundle specification
 **Crate: `crates/prowave-logicx-import`**
-> Notes for opening Logic Pro `.logicx` projects in Pro Wave, and for saving them.
+> Notes for opening and saving `.logicx` projects in Pro Wave.
 
 ## 1. Goals
 
-Pro Wave reads Logic Pro projects it is given by their owner, so that people can bring their own work
+Pro Wave reads .logicx projects it is given by their owner, so that people can bring their own work
 to Linux, Windows and macOS. Goals for the reader:
 - **Small and fast:** a small binary, low memory, projects opened lazily.
 - **Pure Rust:** no Objective-C runtime, no Apple frameworks for parsing; `#![forbid(unsafe_code)]`
@@ -14,8 +14,8 @@ to Linux, Windows and macOS. Goals for the reader:
 **Sources and scope.** This document describes file layout for interoperability. It contains no
 Apple code, artwork, sample content or presets, and Pro Wave ships none. Details come from
 public research by others (listed below) and from files a user supplies; nothing here is meant to
-get around any copy protection or licence check, and none exists in these files. "Logic Pro",
-"GarageBand" and "Audio Unit" are Apple's names, used here to say what the files are.
+get around any copy protection or licence check, and none exists in these files. ".logicx",
+".band" and "Audio Unit" are Apple's names, used here to say what the files are.
 
 ## 2. What is a .logicx File?
 
@@ -34,12 +34,12 @@ MySong.logicx/  (actually a directory)
 │   ├── 001/, 002/...                 # Other alternatives (versions of arrangement)
 │   └── ...
 ├── Resources/
-│   └── ProjectInformation.plist      # Which alternative is active, Logic version
+│   └── ProjectInformation.plist      # Which alternative is active, source application version
 └── Media/
     └── Audio Files/                  # WAV/AIFF/CAF recorded audio
 ```
 
-Package vs Folder: Logic can save as Package (single .logicx) or Folder (plain folder with .logicx sub-bundle). ProWave must support both.
+Projects can be saved as a package (one `.logicx` bundle) or as a folder containing a `.logicx` bundle. The importer handles both.
 
 ### 2.1 Plists — Easy Part
 
@@ -112,7 +112,7 @@ T+4: Subtype 4CC (4 bytes LE)
 - Trailing spaces significant: Kilohearts manufacturer `"kHs "` has space
 - Types: `aumu` = MusicDevice (instrument), `aufx` = effect, `aumf` = MIDI effect, `aumi` = MIDI processor
 
-**Shape 2: Apple Stock Plug-ins — GAME Anchor (Compressor, ChromaVerb, Alchemy...)**
+**Shape 2: Built-in plug-ins with a `GAME` anchor**
 
 Apple stock plugins NOT stored as AU triple. Anchored on literal ASCII `GAME`.
 
@@ -131,7 +131,7 @@ Layout relative to G of GAME:
 
 **Shape 3: Drummer / Bass Player / Keyboard Player — Embedded JSON**
 
-Logic's Session Players store full JSON state inside ProjectData.
+the source application's Session Players store full JSON state inside ProjectData.
 
 Anchor: literal string `"selectedPersistentCharacterTypeIdentifier":"`
 
@@ -181,18 +181,18 @@ descriptors and their saved state, a few stock plug-in records, the sampler inst
 notes, audio regions and their placement, and candidate fader and pan bytes. Mute, solo,
 record-enable, plug-in bypass and the fader curve are not decoded. The fields, offsets and tests
 live in the code and its tests (`src/project_data.rs`, `tests/`), not here, and were checked on
-a small number of projects from one Logic version only: other versions may differ. Sample
+a small number of projects from one source application version only: other versions may differ. Sample
 projects are never committed; tests that need one read its path from the environment variable
 `PROWAVE_REAL_LOGICX` and skip when it is not set.
 
 ## 3. How to Write .logicx (Export) — Seed Synthesis Method
 
-You CANNOT hand-craft ProjectData from scratch reliably. Logic is strict, will show "Project corrupted" if bytes wrong.
+The originating application can reject a `ProjectData` file if its records or lengths are inconsistent.
 
 How `LogicProFormatWriter` (MIT, Python) does it, for reference only:
 
 - Bundle ~62KB donor data in `logicx/data/` = two base sessions: `audio_base.seed`, `mixed_base.seed` + `infra.json.gz` (constant records)
-- **Not adopted as written.** Seed files saved by Logic are Apple-produced data, and Pro Wave will not commit or embed them. Writing `.logicx` is only planned, and any writer must build its records from Pro Wave's own data and the layout described here, never from bytes copied out of a Logic-saved file.
+- Do not commit or embed vendor-supplied seed files. The writer must generate records from the format layout or retain opaque records from the user's own bundle.
 - To synthesize new session with M instrument + N audio tracks:
   1. Load base seeds
   2. Parse TimeMap from MIDI (tempo/meter/markers)
@@ -204,7 +204,7 @@ How `LogicProFormatWriter` (MIT, Python) does it, for reference only:
 **Rust port for ProWave:**
 - Function `synthesize_av_bundle(tracks: Vec<TrackDef>) -> Vec<u8>` where `TrackDef { name, kind, regions: Vec<RegionDef> }`
 - `RegionDef` = `Audio { file: Path, start_tick, length_ticks, gain }` or `Midi { notes: Vec<MidiNote>, start_tick }`
-- Audio files: must be 44.1/48kHz WAV (Logic expects). If mp3/aiff, transcode via `symphonia` + `wav` writer, or ALAC in CAF via `alac` crate for lossless 3-4x smaller (Logic plays ALAC/CAF natively)
+- Use WAV at the project's sample rate for generated audio. Use `symphonia` to decode source files before writing them.
 - For reading, we parse. For writing, we synthesize via seeds.
 
 **Key Rust crates:**
@@ -239,13 +239,13 @@ crates/prowave-logicx-import/
       midi.rs           # MIDI note synthesis
   data/
   tests/
-    fixtures/           # real .logicx from Logic Pro 11 (small, sine tones)
+    fixtures/           # small real bundles from v11, with sine tones
 ```
 
 ### API for ProWave Core
 
 ```rust
-// Open official Logic Pro project on Linux/macOS
+// Open official .logicx project on Linux/macOS
 pub fn open_logicx(path: &Path) -> Result<ProWaveProject, LogicxError> {
     // 1. Detect if path is bundle (dir with Alternatives) or folder project
     // 2. Read Resources/ProjectInformation.plist -> active alternative index
@@ -273,7 +273,7 @@ pub enum Track {
     Aux { name: String }, Bus, Master
 }
 
-// Save to .logicx that Logic Pro opens clean (no repair prompt)
+// Save a modified bundle without requiring repair on reopen
 pub fn save_logicx(project: &ProWaveProject, out_path: &Path) -> Result<(), LogicxError> {
     // Use seed synthesis method, not hand-crafted
 }
@@ -282,13 +282,13 @@ pub fn save_logicx(project: &ProWaveProject, out_path: &Path) -> Result<(), Logi
 ### Linux vs macOS Specifics
 
 **Linux:**
-- No AU hosting. When opening .logicx with AU plugins (e.g., Alchemy), map to ProWave native equivalents: Alchemy -> ProWave Alchemy-lite, Channel EQ -> prowave Channel EQ, Compressor -> prowave Compressor. Show UI: "Alchemy not available on Linux, replaced with ProWave Alchemy-lite (presets preserved where possible)"
+- Audio Units do not run on Linux. Map recognized instrument, EQ, and compressor settings to the corresponding native effect or instrument. Report what could not be mapped.
 - Audio I/O: ALSA/JACK/PipeWire via cpal. No CoreAudio. No need for `com.apple.*` entitlements.
 - File system: .logicx bundle is just a directory on Linux (no Finder magic). Handle both as dir. Case-sensitive FS: preserve case.
 - Performance: Use `mimalloc` allocator, `mmap` for ProjectData, lazy load audio files (streaming, not load all). Target <150MB RAM idle.
 
 **macOS:**
-- AU hosting: Can host AU via `coreaudio-sys`. When opening .logicx, if AU present on system (e.g., FabFilter), use it. If not, fallback to ProWave native.
+- Audio Units can be hosted on macOS if installed. Use a native substitute where possible if a unit is missing.
 - CoreAudio: Use `cpal` with CoreAudio backend, support aggregate devices.
 - Bundle: .logicx is package, use `std::fs::is_dir` + check for `Alternatives` subdir to detect.
 - Notarization: No need for parsing, but for saving .logicx, ensure bundle has correct Finder attributes (package bit). Use `xattr`? Not needed, just dir.
@@ -320,11 +320,11 @@ pub fn save_logicx(project: &ProWaveProject, out_path: &Path) -> Result<(), Logi
 
 ## 6. Future Options
 
-- **Write full Alchemy preset parser:** Alchemy stores presets as binary blobs inside ProjectData, not yet decoded. For v2, reverse engineer Alchemy preset chunk (likely `Alch` marker)
-- **Flex Time/Pitch import:** Flex markers stored in ProjectData, not yet decoded. Need to find `FlxT` marker?
+- **Instrument state:** Extend the parser for unsupported parts of the binary instrument records in `ProjectData`.
+- **Time Stretch/Pitch import:** Flex markers stored in ProjectData, not yet decoded. Need to find `FlxT` marker?
 - **Automation import:** Event sequences `qSvE` contains automation, need to decode curve type (linear, bezier)
 - **Score import:** Text styles `tSxT` contains notation, need MusicXML conversion
-- **Export to Logic with full instruments:** Currently seed method supports audio + basic instrument tracks. Extend to support Alchemy, Sampler zones, Drum Machine Designer pads
+- **Instrument export:** Extend native writeback to more instrument types. EXS map replacement currently requires a compatible Sampler slot.
 
 ---
 

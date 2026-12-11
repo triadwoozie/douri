@@ -1,0 +1,17 @@
+[package]
+name = "douri-philosophers-stone-plugin"
+version = "0.1.0-alpha.15"
+edition = "2021"
+description = "Philosopher's Stone instrument for CLAP and VST3 hosts"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/yuribeats/nih-plug.git", rev = "df9c4a307989bedf41a83cb35f945c42fc0b575c" }
+prowave-engine = { path = "../prowave-engine", default-features = false, features = ["studio-instruments"] }
+
+[dev-dependencies]
+assert_no_alloc = "1.1.2"

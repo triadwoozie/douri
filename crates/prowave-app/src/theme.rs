@@ -1,4 +1,4 @@
-//! Authentic Neutral Charcoal Pro-Audio Palette (Logic Pro 11+ aesthetic) for Dōri.
+//! Dōri's Obsidian palette.
 use egui::{Color32, CornerRadius, Stroke};
 
 // Primary neutral graphite/charcoal surfaces
@@ -26,7 +26,7 @@ pub const TOP_DIVIDER: Color32 = Color32::from_rgb(0x11, 0x11, 0x13); // 1px #11
 pub const TEXT: Color32 = Color32::from_rgb(0xe6, 0xe6, 0xeb);
 pub const TEXT_MUTED: Color32 = Color32::from_rgb(0x8e, 0x8e, 0x93);
 
-// Functional studio accents (Logic Pro 11+ desaturated pro-audio palette)
+// Functional studio accents.
 pub const ACCENT_BLUE: Color32 = Color32::from_rgb(0x3a, 0x7b, 0xd5); // #3A7BD5 selection
 pub const ACCENT_EMERALD: Color32 = Color32::from_rgb(0x30, 0xd1, 0x58); // #30D158 play & audio level meters
 pub const ACCENT_CRIMSON: Color32 = Color32::from_rgb(0xff, 0x45, 0x3a); // #FF453A record active

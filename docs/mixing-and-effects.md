@@ -19,6 +19,12 @@ Choose **Window > MultiMeter**. Click **Reset**, then play the song from the sta
 
 For K-System readings, choose **K-20**, **K-14**, or **K-12** under **K-Scale**. A larger number leaves more headroom above the meter's reference point. The switch changes the meter scale, not the level of the mix. Check the loudness and peak limits required where you plan to deliver the track.
 
+## Monitor in surround
+
+On the output strip, open **Surround Panner** and select **5.1** or **7.1**. Open the panner on an individual strip to place that sound on the X/Y field. The output panner adjusts the listening position for the mix. The output order is front left, front right, center, LFE, rear left, rear right, then side left and side right in 7.1. The LFE position is reserved; Dōri does not synthesize an LFE feed.
+
+Set up the multichannel device or aggregate in your operating system and select that output in Dōri. On a stereo device the mix folds down. Choose **Binaural** for headphone monitoring. The strip effects and sends process the stereo signal before surround placement.
+
 ## Route a bus or add a send
 
 The **Output** slot sends the whole channel to **Stereo Out** or to a bus. A **Send** makes a copy of the channel while its main output keeps playing. A bus feeds an Aux channel, where you can add effects and control the return level.
@@ -58,11 +64,17 @@ Choose **Touch** for a short correction. Use **Latch** when the new level should
 
 Click an empty **Audio FX** slot and search for the effect by name. Click the middle of an occupied slot to bring up its controls. Compare your settings with **Bypass** at a similar loudness so the louder version doesn't automatically sound better.
 
+### Reuse a channel strip
+
+Select a track and open **Channel Strip Presets** in the Inspector. Save the strip to keep its instrument, MIDI FX, audio inserts, and macro assignments together. Load that preset on another track to reuse the chain. Keep any external recordings and plug-ins that the preset references available. On a factory-mapped synth or Guitar Board, open **Macro Controls** for eight assigned sound controls. Use MIDI Learn there to assign a hardware control.
+
 ### 8-band Channel EQ
 
 ![Channel EQ with its eight bands, frequency graph, and output meter](screenshots/channel-eq.webp)
 
 Start with a filter: cut lows to remove rumble on a vocal or cut highs to tame a bright return. For a single harsh frequency, narrow a bell band and move it until you hear the problem clearly, then cut it. Use wide, small moves for tone. Keep an eye on the output meter after boosting several bands.
+
+In **EQ Curve**, select **1073** for the vintage shelf and bell voicing, or **Pultec** for passive boost and attenuation controls. The **Dynamic EQ** controls let a band cut only when its key signal crosses the threshold. Choose **Internal** for the strip itself or a bus in **Side Chain**. A bus with no signal will not trigger a cut.
 
 ### Compressor
 
@@ -70,11 +82,13 @@ Put **Compressor** on a track with uneven peaks. Lower **Threshold** until the m
 
 The multi-model faceplate has circuit buttons such as **Studio VCA** and **Vintage Opto**, plus **Meter** and **Graph** views. In this release, the circuit buttons change the highlighted selection only. Use the compression controls and gain-reduction reading to set the sound.
 
+Use **Multiband Compressor** when you want to compress different frequency ranges separately. Turn on **Four Bands** to add the top band, set **Upper Crossover**, and adjust the top threshold, ratio, and gain. Compare with bypass at matched levels and listen for changes at the crossovers.
+
 ### Plumbline
 
 Insert **Plumbline** on a single-note vocal. Set **Key** and **Scale** for the song, then adjust **Retune Speed**. Start with a slower setting to preserve the slides between notes. Turn it faster if you want the notes to lock in sooner. Use **Humanize** to ease the correction on held notes and **Mix** to blend the result with the original.
 
-For an individual note that keeps landing wrong, use [Flex Pitch](recording-and-arrangement.md#tune-a-recorded-vocal-with-flex-pitch) on the region.
+For an individual note that keeps landing wrong, use [Pitch Editing](recording-and-arrangement.md#tune-a-recorded-vocal-with-pitch-editing) on the region.
 
 ### Tape Delay
 
@@ -82,7 +96,9 @@ Put **Tape Delay** on an Aux for a shared echo, or on a track for repeats that b
 
 ### Guitar amp and pedalboard
 
-Put **Guitar Board** before **Amp Designer** in two Audio FX slots on a guitar track. Switch pedals in or out and set their controls on the board. In Amp Designer, choose the amp and cabinet, then adjust gain, tone, and output. Start at a low output level and compare the result with bypass. You can use either insert by itself.
+Put **Guitar Board** before **Guitar Amp** in two Audio FX slots on a guitar track. Switch pedals in or out and set their controls on the board. In Guitar Amp, choose the amp and cabinet, then adjust gain, tone, and output. Start at a low output level and compare the result with bypass. You can use either insert by itself.
+
+**Circuit Clip** adds diode clipping, and **Tape Saturation** adds drive with a small amount of magnetic memory. Start with one stage at a time. Both are optional.
 
 ### Mastering Assistant
 

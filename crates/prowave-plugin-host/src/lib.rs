@@ -87,7 +87,15 @@ impl PluginCategory {
     }
 }
 
-/// A MIDI event delivered to a plug-in on the audio thread.
+/// A note expression axis sent to a CLAP instrument.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoteExpressionKind {
+    Tuning,
+    Brightness,
+    Pressure,
+}
+
+/// A note or MIDI event delivered to a plug-in on the audio thread.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MidiEvent {
     NoteOn {
@@ -117,6 +125,14 @@ pub enum MidiEvent {
         time: u32,
         channel: u8,
         pressure: u8,
+    },
+    NoteExpression {
+        time: u32,
+        channel: u8,
+        note: u8,
+        kind: NoteExpressionKind,
+        /// Cents for tuning; a MIDI-scale value for brightness and pressure.
+        value: i16,
     },
 }
 

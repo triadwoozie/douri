@@ -31,7 +31,7 @@ const MIN_BARS: f64 = 1.0 / 16.0;
 /// these are not carried over.
 const AU_INSTRUMENT: [[u8; 4]; 2] = [*b"aumu", *b"aumi"];
 
-/// What an import did, for the Logic Pro Import window.
+/// What an import did, for the .logicx Import window.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Report {
     /// The tracks made.
@@ -63,7 +63,7 @@ pub fn is_bundle(path: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("logicx"))
 }
 
-/// Adds the tracks of the Logic Pro project at `path` to `p` and returns what was done. The
+/// Adds the tracks of the .logicx project at `path` to `p` and returns what was done. The
 /// project's tempo and time signature are taken when `p` has no regions yet, as a Standard MIDI
 /// File import does; otherwise they stay, and the report says so. Errors when the project does
 /// not read or has no track Pro Wave can use, and then `p` is not changed.
@@ -82,7 +82,7 @@ pub fn import_into(p: &mut Project, path: &Path, ctx: &egui::Context) -> Result<
     Ok(report)
 }
 
-/// A new project made from the Logic Pro project at `path`. It has no file yet, so Save asks
+/// A new project made from the .logicx project at `path`. It has no file yet, so Save asks
 /// where to put it: the bundle itself is never written.
 pub fn new_project(path: &Path, ctx: &egui::Context) -> Result<(Project, Report), String> {
     let full = read(path)?;
@@ -100,7 +100,7 @@ fn read(path: &Path) -> Result<logic::FullProject, String> {
     let full = logic::read_full(path).map_err(|e| e.to_string())?;
     check_resolution(full.ticks_per_quarter)?;
     if !full.tracks.iter().any(importable) {
-        return Err(tr("the Logic Pro project has no track Dōri can import").to_string());
+        return Err(tr("the .logicx project has no track Dōri can import").to_string());
     }
     Ok(full)
 }
@@ -110,7 +110,7 @@ fn read(path: &Path) -> Result<logic::FullProject, String> {
 fn check_resolution(ticks_per_quarter: u32) -> Result<(), String> {
     if ticks_per_quarter == 0 {
         return Err(tr(
-            "the Logic Pro project's note times have no resolution, so its notes cannot be placed",
+            "the .logicx project's note times have no resolution, so its notes cannot be placed",
         )
         .to_string());
     }
@@ -233,7 +233,7 @@ fn map_into(
                 track.instrument = Some("Drum Kit");
             } else if lower.contains("synth") || lower.contains("retro") || lower.contains("gliss")
             {
-                track.instrument = Some("Retro Synth");
+                track.instrument = Some("Retro Poly");
             } else if lower.contains("piano") || lower.contains("keys") {
                 track.instrument = Some("Vintage Electric Piano");
             } else if lower.contains("bass") || lower.contains("808") {
@@ -312,19 +312,19 @@ fn map_into(
     }
     if unread.volumes {
         report.notes.push(
-            tr("The volumes were not read from the Logic Pro project, so the tracks stay at 0 dB")
+            tr("The volumes were not read from the .logicx project, so the tracks stay at 0 dB")
                 .to_string(),
         );
     }
     if unread.mute_solo_bypass {
         report.notes.push(
-            tr("Mute, solo and plug-in bypass were not read from the Logic Pro project, so they are all off")
+            tr("Mute, solo and plug-in bypass were not read from the .logicx project, so they are all off")
                 .to_string(),
         );
     }
     if regions_made && unread.positions {
         report.notes.push(
-            tr("The positions of the regions were not read from the Logic Pro project, so each one starts at bar 1")
+            tr("The positions of the regions were not read from the .logicx project, so each one starts at bar 1")
                 .to_string(),
         );
     }
@@ -496,6 +496,7 @@ fn midi_regions(p: &Project, strip: &logic::Track, tpq: u32, unread: &mut Unread
                     lyric: crate::lyrics::Lyric::NONE,
                     phoneme: crate::lyrics::Lyric::NONE,
                     aria_id: None,
+                    expression: Default::default(),
                     mute: false,
                 })
                 .collect();
@@ -693,14 +694,14 @@ fn region_bars(p: &Project, start: f64, length: f64) -> (f32, f32) {
     ((first + 1.0) as f32, (last - first).max(MIN_BARS) as f32)
 }
 
-/// Shows the Logic Pro Import window with `report` until it is closed.
+/// Shows the .logicx Import window with `report` until it is closed.
 pub fn show_report(ctx: &egui::Context, report: &mut Option<Report>) {
     let Some(shown) = report.clone() else {
         return;
     };
     let mut open = true;
     let mut close = false;
-    egui::Window::new(tr("Logic Pro Import"))
+    egui::Window::new(tr(".logicx Import"))
         .id(egui::Id::unique("logicx_import_report"))
         .open(&mut open)
         .resizable(false)

@@ -53,6 +53,7 @@ fn a_thousand_instrument_tracks_all_sound_and_meter() {
             pitch: 40 + (t % 48) as u8,
             vel: 100,
             track: t as u16,
+            ..NoteEvent::default()
         })
         .collect();
     let mixes = (0..TRACKS)

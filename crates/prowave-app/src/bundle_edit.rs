@@ -20,6 +20,9 @@ type Strip = [u32; 2];
 // The native writer reads the staged WAV's headers from a whole-file buffer.
 const MAX_NATIVE_WAV_BYTES: u64 = 128 << 20;
 
+#[path = "bundle_sampler.rs"]
+mod sampler;
+
 #[derive(Default)]
 struct Links {
     tracks: HashMap<u64, Strip>,
@@ -120,7 +123,9 @@ impl EditableBundle {
         let dir = sidecar_dir(&self.native, true)?;
         let staging = tempfile::tempdir_in(&dir).map_err(|e| e.to_string())?;
         let mut audio = PendingAudio::new(&self.native, staging.path());
-        let (edited, indices, mut outside) = self.project_for_save(p, &mut audio)?;
+        let mut instruments = sampler::Pending::new(&self.native.root, staging.path());
+        let (edited, indices, mut outside) =
+            self.project_for_save(p, &mut audio, &mut instruments)?;
         let save = self.native.prepare(&edited)?;
         let links = rebind(
             p,
@@ -144,6 +149,7 @@ impl EditableBundle {
         .map_err(|e| e.to_string())?;
         self.native.check_revision()?;
         audio.install(&save.model)?;
+        instruments.install()?;
         fs::rename(archive, &next_path).map_err(|e| e.to_string())?;
         self.native.commit(&save)?;
         self.native = Bundle::open(&self.native.root)?;
@@ -163,7 +169,12 @@ impl EditableBundle {
         Ok(outside)
     }
 
-    fn project_for_save(&self, p: &Project, audio: &mut PendingAudio<'_>) -> Result<NativeEdit> {
+    fn project_for_save(
+        &self,
+        p: &Project,
+        audio: &mut PendingAudio<'_>,
+        instruments: &mut sampler::Pending,
+    ) -> Result<NativeEdit> {
         let original = &self.native.arrangement;
         let mut e = original.clone();
         e.tempo = f64::from(p.tempo);
@@ -236,6 +247,16 @@ impl EditableBundle {
             channel.mute = t.mute;
             channel.solo = t.solo;
             set_automation(&mut channel, t);
+            if let Some(sampler) = &t.sampler {
+                use crate::sampler_load::SamplerSource;
+                if matches!(
+                    sampler.source,
+                    SamplerSource::SoundFont { .. } | SamplerSource::Multisample { .. }
+                ) && !instruments.stage(&sampler.source, &mut channel)?
+                {
+                    outside.push(format!("{} ({})", t.name, crate::i18n::tr("Sampler")));
+                }
+            }
             channel.regions.clear();
             if let Some(before) = before {
                 channel.regions.extend(
@@ -629,6 +650,7 @@ fn imported_region(
                 lyric: Default::default(),
                 phoneme: Default::default(),
                 aria_id: None,
+                expression: Default::default(),
             })
             .collect();
     }
@@ -896,6 +918,114 @@ fn keep_original(dir: &Path, data: &[u8]) -> Result<()> {
 mod tests {
     use super::*;
 
+    fn create_bundle(path: &Path, bytes: &[u8], keyed: bool) {
+        if keyed {
+            lg_core::bandsave::make_band(path, bytes).unwrap();
+        } else {
+            let alt = path.join("Alternatives/000");
+            fs::create_dir_all(&alt).unwrap();
+            fs::write(alt.join("ProjectData"), bytes).unwrap();
+            fs::write(alt.join("MetaData.plist"), lg_core::genproj::meta_plist()).unwrap();
+        }
+    }
+
+    fn with_sampler_state(mut bytes: Vec<u8>, mapping: &[u8]) -> Vec<u8> {
+        let chunks = lg_core::chunks::walk(&bytes).unwrap();
+        let slots = lg_core::plugin::studio_slots(&chunks);
+        let strip = chunks
+            .iter()
+            .position(|c| c.is("AuCO") && c.raw.get(0x28) == Some(&0x43))
+            .expect("instrument strip in the project seed");
+        let unit = chunks[strip + 1..]
+            .iter()
+            .take_while(|c| c.is("AuCU") || c.is("AuCn"))
+            .find(|c| c.is("AuCU") && slots.get(&c.start) == Some(&2))
+            .expect("an instrument slot in the project seed");
+        let start = unit.start;
+        let end = start + unit.raw.len();
+        let mut replacement = unit.raw[..unit.raw.len().min(36 + 0x98)].to_vec();
+        replacement.resize(36 + 0x98, 0);
+        replacement[36 + 0x78..].fill(0);
+        replacement[36 + 0x78..36 + 0x7f].copy_from_slice(b"Sampler");
+        replacement[36 + 0x80..36 + 0x84].copy_from_slice(b"MELC");
+        replacement.extend_from_slice(mapping);
+        let len = (replacement.len() - 36) as u64;
+        replacement[28..36].copy_from_slice(&len.to_le_bytes());
+        bytes.splice(start..end, replacement);
+        let data_len = (bytes.len() - 24) as u32;
+        bytes[16..20].copy_from_slice(&data_len.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn multisample_bundle_reopens_with_native_exs_and_portable_waveform() {
+        use crate::model::SamplerUse;
+        use crate::sampler_load::{build_zones, tests::keygroup_fixture, SamplerSource};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let source = keygroup_fixture(tmp.path());
+        let ctx = egui::Context::default();
+        let original = lg_core::genproj::project_data(17);
+        let path = tmp.path().join("No map.logicx");
+        create_bundle(&path, &original, false);
+        let (mut editable, mut project, _) = EditableBundle::open(&path, &ctx).unwrap();
+        project.tracks[0].sampler = Some(SamplerUse::new(source.clone()));
+        let report = editable.save(&mut project).unwrap();
+        assert!(
+            report.iter().any(|line| line.contains("(Sampler)")),
+            "{report:?}"
+        );
+        let exported = |root: &Path| {
+            fs::read_dir(root.join("Sampler Instruments"))
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .find(|p| p.extension().is_some_and(|ext| ext == "exs"))
+                .expect("separately loadable EXS")
+        };
+        let mut old_map = prowave_exs::load(&exported(&path)).unwrap();
+        old_map.name = "Opaque original map".to_owned();
+        old_map.zones[0].key_low = 41;
+        old_map.zones[0].vel_low = 50;
+        let bytes = with_sampler_state(original, &prowave_exs::encode(&old_map).unwrap());
+
+        for (name, keyed) in [("Embedded.logicx", false), ("Embedded.band", true)] {
+            let path = tmp.path().join(name);
+            create_bundle(&path, &bytes, keyed);
+            let (mut editable, mut project, _) = EditableBundle::open(&path, &ctx).unwrap();
+            project.tracks[0].sampler = Some(SamplerUse::new(source.clone()));
+            let report = editable.save(&mut project).unwrap();
+            assert!(
+                !report.iter().any(|line| line.contains("(Sampler)")),
+                "{name}: {report:?}"
+            );
+            let (_, project, _) = EditableBundle::open(&path, &ctx).unwrap();
+            assert_eq!(project.tracks[0].sampler.as_ref().unwrap().source, source);
+
+            let relocated = tmp.path().join(format!("Moved {name}"));
+            fs::rename(path, &relocated).unwrap();
+            let native = Bundle::open(&relocated).unwrap();
+            let state = native.arrangement.tracks[0]
+                .plugins
+                .iter()
+                .find(|u| u.slot == 2 && u.name == "Sampler")
+                .and_then(|u| u.state.as_deref())
+                .expect("embedded native map");
+            let embedded = lg_core::unitcode::embedded_exs(state).unwrap();
+            let mapping = prowave_exs::parse(&embedded).unwrap();
+            assert_eq!(mapping.name, old_map.name);
+            assert_eq!(mapping.zones[0].key_low, 30, "{name}");
+            assert_eq!(mapping.zones[0].vel_low, 5, "{name}");
+            assert_eq!(mapping.zones[0].loop_end, 59, "{name}");
+            assert!(relocated
+                .join("Sampler Instruments")
+                .join(&mapping.samples[0].file_name)
+                .is_file());
+            let loaded = build_zones(&SamplerSource::Exs(exported(&relocated))).unwrap();
+            assert_eq!(loaded[0].loop_end, 60);
+            assert_eq!(loaded[0].sample.frames[0], [0.5, 0.5]);
+        }
+    }
+
     #[test]
     fn edited_package_and_sidecar_reopen_independently() {
         let tmp = tempfile::tempdir().unwrap();
@@ -910,14 +1040,7 @@ mod tests {
             let track = &native.tracks[0];
             let (bytes, _) =
                 lg_core::newproj::with_region_model(&bytes, track.channel, track.row).unwrap();
-            if keyed {
-                lg_core::bandsave::make_band(&path, &bytes).unwrap();
-            } else {
-                let alt = path.join("Alternatives/000");
-                fs::create_dir_all(&alt).unwrap();
-                fs::write(alt.join("ProjectData"), bytes).unwrap();
-                fs::write(alt.join("MetaData.plist"), lg_core::genproj::meta_plist()).unwrap();
-            }
+            create_bundle(&path, &bytes, keyed);
             let ctx = egui::Context::default();
             let (mut bundle, mut project, _) = EditableBundle::open(&path, &ctx).unwrap();
             project.tempo = 111.0;

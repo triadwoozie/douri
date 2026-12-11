@@ -868,13 +868,12 @@ mod tests {
             assert_eq!(p.selected_track, 0);
         }
         assert_eq!(Template::Empty.project().tracks.len(), 1);
-        let kinds: Vec<_> = Template::Electronic
-            .project()
+        let electronic = Template::Electronic.project();
+        assert!(electronic.tracks.iter().any(|t| t.kind == TrackKind::Aux));
+        assert!(electronic
             .tracks
             .iter()
-            .map(|t| t.kind)
-            .collect();
-        assert!(kinds.contains(&TrackKind::Aux) && kinds.contains(&TrackKind::Drummer));
+            .any(|t| t.kind == TrackKind::Instrument && t.drums.is_some()));
     }
 
     #[test]

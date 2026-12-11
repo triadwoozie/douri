@@ -1,6 +1,4 @@
-//! Building the Sampler's zones for a track (Logic: loading an instrument into the Sampler):
-//! from an SFZ instrument, an EXS instrument, or one audio file played across the keyboard (the
-//! Quick Sampler's way: drop a sound in and play it).
+//! Build Sampler zones from an instrument file or map one audio file across the keyboard.
 //!
 //! Reading the instrument and decoding its samples takes a while, so it runs on a background
 //! thread (see `engine_sync.rs`); the finished [`Sampler`] is handed to the engine. A sample
@@ -15,6 +13,22 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
+#[path = "sampler_akai.rs"]
+mod akai;
+#[path = "sampler_gig.rs"]
+mod gig;
+#[path = "sampler_program.rs"]
+mod program;
+#[path = "sampler_riff.rs"]
+mod riff;
+#[path = "sampler_sbk.rs"]
+mod sbk;
+
+pub const MULTISAMPLE_EXTS: &[&str] = &[
+    "sf2", "sbk", "ebk", "akp", "pgm", "xpm", "gig", "SF2", "SBK", "EBK", "AKP", "PGM", "XPM",
+    "GIG",
+];
+
 /// The most sample frames one instrument may load in all (8 bytes each: 256 MB).
 pub const MAX_TOTAL_FRAMES: usize = 32 * 1024 * 1024;
 
@@ -26,6 +40,12 @@ pub enum SamplerSource {
     /// An EXS instrument file (its samples are found by file name in its folder, or the
     /// `Samples` folder next to it).
     Exs(PathBuf),
+    SoundFont {
+        path: PathBuf,
+        preset: Option<(u16, u8)>,
+    },
+    /// A drum/keygroup program or a bank with embedded waveform data.
+    Multisample { path: PathBuf, format: Multisample },
     /// One audio file played on every key: `root` is the key it sounds at, `looped` repeats it
     /// for as long as the key is held.
     Audio {
@@ -35,12 +55,65 @@ pub enum SamplerSource {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Multisample {
+    Sbk,
+    Ebk,
+    Akp,
+    Pgm,
+    Xpm,
+    Gig,
+}
+
+impl Multisample {
+    fn from_extension(ext: &str) -> Option<Self> {
+        Some(match ext.to_ascii_lowercase().as_str() {
+            "sbk" => Self::Sbk,
+            "ebk" => Self::Ebk,
+            "akp" => Self::Akp,
+            "pgm" => Self::Pgm,
+            "xpm" => Self::Xpm,
+            "gig" => Self::Gig,
+            _ => return None,
+        })
+    }
+    const fn extension(self) -> &'static str {
+        match self {
+            Self::Sbk => "sbk",
+            Self::Ebk => "ebk",
+            Self::Akp => "akp",
+            Self::Pgm => "pgm",
+            Self::Xpm => "xpm",
+            Self::Gig => "gig",
+        }
+    }
+}
+
 impl SamplerSource {
+    pub fn multisample(path: PathBuf) -> Option<Self> {
+        let ext = path.extension()?.to_str()?;
+        if ext.eq_ignore_ascii_case("sf2") {
+            Some(Self::SoundFont { path, preset: None })
+        } else {
+            let format = Multisample::from_extension(ext)?;
+            Some(Self::Multisample { path, format })
+        }
+    }
+
+    pub fn program_of_kind(path: PathBuf, kind: &str) -> Option<Self> {
+        Some(Self::Multisample {
+            path,
+            format: Multisample::from_extension(kind)?,
+        })
+    }
+
     /// The file the sounds come from.
     pub fn path(&self) -> &Path {
         match self {
             Self::Sfz(p) | Self::Exs(p) => p,
-            Self::Audio { path, .. } => path,
+            Self::Audio { path, .. }
+            | Self::SoundFont { path, .. }
+            | Self::Multisample { path, .. } => path,
         }
     }
 
@@ -56,6 +129,8 @@ impl SamplerSource {
         match self {
             Self::Sfz(_) => "sfz",
             Self::Exs(_) => "exs",
+            Self::SoundFont { .. } => "sf2",
+            Self::Multisample { format, .. } => format.extension(),
             Self::Audio { .. } => "audio",
         }
     }
@@ -111,6 +186,18 @@ pub fn build_zones(source: &SamplerSource) -> Result<Vec<Zone>, String> {
     let result = match source {
         SamplerSource::Sfz(path) => zones_from_sfz(path),
         SamplerSource::Exs(path) => zones_from_exs(path),
+        SamplerSource::SoundFont { path, preset } => path
+            .to_str()
+            .ok_or_else(|| crate::i18n::tr("This instrument path is not valid text").to_owned())
+            .and_then(crate::soundfonts::load)
+            .and_then(|bank| bank.sampler_zones(*preset, MAX_TOTAL_FRAMES)),
+        SamplerSource::Multisample { path, format } => match format {
+            Multisample::Sbk | Multisample::Ebk => sbk::zones(path),
+            Multisample::Akp => akai::zones(path, true),
+            Multisample::Pgm => akai::zones(path, false),
+            Multisample::Xpm => program::zones(path),
+            Multisample::Gig => gig::zones(path),
+        },
         SamplerSource::Audio { path, root, looped } => zone_from_audio(path, *root, *looped),
     };
     set_error(source.path(), result.as_ref().err().cloned());
@@ -303,7 +390,7 @@ pub fn error(path: &Path) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn wav(frames: usize, level: f32) -> Vec<u8> {
@@ -324,6 +411,272 @@ mod tests {
             v.extend_from_slice(&level.to_le_bytes());
         }
         v
+    }
+
+    fn chunk(id: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut out = id.to_vec();
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(data);
+        if data.len() % 2 != 0 {
+            out.push(0);
+        }
+        out
+    }
+
+    fn container(id: &[u8; 4], form: &[u8; 4], chunks: &[Vec<u8>]) -> Vec<u8> {
+        let mut data = form.to_vec();
+        data.extend(chunks.iter().flatten().copied());
+        chunk(id, &data)
+    }
+
+    pub(crate) fn keygroup_fixture(dir: &Path) -> SamplerSource {
+        std::fs::write(dir.join("Tine.wav"), wav(64, 0.5)).unwrap();
+        let path = dir.join("keys.xpm");
+        std::fs::write(
+            &path,
+            r#"<MPCVObject><Program type="Keygroup"><Instruments>
+                <Instrument number="0"><LowNote>30</LowNote><HighNote>52</HighNote><Layers>
+                <Layer number="0"><SampleName>Tine</SampleName><VelStart>5</VelStart><VelEnd>90</VelEnd>
+                <RootNote>44</RootNote><SliceStart>2</SliceStart><SliceEnd>63</SliceEnd>
+                <SliceLoop>1</SliceLoop><SliceLoopStart>14</SliceLoopStart><LoopEnd>60</LoopEnd></Layer>
+                </Layers></Instrument></Instruments></Program></MPCVObject>"#,
+        )
+        .unwrap();
+        SamplerSource::multisample(path).unwrap()
+    }
+
+    #[test]
+    fn sampler_fixture_keygroup_and_expression_round_trip_in_project_archive() {
+        use crate::model::{Note, Project, SamplerUse};
+        use prowave_engine::note_expression::NoteExpression;
+        let dir = tempfile::tempdir().unwrap();
+        let source = keygroup_fixture(dir.path());
+        let mut project = Project::demo();
+        let track = &mut project.tracks[0];
+        track.sampler = Some(SamplerUse::new(source.clone()));
+        let curve = NoteExpression::new([[0, 100, 200, -100], [0, 64, 32, 0], [0, 32, 96, 0]]);
+        track.regions[0].notes.push(Note {
+            start: 0.0,
+            len: 0.5,
+            pitch: 43,
+            vel: 80,
+            expression: curve,
+            ..Default::default()
+        });
+        let saved = crate::project_io::save_project(&project, &dir.path().join("Sampler")).unwrap();
+        let (loaded, warnings) =
+            crate::project_io::open_project(&saved, &egui::Context::default()).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let track = &loaded.tracks[0];
+        assert_eq!(track.regions[0].notes.last().unwrap().expression, curve);
+        let sampler = track.sampler.as_ref().unwrap();
+        assert_eq!(sampler.source, source);
+        let zones = build_zones(&sampler.source).unwrap();
+        assert_eq!(zones.len(), 1);
+        let z = &zones[0];
+        assert_eq!(
+            (z.key_low, z.key_high, z.vel_low, z.vel_high, z.root_key),
+            (30, 52, 5, 90, 43)
+        );
+        assert_eq!((z.start, z.end, z.loop_start, z.loop_end), (2, 63, 14, 60));
+        assert_eq!(z.loop_mode, LoopMode::Continuous);
+    }
+
+    #[test]
+    fn sampler_fixture_soundfont_1_preserves_embedded_pcm_ranges_and_loop() {
+        let mut phdr = [0; 76];
+        phdr[38 + 24] = 1;
+        let mut inst = [0; 44];
+        inst[22 + 20] = 1;
+        let mut shdr = [0; 32];
+        shdr[4] = 16;
+        shdr[8] = 2;
+        shdr[12] = 12;
+        let bank = container(
+            b"RIFF",
+            b"sfbk",
+            &[
+                container(b"LIST", b"INFO", &[chunk(b"ifil", &[1, 0, 0, 0])]),
+                container(b"LIST", b"sdta", &[chunk(b"smpl", &[0, 64].repeat(16))]),
+                container(
+                    b"LIST",
+                    b"pdta",
+                    &[
+                        chunk(b"phdr", &phdr),
+                        chunk(b"pbag", &[0, 0, 0, 0, 1, 0, 0, 0]),
+                        chunk(b"pgen", &[41, 0, 0, 0]),
+                        chunk(b"inst", &inst),
+                        chunk(b"ibag", &[0, 0, 0, 0, 5, 0, 0, 0]),
+                        chunk(
+                            b"igen",
+                            &[
+                                43, 0, 49, 72, 44, 0, 8, 102, 58, 0, 55, 0, 54, 0, 1, 0, 53, 0, 0,
+                                0,
+                            ],
+                        ),
+                        chunk(b"shdr", &shdr),
+                    ],
+                ),
+            ],
+        );
+        let dir = tempfile::tempdir().unwrap();
+        for ext in ["sbk", "ebk"] {
+            let path = dir.path().join(format!("bank.{ext}"));
+            std::fs::write(&path, &bank).unwrap();
+            let zones = build_zones(&SamplerSource::multisample(path).unwrap()).unwrap();
+            assert_eq!(zones.len(), 1);
+            let z = &zones[0];
+            assert_eq!(
+                (z.key_low, z.key_high, z.vel_low, z.vel_high, z.root_key),
+                (49, 72, 8, 102, 55)
+            );
+            assert_eq!(
+                (z.loop_mode, z.loop_start, z.loop_end),
+                (LoopMode::Continuous, 2, 12)
+            );
+            assert_eq!(z.sample.frames[0], [0.5, 0.5]);
+        }
+    }
+
+    #[test]
+    fn sampler_fixture_akai_programs_map_keys_pads_and_linked_sample_loops() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut audio = wav(64, 0.5);
+        let mut smpl = [0; 60];
+        smpl[12] = 55;
+        smpl[28] = 1;
+        smpl[44] = 4;
+        smpl[48] = 30;
+        audio.extend_from_slice(&chunk(b"smpl", &smpl));
+        let size = (audio.len() as u32 - 8).to_le_bytes();
+        audio[4..8].copy_from_slice(&size);
+        let sample = dir.path().join("Pulse.WAV");
+        std::fs::write(&sample, audio).unwrap();
+
+        let mut kloc = [0; 16];
+        kloc[4..6].copy_from_slice(&[40, 59]);
+        let mut layer = [0; 46];
+        layer[..7].copy_from_slice(&[1, 5, b'p', b'u', b'l', b's', b'e']);
+        layer[34..36].copy_from_slice(&[1, 63]);
+        layer[40] = 3;
+        layer[43] = 1;
+        let low = chunk(b"zone", &layer);
+        layer[34..36].copy_from_slice(&[64, 127]);
+        let high = chunk(b"zone", &layer);
+        let riff = container(
+            b"RIFF",
+            b"APRG",
+            &[
+                chunk(b"prg ", &[0, 0, 1]),
+                chunk(b"kgrp", &[chunk(b"kloc", &kloc), low, high].concat()),
+            ],
+        );
+        let path = dir.path().join("lead.akp");
+        std::fs::write(&path, riff).unwrap();
+        let source = SamplerSource::multisample(path).unwrap();
+        let zones = build_zones(&source).unwrap();
+        assert_eq!(zones.len(), 2);
+        let z = &zones[0];
+        assert_eq!(
+            (z.key_low, z.key_high, z.vel_high, zones[1].vel_low),
+            (40, 59, 63, 64)
+        );
+        assert_eq!(
+            (z.root_key, z.loop_mode, z.loop_start, z.loop_end),
+            (55, LoopMode::Sustain, 4, 31)
+        );
+        assert!(Arc::ptr_eq(&z.sample, &zones[1].sample));
+
+        let mut pad = vec![0; 0x2a04];
+        pad[..2].copy_from_slice(&0x2a04u16.to_le_bytes());
+        pad[4..20].copy_from_slice(b"MPC1000 PGM 1.00");
+        pad[24..29].copy_from_slice(b"Pulse");
+        pad[24 + 17..24 + 20].copy_from_slice(&[100, 30, 90]);
+        pad[24 + 0x8f] = 100;
+        pad[24 + 0x90] = 50;
+        pad[0x2918] = 43;
+        let path = dir.path().join("kit.pgm");
+        std::fs::write(&path, &pad).unwrap();
+        let pads = SamplerSource::multisample(path.clone()).unwrap();
+        let zones = build_zones(&pads).unwrap();
+        assert_eq!(zones.len(), 1);
+        let z = &zones[0];
+        assert_eq!(
+            (z.key_low, z.key_high, z.vel_low, z.vel_high, z.loop_mode),
+            (43, 43, 30, 90, LoopMode::OneShot)
+        );
+        assert!(!z.pitch_track);
+
+        std::fs::remove_file(sample).unwrap();
+        assert!(build_zones(&source)
+            .unwrap_err()
+            .contains("missing program sample"));
+        std::fs::write(path, &pad[..pad.len() - 1]).unwrap();
+        assert!(build_zones(&pads).is_err());
+    }
+
+    #[test]
+    fn sampler_fixture_gig_velocity_dimension_uses_one_pcm_wave_with_forward_loop() {
+        let mut fmt = [0u8; 16];
+        fmt[..4].copy_from_slice(&[1, 0, 1, 0]);
+        fmt[4..8].copy_from_slice(&44_100u32.to_le_bytes());
+        fmt[8..12].copy_from_slice(&88_200u32.to_le_bytes());
+        fmt[12..].copy_from_slice(&[2, 0, 16, 0]);
+        let mut setup = [0; 36];
+        setup[0] = 20;
+        setup[4] = 52;
+        setup[16] = 1;
+        setup[20] = 16;
+        setup[28] = 2;
+        setup[32] = 7;
+        let wave = container(
+            b"LIST",
+            b"wave",
+            &[chunk(b"fmt ", &fmt), chunk(b"data", &[0, 32].repeat(16))],
+        );
+        let mut link = [0; 172];
+        link[0] = 2;
+        link[4..8].copy_from_slice(&[0x82, 1, 0, 0]);
+        let mut env = [0; 125];
+        env[124] = 79;
+        let low = container(
+            b"LIST",
+            b"3ewl",
+            &[chunk(b"wsmp", &setup), chunk(b"3ewa", &env)],
+        );
+        let high = container(b"LIST", b"3ewl", &[chunk(b"wsmp", &setup)]);
+        let region = container(
+            b"LIST",
+            b"rgn2",
+            &[
+                chunk(b"rgnh", &[42, 0, 70, 0, 1, 0, 127, 0, 0, 0, 0, 0]),
+                chunk(b"3lnk", &link),
+                container(b"LIST", b"3prg", &[low, high]),
+            ],
+        );
+        let inst = container(b"LIST", b"ins ", &[container(b"LIST", b"lrgn", &[region])]);
+        let bytes = container(
+            b"RIFF",
+            b"DLS ",
+            &[
+                chunk(b"ptbl", &[8, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]),
+                container(b"LIST", b"wvpl", &[wave]),
+                container(b"LIST", b"lins", &[inst]),
+            ],
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("strings.gig");
+        std::fs::write(&path, bytes).unwrap();
+        let zones = build_zones(&SamplerSource::multisample(path).unwrap()).unwrap();
+        assert_eq!(zones.len(), 2);
+        assert_eq!((zones[0].vel_high, zones[1].vel_low), (79, 80));
+        assert!(Arc::ptr_eq(&zones[0].sample, &zones[1].sample));
+        let z = &zones[1];
+        assert_eq!(
+            (z.key_low, z.key_high, z.root_key, z.loop_start, z.loop_end),
+            (42, 70, 52, 2, 9)
+        );
+        assert_eq!(z.sample.frames[0], [0.25, 0.25]);
     }
 
     #[test]

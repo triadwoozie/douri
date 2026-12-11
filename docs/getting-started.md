@@ -21,6 +21,8 @@ Download the package for your computer from the [latest release](https://github.
 
 To continue an existing song instead, select it under **Recent** on the Start Screen or click **Open an existing project…** and choose the file. From the workspace, **File > Open…** also opens a saved project.
 
+Use a starter **Project Template** when you want an instrument and routing setup instead of an empty session. Pick a template in **New Project**, audition the instruments, then save it under your own project name. The electronic starter includes a reverb return with a send already routed to it.
+
 ## Tour the workspace
 
 | Where | What you'll use it for |

@@ -180,33 +180,45 @@ fn device_label(d: &cpal::Device) -> String {
         .unwrap_or_else(|_| "Output".into())
 }
 
-/// The output devices of the default audio system. Empty when there are none or the system
-/// cannot be asked; never panics.
+/// Output devices, including routed sinks when built with the PipeWire backend.
 pub fn output_devices() -> Vec<OutputDevice> {
+    fn append(host: &cpal::Host, outputs: &mut Vec<OutputDevice>, backend_label: bool) {
+        if let Ok(devices) = host.output_devices() {
+            outputs.extend(devices.filter_map(|d| {
+                let device_id = d.id().ok()?;
+                let id = device_id.to_string();
+                if id.len() > MAX_DEVICE_ID_CHARS {
+                    return None;
+                }
+                let label = device_label(&d);
+                let name = if backend_label {
+                    format!("{label} ({})", device_id.host().name())
+                } else {
+                    label
+                };
+                Some(OutputDevice { name, id })
+            }));
+        }
+    }
     let host = cpal::default_host();
-    let Ok(devices) = host.output_devices() else {
-        return Vec::new();
-    };
-    devices
-        .filter_map(|d| {
-            let id = d.id().ok()?.to_string();
-            if id.is_empty() || id.len() > MAX_DEVICE_ID_CHARS {
-                return None;
-            }
-            Some(OutputDevice {
-                name: device_label(&d),
-                id,
-            })
-        })
-        .collect()
+    let mut outputs = Vec::new();
+    append(&host, &mut outputs, false);
+    #[cfg(all(target_os = "linux", feature = "pipewire"))]
+    if let Ok(graph) = cpal::host_from_id(cpal::HostId::PipeWire) {
+        if host.id() != graph.id() {
+            append(&graph, &mut outputs, true);
+        }
+    }
+    outputs
 }
 
-/// The default audio system's output device with this id, if it is still there.
+/// The output device with this id, if it is still there.
 fn find_output(id: &str) -> Option<cpal::Device> {
-    let host = cpal::default_host();
+    let id: cpal::DeviceId = id.parse().ok()?;
+    let host = cpal::host_from_id(id.host()).ok()?;
     host.output_devices()
         .ok()?
-        .find(|d| d.id().is_ok_and(|i| i.to_string() == id))
+        .find(|d| d.id().is_ok_and(|i| i == id))
 }
 
 /// The buffer sizes `device_id` (`None`: the default output) can take, in frames, from its
@@ -304,7 +316,10 @@ impl Renderer {
             core,
             shared,
             // Pre-allocated once, before the stream starts; the callback never allocates.
-            scratch: vec![0f32; MAX_BLOCK_FRAMES * 2],
+            scratch: vec![
+                0f32;
+                MAX_BLOCK_FRAMES * channels.clamp(2, crate::surround::MAX_SPEAKERS)
+            ],
             channels: channels.max(1),
             sample_rate,
         }
@@ -320,21 +335,20 @@ impl Renderer {
         // `Instant::now` reads the OS monotonic clock (no lock, no allocation).
         let started = Instant::now();
         let channels = self.channels;
+        let mix_channels = channels.clamp(2, crate::surround::MAX_SPEAKERS);
         self.core
             .set_device_info((data.len() / channels) as u32, output_latency_us);
         for chunk in data.chunks_mut(MAX_BLOCK_FRAMES * channels) {
             let frames = chunk.len() / channels;
-            let buf = &mut self.scratch[..frames * 2];
+            let buf = &mut self.scratch[..frames * mix_channels];
             let core = &mut self.core;
-            assert_no_alloc::assert_no_alloc(|| core.process(buf));
-            for (i, frame) in chunk.chunks_exact_mut(channels).enumerate() {
-                let (l, r) = (buf[i * 2], buf[i * 2 + 1]);
+            assert_no_alloc::assert_no_alloc(|| core.process_interleaved(buf, mix_channels));
+            for (frame, mix) in chunk
+                .chunks_exact_mut(channels)
+                .zip(buf.chunks_exact(mix_channels))
+            {
                 for (c, s) in frame.iter_mut().enumerate() {
-                    *s = T::from_sample(match c {
-                        0 => l,
-                        1 => r,
-                        _ => 0.0,
-                    });
+                    *s = T::from_sample(mix.get(c).copied().unwrap_or(0.0));
                 }
             }
         }
@@ -971,6 +985,7 @@ mod offline_tests {
             pitch,
             vel: 100,
             track: 0,
+            ..NoteEvent::default()
         }
     }
 

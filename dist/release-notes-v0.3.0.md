@@ -19,7 +19,7 @@
 - **Lock-Free Audio Safety**: Asynchronous non-blocking message passing bridge maintaining `cargo xtask rt-check` zero-allocation guarantees on the real-time audio thread.
 - **Full DAW Tool & Resource Parity**:
   - **4 Live Resources**: `douri://project/state`, `douri://mixer/meters`, `douri://plugins/catalog`, `douri://library/index`.
-  - **19 Control & Automation Tools**: Spanning transport control, track creation, MIDI clip creation, mixer levels and pans, 808 bass synth parameters, Flex Pitch per-note edits, Lemon Studio FX configurations, third-party CLAP/VST3 instrument hosting, plugin editor window toggling, marquee edits, and offline bounce.
+  - **19 Control & Automation Tools**: Spanning transport control, track creation, MIDI clip creation, mixer levels and pans, 808 bass synth parameters, Pitch Editing per-note edits, Lemon Studio FX configurations, third-party CLAP/VST3 instrument hosting, plugin editor window toggling, marquee edits, and offline bounce.
 
 ---
 

@@ -6,24 +6,16 @@ use std::sync::{Arc, OnceLock};
 
 const PEAK_BINS: usize = 4096;
 
+pub const AUDIO_EXTENSIONS: &[&str] = &[
+    "wav", "wave", "aif", "aiff", "aifc", "flac", "mp3", "caf", "ogg", "oga", "opus", "m4a", "mp4",
+    "mka", "mkv",
+];
+
 pub fn is_audio_path(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
-        matches!(
-            e.to_ascii_lowercase().as_str(),
-            "wav"
-                | "wave"
-                | "aif"
-                | "aiff"
-                | "aifc"
-                | "flac"
-                | "mp3"
-                | "caf"
-                | "ogg"
-                | "oga"
-                | "opus"
-                | "m4a"
-                | "mp4"
-        )
+        AUDIO_EXTENSIONS
+            .iter()
+            .any(|ext| e.eq_ignore_ascii_case(ext))
     })
 }
 
@@ -156,6 +148,7 @@ fn import_with_library(
         aux_bus: 0,
         volume_db: 0.0,
         pan: 0.0,
+        surround_pan: None,
         inserts: vec![],
         instrument: None,
         regions: vec![region],
@@ -187,6 +180,7 @@ fn import_with_library(
         midi_channel: 1,
         midi_program: None,
         midi_bank: None,
+        macro_midi_cc: [None; 8],
         midi_fx: Vec::new(),
         au_instrument: None,
         au_effects: Vec::new(),

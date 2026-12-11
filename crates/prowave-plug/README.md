@@ -72,7 +72,7 @@ What the plug-ins leave out:
   are C major (A4 = 440 Hz). The stored value is the same, so saved settings keep their
   meaning. Its "MIDI Track" knob has no use in a plug-in (the notes come in on its MIDI input).
 - Pro Wave Tune's Audio Unit changed from an effect (`aufx`) to a music effect (`aumf`) in
-  0.3.2, so a Logic project that used the 0.3.1 Tune Audio Unit does not find it again.
+  0.3.2, so a `.logicx` project that used the 0.3.1 Tune Audio Unit does not find it again.
 - In VST3, an instrument also shows 2080 hidden parameters: nih-plug's stand-ins for the MIDI
   controllers of 16 channels (VST3 passes controllers to a plug-in as parameters).
 - When a host resets an effect, the sound already inside it (delay lines, reverb) is not

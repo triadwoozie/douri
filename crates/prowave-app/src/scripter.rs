@@ -98,6 +98,21 @@ fn to_map(n: &NoteEvent) -> Dynamic {
     m.insert("end".into(), Dynamic::from(n.end_beat));
     m.insert("pitch".into(), Dynamic::from(i64::from(n.pitch)));
     m.insert("vel".into(), Dynamic::from(i64::from(n.vel)));
+    if !n.expression.is_empty() {
+        let curves: Array = n
+            .expression
+            .points()
+            .into_iter()
+            .map(|curve| {
+                let points: Array = curve
+                    .into_iter()
+                    .map(|v| Dynamic::from(i64::from(v)))
+                    .collect();
+                Dynamic::from(points)
+            })
+            .collect();
+        m.insert("expression".into(), Dynamic::from(curves));
+    }
     Dynamic::from(m)
 }
 
@@ -115,12 +130,37 @@ fn from_map(d: &Dynamic, track: u16) -> Option<NoteEvent> {
     let get = |k: &str| m.get(k).and_then(number);
     let (start, end) = (get("start")?, get("end")?);
     let (pitch, vel) = (get("pitch")?, get("vel")?);
+    let expression = m
+        .get("expression")
+        .and_then(|v| v.read_lock::<Array>())
+        .and_then(|curves| {
+            let mut points = [[0; 4]; 3];
+            if curves.len() != points.len() {
+                return None;
+            }
+            for (target, curve) in points.iter_mut().zip(curves.iter()) {
+                let curve = curve.read_lock::<Array>()?;
+                if curve.len() != target.len() {
+                    return None;
+                }
+                for (point, value) in target.iter_mut().zip(curve.iter()) {
+                    *point = value
+                        .as_int()
+                        .ok()?
+                        .clamp(i64::from(i16::MIN), i64::from(i16::MAX))
+                        as i16;
+                }
+            }
+            Some(prowave_engine::note_expression::NoteExpression::new(points))
+        })
+        .unwrap_or_default();
     (start >= 0.0 && end > start).then(|| NoteEvent {
         start_beat: start,
         end_beat: end,
         pitch: pitch.round().clamp(0.0, 127.0) as u8,
         vel: vel.round().clamp(1.0, 127.0) as u8,
         track,
+        expression,
     })
 }
 
@@ -178,6 +218,7 @@ pub fn check(source: &str) -> Result<(), String> {
             pitch: 60,
             vel: 100,
             track: 0,
+            ..NoteEvent::default()
         },
         NoteEvent {
             start_beat: 1.0,
@@ -185,6 +226,7 @@ pub fn check(source: &str) -> Result<(), String> {
             pitch: 127,
             vel: 1,
             track: 0,
+            ..NoteEvent::default()
         },
     ];
     run(source, &sample).map(|_| ())
@@ -201,6 +243,7 @@ mod tests {
             pitch,
             vel,
             track: 4,
+            ..NoteEvent::default()
         }
     }
 

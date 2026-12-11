@@ -15,6 +15,23 @@ pub const MINIMIZED: f32 = -32_000.0;
 /// title bar and its corners, so it can be dragged and resized back.
 const VISIBLE: f32 = 0.25;
 
+/// Fits a floating editor inside the current viewport, including its title and resize handles.
+pub fn floating<'a>(
+    ctx: &egui::Context,
+    window: egui::Window<'a>,
+    preferred: Vec2,
+    minimum: Vec2,
+) -> egui::Window<'a> {
+    let viewport = ctx.content_rect();
+    let bounds = viewport.shrink(16.0_f32.min(viewport.size().min_elem() * 0.25));
+    window
+        .constrain_to(bounds)
+        .max_size(bounds.size())
+        .min_size(minimum.min(bounds.size()))
+        .default_size(preferred.min(bounds.size()))
+        .scroll([true, true])
+}
+
 /// Keeps the position of a previous run when enough of the window is on a monitor, and centres
 /// it on `monitor` when it is not. `monitor` is the size of the screen the window opens on and
 /// `monitor_origin` its top-left corner (zero for the primary monitor).
@@ -51,6 +68,31 @@ pub fn restored(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn floating_editor_clamps_saved_position_and_size_after_viewport_shrinks() {
+        let mut h = crate::ui_test::Harness::new(1_200.0, 900.0);
+        let mut rect = Rect::NOTHING;
+        let mut show = |ui: &mut egui::Ui| {
+            if let Some(out) = floating(
+                ui.ctx(),
+                egui::Window::new("Floating Editor").default_pos(pos2(550.0, 400.0)),
+                Vec2::new(610.0, 570.0),
+                Vec2::new(310.0, 220.0),
+            )
+            .show(ui.ctx(), |ui| {
+                ui.allocate_space(Vec2::splat(900.0));
+            }) {
+                rect = out.response.rect;
+            }
+        };
+        h.settle(&mut show);
+        h.size = Vec2::new(300.0, 200.0);
+        h.settle(&mut show);
+        let inside = Rect::from_min_size(egui::Pos2::ZERO, h.size).shrink(16.0);
+        assert!(inside.expand(1.0).contains_rect(rect), "{rect:?}");
+        assert!((rect.width() - inside.width()).abs() <= 1.0, "{rect:?}");
+    }
 
     #[test]
     fn a_minimized_window_is_centred_instead_of_restored_off_screen() {

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pro Wave — an open-source DAW in Rust</title>
-<meta name="description" content="Pro Wave is a Logic Pro–style music production app written in pure Rust. No Electron, no JUCE. Linux, Windows and macOS. Free and open source, GPL-3.0.">
+<meta name="description" content="Pro Wave is a music production app written in pure Rust. Linux, Windows and macOS. Free and open source, GPL-3.0.">
 <style>
 :root{--bg:#0e0e10;--panel:#16161a;--line:#26262c;--text:#ececf0;--dim:#9a9aa5;--accent:#3b82f6;--accent2:#6aa3f8;--green:#4fd1a5}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
@@ -64,7 +64,7 @@ footer p{margin:6px 0;max-width:780px}.frow{display:flex;justify-content:space-b
 <header class="hero" id="top"><div class="wrap">
   <img class="hero-logo" src="logo.png" alt="Pro Wave logo"><br><br><div class="badge"><b>ALPHA</b> v0.2.2 is out · Open source · GPL-3.0</div>
   <h1>Make music.<span>Not excuses.</span></h1>
-  <p class="lead">Pro Wave is a <b>Logic Pro–style DAW</b> written in pure Rust. Tracks, MIDI, audio, a Mixer with real effects and automation — drawn with egui and played through cpal. No Electron. No JUCE.</p>
+  <p class="lead">Pro Wave is a digital audio workstation written in pure Rust. Arrange MIDI and audio, mix with effects, and automate controls in an egui interface with cpal audio.</p>
   <div class="cta">
     <a class="btn p" href="https://github.com/fabox-os/Pro-Wave/releases/latest">⬇ Download Pro Wave</a>
     <a class="btn" href="https://github.com/fabox-os/Pro-Wave">★ View on GitHub</a>
@@ -76,26 +76,26 @@ footer p{margin:6px 0;max-width:780px}.frow{display:flex;justify-content:space-b
 
 <section id="features"><div class="wrap">
   <h2>Features</h2>
-  <p class="sub">Pro Wave does a lot, and aims to do it the way Logic Pro does: arranging, recording, editing, mixing and bouncing in one window, on an engine where the audio thread never waits.</p>
+  <p class="sub">Arrange, record, edit, mix and bounce in one window. The audio thread does not wait for UI or file operations.</p>
   <div class="grid">
     <div class="card"><em>Engine</em><h3>Real-time and lock-free</h3><p>Sample-accurate transport, cycle, count-in and a tempo and signature map. No allocation, locks or disk access on the audio thread; 64-bit summing and plug-in delay compensation.</p></div>
     <div class="card"><em>Arrange</em><h3>Tracks and regions</h3><p>Audio, Instrument, Drummer, Pattern, Aux, VCA, Folder and External MIDI tracks. Cut, copy, paste, split, join, Paste Replace, Bounce in Place and Bounce and Join, with a jumpable undo history.</p></div>
     <div class="card"><em>Record</em><h3>MIDI and audio</h3><p>Count-in, cycle and takes. Follow or send MIDI clock and MIDI Time Code; MIDI out with program, bank, pitch bend and SysEx.</p></div>
     <div class="card"><em>Edit</em><h3>Piano Roll, Score and more</h3><p>Quantize with strength and swing, scale quantize, velocity lane, Event List, Step Sequencer, MIDI Transform, and a Score view with MusicXML export.</p></div>
     <div class="card"><em>Mix</em><h3>Mixer and automation</h3><p>Channel strips with sends, buses, groups and VCA. Automation for faders, pan, sends and every effect parameter in Read, Touch, Latch and Write.</p></div>
-    <div class="card"><em>Effects</em><h3>Real DSP</h3><p>Channel EQ, Multi-Band EQ, Compressor, Multi-Band Compressor, Noise Gate, Limiter, Space Designer convolution reverb, Tape Delay, Chorus, Phaser, Overdrive, Filter and Amp Designer. On any strip, even the Stereo Out.</p></div>
+    <div class="card"><em>Effects</em><h3>Built-in processing</h3><p>Channel EQ, Multi-Band EQ, Compressor, Multi-Band Compressor, Noise Gate, Limiter, Convolution Reverb, Tape Delay, Chorus, Phaser, Overdrive, Filter and Guitar Amp. On any strip, even the Stereo Out.</p></div>
     <div class="card"><em>Sound</em><h3>Instruments</h3><p>A 48-voice subtractive synth with drum-kit modes, SoundFont (.sf2) instruments, Hydrogen drum kits and Library patches.</p></div>
-    <div class="card"><em>Flex</em><h3>Flex Time, Flex Pitch, Smart Tempo</h3><p>Warp and re-pitch audio, detect tempo, and make a project follow a recording.</p></div>
+    <div class="card"><em>Flex</em><h3>Time Stretch, Pitch Editing, Smart Tempo</h3><p>Warp and re-pitch audio, detect tempo, and make a project follow a recording.</p></div>
     <div class="card"><em>Audio</em><h3>Non-destructive regions</h3><p>WAV, AIFF, FLAC, MP3, CAF, OGG and M4A streamed from disk. Gain, fades, crossfades, reverse and normalize never touch the file.</p></div>
     <div class="card"><em>Share</em><h3>Bounce and export</h3><p>Bounce the project or a cycle section to a 32-bit WAV, export one track, or write the selection as a MIDI file.</p></div>
-    <div class="card"><em>Import</em><h3>Open formats</h3><p>.prowave projects, MIDI files (SMPTE time and markers too), audio files and the audio of GarageBand projects.</p></div>
+    <div class="card"><em>Import</em><h3>Open formats</h3><p>.prowave projects, MIDI files (SMPTE time and markers too), audio files and the audio of .band projects.</p></div>
     <div class="card"><em>Everywhere</em><h3>Linux, macOS, Windows</h3><p>.deb, .rpm, AppImage, Flatpak, a macOS app and a Windows zip. A program of about 15 MB that starts in a few hundred milliseconds.</p></div>
   </div>
 </div></section>
 
 <section id="screens"><div class="wrap">
   <h2>See it</h2>
-  <p class="sub">The look and workflow follow Logic Pro: dark panels, Library, Inspector, Tracks area and Mixer.</p>
+  <p class="sub">The dark interface includes the Library, Inspector, Tracks area and Mixer.</p>
   <div class="two">
     <div><img src="screenshots/piano-roll.webp" alt="Piano Roll with Time Quantize, Scale Quantize and the velocity lane"><p class="cap">Piano Roll with quantize and velocity lane</p></div>
     <div><img src="screenshots/playback.webp" alt="Playback with moving playhead and live meters"><p class="cap">Playback with live channel meters</p></div>
@@ -114,7 +114,7 @@ footer p{margin:6px 0;max-width:780px}.frow{display:flex;justify-content:space-b
 
 <section id="status"><div class="wrap">
   <h2>Honest status</h2>
-  <p class="sub">Pro Wave is alpha software. Plug-in hosting, Live Loops and much of Logic's instrument list are still to come. Every release lists what was tested and what was not.</p>
+  <p class="sub">Pro Wave is alpha software. Plug-in hosting, Live Loops and much of the source application's instrument list are still to come. Every release lists what was tested and what was not.</p>
   <a class="btn" href="https://github.com/fabox-os/Pro-Wave/blob/main/ROADMAP.md">Read the roadmap</a>
   <a class="btn" href="https://github.com/fabox-os/Pro-Wave/blob/main/CHANGELOG.md">Changelog</a>
 </div></section>
@@ -159,7 +159,7 @@ $ ./ProWave-*.AppImage</pre></div>
       <p>Free and open source software, GPL-3.0-or-later.</p></div>
     <div class="flinks"><a href="https://github.com/fabox-os/Pro-Wave">GitHub</a><a href="https://github.com/fabox-os/Pro-Wave/releases">Releases</a><a href="https://discord.gg/MRFgBsUNV4">Discord</a><a href="https://github.com/fabox-os/Pro-Wave/blob/main/ROADMAP.md">Roadmap</a><a href="https://github.com/fabox-os/Pro-Wave/blob/main/LICENSE">Licence</a></div>
   </div>
-  <p class="fine">Pro Wave is an independent project. It is not affiliated with, sponsored by or endorsed by Apple Inc. Logic Pro is a trademark of Apple Inc., used only to describe the workflow Pro Wave follows. Pro Wave contains no Apple code, artwork or sounds.</p>
+  <p class="fine">Pro Wave is an independent project and contains no Apple code, artwork or sounds.</p>
 </div></footer>
 </body>
 </html>

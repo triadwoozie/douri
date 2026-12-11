@@ -1,22 +1,18 @@
 //! Local AI Stem Separation UI, Inline Micro-Faders (V D B O), Drum Kit & Groove Extraction,
 //! De-Bleed / Spill Reducer, and `.douri-chain` Track Template / FX Chain Presets.
 
-use crate::import;
 use crate::model::{AudioRegion, Note, Project, Region, RegionParams, Track, TrackKind};
 use crate::UiState;
+use crate::{i18n::tr, import};
 use egui::{pos2, vec2, Color32, CornerRadius, Rect, RichText, Sense, Stroke, Ui};
 use prowave_engine::stems::{
     discover_local_onnx_models, extract_drum_kit_and_groove, separate_stems_with_model,
-    stem_cache_dir, stems_model_dir, write_wav_stereo, LocalStemModel, StemKind, StemRecipe,
-    StemSet,
+    stem_cache_dir, write_wav_stereo, LocalStemModel, StemKind, StemRecipe, StemSet,
 };
 use prowave_engine::AudioFile;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Mutex};
-
-const HTDEMUCS_ONNX_URL: &str =
-    "https://huggingface.co/StemSplitio/htdemucs-onnx/resolve/main/htdemucs.onnx";
 
 /// Per-region non-destructive stem-split state.
 #[derive(Clone, Debug)]
@@ -47,12 +43,17 @@ impl Default for StemRegionState {
 /// Output produced by the background stem-separation worker thread.
 pub struct StemSplitOutput {
     pub track_idx: usize,
+    track_id: u64,
     pub region_idx: usize,
+    source_path: PathBuf,
+    source_peaks: Arc<std::sync::OnceLock<Vec<(f32, f32)>>>,
+    source_span: prowave_engine::FileSpan,
+    source_reverse: bool,
     pub region_name: String,
     pub start_bar: f32,
     pub len_bars: f32,
     pub recipe: StemRecipe,
-    pub stem_paths: [Option<PathBuf>; 4],
+    stem_files: [Option<AudioFile>; 4],
     pub mute_source: bool,
     pub debleed_pct: f32,
 }
@@ -72,8 +73,6 @@ pub struct StemSplitterState {
     pub progress: Arc<Mutex<(f32, String)>>,
     pub progress_bits: Arc<std::sync::atomic::AtomicU32>,
     pub result_rx: Option<mpsc::Receiver<Result<StemSplitOutput, String>>>,
-    pub download_running: bool,
-    pub download_rx: Option<mpsc::Receiver<Result<PathBuf, String>>>,
     pub last_error: Option<String>,
 }
 
@@ -93,8 +92,6 @@ impl Default for StemSplitterState {
             progress: Arc::new(Mutex::new((0.0, String::new()))),
             progress_bits: Arc::new(std::sync::atomic::AtomicU32::new(0.0f32.to_bits())),
             result_rx: None,
-            download_running: false,
-            download_rx: None,
             last_error: None,
         }
     }
@@ -108,29 +105,14 @@ impl StemSplitterState {
     }
 }
 
-/// Returns the first selected audio `(track_idx, region_idx)` or the first audio region in `project`.
+/// Returns the selected audio `(track_idx, region_idx)`.
 pub fn target_audio_region(project: &Project, s: &UiState) -> Option<(usize, usize)> {
-    if let Some((ti, ri)) = s.tracks.selected {
-        if project
-            .tracks
-            .get(ti)
-            .and_then(|t| t.regions.get(ri))
-            .is_some_and(|r| r.audio.is_some())
-        {
-            return Some((ti, ri));
-        }
-    }
-    for (ti, t) in project.tracks.iter().enumerate() {
-        for (ri, r) in t.regions.iter().enumerate() {
-            if r.audio.is_some() {
-                return Some((ti, ri));
-            }
-        }
-    }
-    None
+    let (ti, ri) = s.tracks.selected?;
+    project.tracks.get(ti)?.regions.get(ri)?.audio.as_ref()?;
+    Some((ti, ri))
 }
 
-/// Renders the Stem Splitter modal dialog and polls background AI separation / model download jobs.
+/// Renders the Stem Splitter modal dialog and polls background separation jobs.
 pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
     // Poll completed stem-separation job even if dialog was closed.
     if let Some(rx) = s.stem_splitter.result_rx.take() {
@@ -150,37 +132,6 @@ pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
             }
             Err(mpsc::TryRecvError::Disconnected) => {
                 s.stem_splitter.job_running = false;
-            }
-        }
-    }
-
-    // Poll optional local ONNX model download.
-    if let Some(rx) = s.stem_splitter.download_rx.take() {
-        match rx.try_recv() {
-            Ok(Ok(path)) => {
-                s.stem_splitter.download_running = false;
-                s.stem_splitter.discovered_models = discover_local_onnx_models();
-                if let Some(idx) = s
-                    .stem_splitter
-                    .discovered_models
-                    .iter()
-                    .position(|m| m.path == path)
-                {
-                    s.stem_splitter.selected_model_idx = idx + 1;
-                    s.stem_splitter.custom_onnx_path = None;
-                }
-                s.status = Some(format!("Downloaded local AI model to {}", path.display()));
-            }
-            Ok(Err(err)) => {
-                s.stem_splitter.download_running = false;
-                s.stem_splitter.last_error = Some(err);
-            }
-            Err(mpsc::TryRecvError::Empty) => {
-                s.stem_splitter.download_rx = Some(rx);
-                ctx.request_repaint();
-            }
-            Err(mpsc::TryRecvError::Disconnected) => {
-                s.stem_splitter.download_running = false;
             }
         }
     }
@@ -598,40 +549,14 @@ pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
                     });
 
                     ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        if ui.small_button("Load .onnx…").clicked() {
-                            if let Some(path) = rfd::FileDialog::new()
-                                .add_filter("ONNX Model", &["onnx"])
-                                .pick_file()
-                            {
-                                s.stem_splitter.custom_onnx_path = Some(path);
-                            }
-                        }
-                        let has_htdemucs = s
-                            .stem_splitter
-                            .discovered_models
-                            .iter()
-                            .any(|m| m.name.to_ascii_lowercase().contains("htdemucs"));
-                        if !has_htdemucs
-                            && ui
-                                .add_enabled(
-                                    !s.stem_splitter.download_running,
-                                    egui::Button::new(if s.stem_splitter.download_running {
-                                        "Downloading HTDemucs…"
-                                    } else {
-                                        "Download HTDemucs"
-                                    })
-                                    .small(),
-                                )
-                                .on_hover_text(format!(
-                                    "Downloads HTDemucs ONNX to {}",
-                                    stems_model_dir().display()
-                                ))
-                                .clicked()
+                    if ui.small_button("Load .onnx…").clicked() {
+                        if let Some(path) = rfd::FileDialog::new()
+                            .add_filter("ONNX Model", &["onnx"])
+                            .pick_file()
                         {
-                            start_htdemucs_download(ctx, s);
+                            s.stem_splitter.custom_onnx_path = Some(path);
                         }
-                    });
+                    }
 
                     ui.add_space(4.0);
                     ui.add(
@@ -729,31 +654,6 @@ pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
     s.stem_splitter.open = open && !dismiss;
 }
 
-fn start_htdemucs_download(ctx: &egui::Context, s: &mut UiState) {
-    s.stem_splitter.download_running = true;
-    s.stem_splitter.last_error = None;
-    let (tx, rx) = mpsc::channel();
-    s.stem_splitter.download_rx = Some(rx);
-    let ctx = ctx.clone();
-
-    std::thread::spawn(move || {
-        let res = (|| -> Result<PathBuf, String> {
-            let dir = stems_model_dir();
-            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-            let dest = dir.join("htdemucs.onnx");
-            let mut resp = ureq::get(HTDEMUCS_ONNX_URL)
-                .call()
-                .map_err(|e| format!("Download failed: {e}"))?;
-            let mut reader = resp.body_mut().as_reader();
-            let mut file = std::fs::File::create(&dest).map_err(|e| e.to_string())?;
-            std::io::copy(&mut reader, &mut file).map_err(|e| e.to_string())?;
-            Ok(dest)
-        })();
-        let _ = tx.send(res);
-        ctx.request_repaint();
-    });
-}
-
 fn start_stem_split_job(
     ctx: &egui::Context,
     project: &Project,
@@ -766,11 +666,11 @@ fn start_stem_split_job(
         return;
     };
 
-    let audio_path = audio.file.path.clone();
-    let sample_rate = audio.file.sample_rate;
-    let frames = audio.file.frames;
-    let start_frame = audio.start_frame;
-    let len_frames = audio.len_frames;
+    let file = audio.file.clone();
+    let source_peaks = audio.peaks.clone();
+    let track_id = project.tracks[ti].live_cells.id();
+    let span = audio.span();
+    let reverse = region.params.reverse;
     let region_name = region.name.clone();
     let start_bar = region.start_bar;
     let len_bars = region.len_bars;
@@ -811,12 +711,8 @@ fn start_stem_split_job(
 
     std::thread::spawn(move || {
         let res = (|| -> Result<StemSplitOutput, String> {
-            let (left, right, decoded_sr) = read_audio_stereo(&audio_path)?;
-            let sr = if decoded_sr > 0 {
-                decoded_sr
-            } else {
-                sample_rate
-            };
+            let (left, right) = read_audio_stereo(&file, span, reverse)?;
+            let sr = file.sample_rate;
             let prog_cb = |pct: f32, msg: &str| {
                 let clamped = pct.clamp(0.0, 1.0);
                 progress_bits.store(clamped.to_bits(), std::sync::atomic::Ordering::Relaxed);
@@ -837,15 +733,15 @@ fn start_stem_split_job(
 
             prog_cb(0.96, "Writing tracks…");
             let recipe = StemRecipe {
-                source_hash: format!("{:x}", frames ^ (sr as u64)),
-                start_frame,
-                len_frames,
+                source_hash: stem_source_hash(&left, &right, sr, model_path.as_deref()),
+                start_frame: span.start,
+                len_frames: Some(left.len() as u64),
                 model_id,
                 debleed_pct,
             };
 
             let cache_dir = stem_cache_dir().join(recipe.cache_key());
-            let mut stem_paths: [Option<PathBuf>; 4] = [None, None, None, None];
+            let mut stem_files = [None, None, None, None];
             for (i, kind) in StemKind::ALL.iter().enumerate() {
                 if !include[i] {
                     continue;
@@ -857,18 +753,23 @@ fn start_stem_split_job(
                     &stems.stems[i].1,
                     stems.sample_rate,
                 )?;
-                stem_paths[i] = Some(wav_path);
+                stem_files[i] = Some(AudioFile::open(wav_path).map_err(|e| e.to_string())?);
             }
             prog_cb(1.0, "Stem separation complete");
 
             Ok(StemSplitOutput {
                 track_idx: ti,
+                track_id,
                 region_idx: ri,
+                source_path: file.path,
+                source_peaks,
+                source_span: span,
+                source_reverse: reverse,
                 region_name,
                 start_bar,
                 len_bars,
                 recipe,
-                stem_paths,
+                stem_files,
                 mute_source,
                 debleed_pct,
             })
@@ -884,22 +785,34 @@ fn apply_stem_split_output(
     s: &mut UiState,
     out: StemSplitOutput,
 ) {
-    let colors = [
-        Color32::from_rgb(0x4a, 0x9e, 0xff), // Vocals: Blue
-        Color32::from_rgb(0xff, 0x7b, 0x4a), // Drums: Orange
-        Color32::from_rgb(0xb0, 0x6c, 0xff), // Bass: Purple
-        Color32::from_rgb(0x3a, 0xd1, 0x8a), // Other: Green
-    ];
-
+    let target = project
+        .tracks
+        .get_mut(out.track_idx)
+        .filter(|t| t.live_cells.id() == out.track_id)
+        .and_then(|t| t.regions.get_mut(out.region_idx))
+        .filter(|r| {
+            r.start_bar == out.start_bar
+                && r.len_bars == out.len_bars
+                && r.params.reverse == out.source_reverse
+                && r.audio.as_ref().is_some_and(|a| {
+                    a.span() == out.source_span
+                        && a.file.path == out.source_path
+                        && Arc::ptr_eq(&a.peaks, &out.source_peaks)
+                })
+        });
+    let Some(region) = target else {
+        s.status = Some(tr("The source region changed during separation").into());
+        return;
+    };
     if out.mute_source {
-        if let Some(reg) = project
-            .tracks
-            .get_mut(out.track_idx)
-            .and_then(|t| t.regions.get_mut(out.region_idx))
-        {
-            reg.params.mute = true;
-        }
+        region.params.mute = true;
     }
+    let colors = [
+        crate::theme::ACCENT_BLUE,
+        crate::theme::ACCENT_AMBER,
+        crate::theme::ACCENT_VIOLET,
+        crate::theme::ACCENT_EMERALD,
+    ];
 
     let state = s
         .stem_regions
@@ -910,11 +823,8 @@ fn apply_stem_split_output(
     state.recipe = Some(out.recipe);
 
     let mut created = 0usize;
-    for (i, kind) in StemKind::ALL.iter().enumerate() {
-        let Some(ref wav_path) = out.stem_paths[i] else {
-            continue;
-        };
-        let Ok(file) = AudioFile::open(wav_path) else {
+    for (i, (kind, file)) in StemKind::ALL.into_iter().zip(out.stem_files).enumerate() {
+        let Some(file) = file else {
             continue;
         };
         let stem_title = format!("{} - {}", out.region_name, kind.name());
@@ -1029,16 +939,12 @@ pub fn split_region_stems_in_place(
         .audio
         .as_ref()
         .ok_or_else(|| "Selected region has no audio".to_string())?;
-    let (left, right, decoded_sr) = read_audio_stereo(&audio.file.path)?;
-    let sr = if decoded_sr > 0 {
-        decoded_sr
-    } else {
-        audio.file.sample_rate
-    };
+    let (left, right) = read_audio_stereo(&audio.file, audio.span(), region.params.reverse)?;
+    let sr = audio.file.sample_rate;
     let stems = separate_stems_with_model(&left, &right, sr, debleed_pct, None, None)?;
 
     let recipe = StemRecipe {
-        source_hash: format!("{:x}", audio.file.frames ^ (audio.file.sample_rate as u64)),
+        source_hash: stem_source_hash(&left, &right, sr, None),
         start_frame: audio.start_frame,
         len_frames: audio.len_frames,
         model_id: "douri-local-ai-hybrid".to_string(),
@@ -1069,12 +975,8 @@ pub fn extract_kit_and_groove_to_project(
         .audio
         .as_ref()
         .ok_or_else(|| "Selected region has no audio".to_string())?;
-    let (left, right, decoded_sr) = read_audio_stereo(&audio.file.path)?;
-    let sr = if decoded_sr > 0 {
-        decoded_sr
-    } else {
-        audio.file.sample_rate
-    };
+    let (left, right) = read_audio_stereo(&audio.file, audio.span(), region.params.reverse)?;
+    let sr = audio.file.sample_rate;
     let stems = separate_stems_with_model(&left, &right, sr, 0.0, None, None)?;
     let (drums_l, drums_r) = &stems.stems[StemKind::Drums as usize];
 
@@ -1116,6 +1018,7 @@ pub fn extract_kit_and_groove_to_project(
             lyric: Default::default(),
             phoneme: crate::lyrics::Lyric::NONE,
             aria_id: None,
+            expression: Default::default(),
         });
     }
     midi_track.regions.push(midi_region);
@@ -1128,18 +1031,31 @@ pub fn extract_kit_and_groove_to_project(
     ))
 }
 
-fn read_audio_stereo(path: &Path) -> Result<(Vec<f32>, Vec<f32>, u32), String> {
-    let file = AudioFile::open(path).map_err(|e| e.to_string())?;
-    let sr = file.sample_rate;
-    let interleaved = file.read_stereo().map_err(|e| e.to_string())?;
-    let frames = interleaved.len() / 2;
-    let mut left = Vec::with_capacity(frames);
-    let mut right = Vec::with_capacity(frames);
-    for chunk in interleaved.chunks_exact(2) {
-        left.push(chunk[0]);
-        right.push(chunk[1]);
+fn read_audio_stereo(
+    file: &AudioFile,
+    span: prowave_engine::FileSpan,
+    reverse: bool,
+) -> Result<(Vec<f32>, Vec<f32>), String> {
+    let samples = file.read_stereo_span(span).map_err(|e| e.to_string())?;
+    let mut frames = samples.as_chunks::<2>().0.to_vec();
+    if frames.is_empty() {
+        return Err(tr("The file contains no audio").into());
     }
-    Ok((left, right, sr))
+    if reverse {
+        frames.reverse();
+    }
+    Ok(frames.into_iter().map(|[l, r]| (l, r)).unzip())
+}
+
+fn stem_source_hash(left: &[f32], right: &[f32], rate: u32, model: Option<&Path>) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut hash = std::hash::DefaultHasher::new();
+    rate.hash(&mut hash);
+    model.hash(&mut hash);
+    for sample in left.iter().chain(right) {
+        sample.to_bits().hash(&mut hash);
+    }
+    format!("{:016x}", hash.finish())
 }
 
 /// Track Template & FX Chain Preset saved as a `.douri-chain` JSON asset in the Music Library.

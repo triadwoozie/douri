@@ -1,9 +1,19 @@
 //! Two-bus stomp routing adapted from bramble-apps/echoes-pro-studio (GPL-3.0).
 
 use crate::fx::{Biquad, Fx, FxKind, Shape, MAX_FX_PARAMS};
+use crate::guitar_saturation::{DiodeClip, Tape};
 use crate::split_routing::{SplitBusRouter, SplitConfig, SplitMode};
 
-pub const PEDALS: [&str; 6] = ["Fuzz", "Overdrive", "Wah", "Chorus", "Phaser", "Delay"];
+pub const PEDALS: [&str; 8] = [
+    "Fuzz",
+    "Overdrive",
+    "Wah",
+    "Chorus",
+    "Phaser",
+    "Delay",
+    "Circuit Clip",
+    "Tape Saturation",
+];
 pub const CONFIG: usize = 5;
 pub const STRIDE: usize = 3;
 pub const ROUTE: usize = 1;
@@ -26,6 +36,9 @@ pub(crate) struct GuitarBoard {
     fuzz: f32,
     fuzz_dc: [f32; 2],
     wah: [Biquad; 2],
+    clip: DiodeClip,
+    tape: Tape,
+    saturation: [f32; 2],
 }
 
 impl GuitarBoard {
@@ -46,6 +59,9 @@ impl GuitarBoard {
             fuzz: 1.0,
             fuzz_dc: [0.0; 2],
             wah: [Biquad::unity(); 2],
+            clip: DiodeClip::default(),
+            tape: Tape::default(),
+            saturation: [0.0; 2],
         }
     }
 
@@ -76,6 +92,9 @@ impl GuitarBoard {
         self.stomp[1].set_param(2, p[CONFIG + 3 * STRIDE]);
         self.stomp[2].set_param(3, p[CONFIG + 4 * STRIDE]);
         self.stomp[3].set_param(0, p[CONFIG + 5 * STRIDE]);
+        self.clip.retune(sr);
+        self.tape.retune(sr);
+        self.saturation = [p[CONFIG + 6 * STRIDE] * 0.01, p[CONFIG + 7 * STRIDE] * 0.01];
     }
 
     fn pedal(&mut self, i: usize, (l, r): (f32, f32)) -> (f32, f32) {
@@ -97,6 +116,14 @@ impl GuitarBoard {
                 r * 0.30 + self.wah[1].tick(r) * 1.3,
             ),
             3..=5 => self.stomp[i - 2].process(l, r),
+            6 => (
+                self.clip.tick(0, l, self.saturation[0]),
+                self.clip.tick(1, r, self.saturation[0]),
+            ),
+            7 => (
+                self.tape.tick(0, l, self.saturation[1]),
+                self.tape.tick(1, r, self.saturation[1]),
+            ),
             _ => (l, r),
         }
     }
@@ -127,6 +154,8 @@ impl GuitarBoard {
         self.stomp.iter_mut().for_each(Fx::reset);
         self.fuzz_dc.fill(0.0);
         self.wah = self.wah.map(Biquad::cleared);
+        self.clip.reset();
+        self.tape.reset();
     }
 }
 

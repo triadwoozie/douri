@@ -502,7 +502,7 @@ pub fn show(ctx: &Context, p: &mut Project, s: &mut UiState) {
                         if ui.button(tr("Export UST…")).clicked() {
                             if let Ok(text) = crate::aria_import::export_ust(p, ti, ri) {
                                 if let Some(path) = rfd::FileDialog::new()
-                                    .add_filter("UTAU Sequence", &["ust"])
+                                    .add_filter("UST Sequence", &["ust"])
                                     .set_file_name(format!("{}.ust", p.tracks[ti].regions[ri].name))
                                     .save_file()
                                 {
@@ -513,7 +513,7 @@ pub fn show(ctx: &Context, p: &mut Project, s: &mut UiState) {
                         if ui.button(tr("Export USTX…")).clicked() {
                             if let Ok(text) = crate::aria_import::export_ustx(p, ti, ri) {
                                 if let Some(path) = rfd::FileDialog::new()
-                                    .add_filter("OpenUTAU Sequence", &["ustx"])
+                                    .add_filter("OpenUST Sequence", &["ustx"])
                                     .set_file_name(format!("{}.ustx", p.tracks[ti].regions[ri].name))
                                     .save_file()
                                 {

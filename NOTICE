@@ -17,7 +17,7 @@ This product includes software developed by:
 - joshband/GenerativeMIDI (https://github.com/joshband/GenerativeMIDI, MIT) — Session Player Euclidean, swing, ratchet, and LFO engines
 - billyblu2000/accomontage2 (https://github.com/billyblu2000/accomontage2, MIT) by Billy Yi — Keyboard Session Player chord voicing taxonomy
 - JackMechem/marbble (https://github.com/JackMechem/marbble, MIT) by Jack Mechem — 17 built-in effects, plug-in delay compensation (PDC), vintage/modern synth DSP, sampler, and instrument/effect UI panels
-- facebookresearch/demucs (https://github.com/facebookresearch/demucs, MIT) by Meta Platforms, Inc. — HTDemucs neural stem separation & ONNX stem model support
+- facebookresearch/demucs (https://github.com/facebookresearch/demucs, MIT) by Meta Platforms, Inc. — four-stem output order reference
 - OpenUtau (https://github.com/openutau/OpenUtau, MIT License; Copyright (c) 2014 StAkira / OpenUtau contributors) — Aria voicebank and phrase rendering reference
 - SessionLoops/PitchNet (https://github.com/SessionLoops/PitchNet, AGPLv3) by Session Loops & HachiTune contributors — External VST3 / standalone vocal pitch editor integration
 - aubio/aubio (https://github.com/aubio/aubio, GPL-3.0) by Paul Brossier — Fast YIN pitch estimation and spectral-flux onset detection algorithms

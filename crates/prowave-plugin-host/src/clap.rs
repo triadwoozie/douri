@@ -28,6 +28,7 @@ const MAX_STATE: usize = 64 * 1024 * 1024;
 const CORE_EVENT_SPACE: u16 = 0;
 const EVENT_NOTE_ON: u16 = 0;
 const EVENT_NOTE_OFF: u16 = 1;
+const EVENT_NOTE_EXPRESSION: u16 = 4;
 const EVENT_PARAM_VALUE: u16 = 5;
 const EVENT_PARAM_BEGIN: u16 = 7;
 const EVENT_PARAM_END: u16 = 8;
@@ -277,6 +278,44 @@ struct ClapNoteEvent {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
+struct ClapNoteExpressionEvent {
+    header: EventHeader,
+    expression_id: i32,
+    note_id: i32,
+    port_index: i16,
+    channel: i16,
+    key: i16,
+    value: f64,
+}
+
+impl ClapNoteExpressionEvent {
+    fn new(time: u32, channel: u8, note: u8, kind: crate::NoteExpressionKind, value: i16) -> Self {
+        use crate::NoteExpressionKind::*;
+        let (expression_id, value) = match kind {
+            Tuning => (2, f64::from(value.clamp(-4800, 4800)) / 100.0),
+            Brightness => (5, f64::from(value.clamp(0, 127)) / 127.0),
+            Pressure => (6, f64::from(value.clamp(0, 127)) / 127.0),
+        };
+        Self {
+            header: EventHeader {
+                size: std::mem::size_of::<Self>() as u32,
+                time,
+                space: CORE_EVENT_SPACE,
+                kind: EVENT_NOTE_EXPRESSION,
+                flags: 0,
+            },
+            expression_id,
+            note_id: -1,
+            port_index: 0,
+            channel: i16::from(channel & 0x0f),
+            key: i16::from(note & 0x7f),
+            value,
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
 struct ClapMidiEvent {
     header: EventHeader,
     port_index: u16,
@@ -288,6 +327,7 @@ enum RawClapEvent {
     Param(ParamValueEvent),
     Note(ClapNoteEvent),
     Midi(ClapMidiEvent),
+    Expression(ClapNoteExpressionEvent),
 }
 
 impl RawClapEvent {
@@ -296,6 +336,7 @@ impl RawClapEvent {
             RawClapEvent::Param(e) => &e.header,
             RawClapEvent::Note(e) => &e.header,
             RawClapEvent::Midi(e) => &e.header,
+            RawClapEvent::Expression(e) => &e.header,
         }
     }
 }
@@ -1413,6 +1454,18 @@ impl Backend for ClapBackend {
                         port_index: 0,
                         data: [0xD0 | (channel & 0x0F), pressure & 0x7F, 0],
                     });
+                    audio.event_count += 1;
+                }
+                MidiEvent::NoteExpression {
+                    time,
+                    channel,
+                    note,
+                    kind,
+                    value,
+                } => {
+                    audio.events[audio.event_count as usize] = RawClapEvent::Expression(
+                        ClapNoteExpressionEvent::new(time, channel, note, kind, value),
+                    );
                     audio.event_count += 1;
                 }
             }

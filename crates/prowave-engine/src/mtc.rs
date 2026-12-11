@@ -41,10 +41,10 @@ impl MtcMessage {
 /// rate: it is sent as 30, which counts the same labels.
 pub fn rate_code(rate: SmpteRate) -> u8 {
     match rate {
-        SmpteRate::Fps24 => 0,
-        SmpteRate::Fps25 => 1,
+        SmpteRate::Fps23_976 | SmpteRate::Fps24 => 0,
+        SmpteRate::Fps25 | SmpteRate::Fps50 => 1,
         SmpteRate::Fps29_97Drop => 2,
-        SmpteRate::Fps29_97NonDrop | SmpteRate::Fps30 => 3,
+        SmpteRate::Fps29_97NonDrop | SmpteRate::Fps30 | SmpteRate::Fps59_94 | SmpteRate::Fps60 => 3,
     }
 }
 
@@ -293,7 +293,7 @@ mod tests {
 
     #[test]
     fn what_is_sent_is_what_is_read_for_every_rate() {
-        for rate in SmpteRate::ALL {
+        for rate in SmpteRate::MTC_RATES {
             for start in [0u64, 7, 1799, 89_999, 107_892, 2_000_000] {
                 let mut dec = MtcDecoder::new();
                 let mut seen = Vec::new();
@@ -328,7 +328,7 @@ mod tests {
 
     #[test]
     fn the_generator_sends_a_steady_stream_a_decoder_can_follow() {
-        for rate in SmpteRate::ALL {
+        for rate in SmpteRate::MTC_RATES {
             let fps = rate.frames_per_second();
             let mut gen = MtcGenerator::default();
             gen.configure(true, rate);

@@ -1611,6 +1611,7 @@ mod tests {
                 lyric: crate::lyrics::Lyric::default(),
                 phoneme: crate::lyrics::Lyric::NONE,
                 aria_id: None,
+                expression: Default::default(),
             }],
             controls: Vec::new(),
             folder: None,

@@ -1087,6 +1087,7 @@ mod tests {
             lyric: crate::lyrics::Lyric::default(),
             phoneme: crate::lyrics::Lyric::NONE,
             aria_id: None,
+            expression: Default::default(),
         }
     }
 
@@ -1434,6 +1435,7 @@ mod tests {
                 lyric: crate::lyrics::Lyric::default(),
                 phoneme: crate::lyrics::Lyric::NONE,
                 aria_id: None,
+                expression: Default::default(),
             });
         }
         let body = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 420.0));

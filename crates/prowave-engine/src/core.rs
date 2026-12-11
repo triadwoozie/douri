@@ -61,13 +61,14 @@ const MAX_VOICES: usize = 128;
 const AUTO_BLOCK: u32 = 32;
 
 /// A note scheduled on the timeline (beats are 0-based quarter notes).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct NoteEvent {
     pub start_beat: f64,
     pub end_beat: f64,
     pub pitch: u8,
     pub vel: u8,
     pub track: u16,
+    pub expression: crate::note_expression::NoteExpression,
 }
 
 /// A MIDI note the engine sends out for a track that plays an external instrument (Logic:
@@ -486,6 +487,11 @@ pub enum Command {
     /// are ignored so malformed commands cannot poison the output.
     SetMasterGain {
         linear: f32,
+    },
+    SetSurround(crate::surround::Config),
+    SetSurroundPan {
+        track: u16,
+        position: Option<[f32; 2]>,
     },
     /// Logic's cycle locators, in quarter-note beats. The end is exclusive; wrapping
     /// preserves fractional-sample elapsed time. Invalid or non-finite bounds disable cycle.
@@ -1077,6 +1083,10 @@ struct SfNote {
     active: bool,
     track: u16,
     pitch: u8,
+    expression_channel: u8,
+    expression: crate::note_expression::NoteExpression,
+    last_expression: [i16; 3],
+    start_beat: f64,
     /// Timeline notes end at this beat; live notes end on their `NoteOff`.
     end_beat: f64,
     live: bool,
@@ -1085,6 +1095,16 @@ struct SfNote {
     live_left: u32,
     /// The note's `NoteOff` was sent (or it must end at the next frame).
     released: bool,
+}
+
+impl SfNote {
+    fn stop(self, player: &mut SfPlayer) {
+        if self.expression_channel == 0 {
+            player.note_off(self.pitch);
+        } else {
+            player.expression_note(false, self.expression_channel, self.pitch, 0);
+        }
+    }
 }
 
 /// The app's halves of the queues a core publishes to.
@@ -1171,6 +1191,7 @@ pub struct EngineCore {
     chains: Vec<Option<Box<Chain>>>,
     /// The effects of the master bus.
     master_chain: Option<Box<Chain>>,
+    surround: crate::surround::Bus,
     /// Delay compensation per strip.
     pdc: Vec<Option<Box<Pdc>>>,
     /// Plug-in tracks per strip.
@@ -1179,6 +1200,7 @@ pub struct EngineCore {
     pub master_plugins: Option<Box<crate::plugin_track::PluginTrack>>,
     pub plugin_tracks: Vec<u16>,
     pub frame_i: usize,
+    expression_tick: u8,
     routes: Vec<Route>,
     /// Strips with effects or sends (processed in order), and Aux strips (processed after
     /// them, once the buses are full).
@@ -1195,6 +1217,7 @@ pub struct EngineCore {
     dirty: Vec<u16>,
     bus_l: [f64; MAX_BUSES],
     bus_r: [f64; MAX_BUSES],
+    key_buses: [[f32; 2]; MAX_BUSES],
     /// The highest bus number any strip's route names: the buses past it stay silent and are
     /// not cleared at every sample.
     bus_top: usize,
@@ -1347,11 +1370,13 @@ impl EngineCore {
             sf_notes: [SfNote::default(); MAX_SF_NOTES],
             chains: (0..MAX_TRACKS).map(|_| None).collect(),
             master_chain: None,
+            surround: crate::surround::Bus::new(sample_rate as f32),
             pdc: (0..MAX_TRACKS).map(|_| None).collect(),
             plugins: (0..MAX_TRACKS).map(|_| None).collect(),
             master_plugins: None,
             plugin_tracks: Vec::with_capacity(MAX_TRACKS),
             frame_i: 0,
+            expression_tick: 0,
             routes: vec![Route::default(); MAX_TRACKS],
             complex: Vec::with_capacity(MAX_TRACKS),
             aux: Vec::with_capacity(MAX_TRACKS),
@@ -1362,6 +1387,7 @@ impl EngineCore {
             dirty: Vec::with_capacity(MAX_TRACKS),
             bus_l: [0.0; MAX_BUSES],
             bus_r: [0.0; MAX_BUSES],
+            key_buses: [[0.0; 2]; MAX_BUSES],
             bus_top: 0,
             auto_any: false,
             automation: Vec::new(),
@@ -1751,7 +1777,7 @@ impl EngineCore {
         {
             n.active = false;
             if let Some(player) = self.sf[t].as_mut() {
-                player.note_off(n.pitch);
+                n.stop(player);
             }
         }
         let mut i = 0;
@@ -2013,7 +2039,7 @@ impl EngineCore {
         // The effects work in 32 bits.
         let (mut xl, mut xr) = (xl as f32, xr as f32);
         if let Some(chain) = self.chains[t].as_mut() {
-            (xl, xr) = chain.process(xl, xr);
+            (xl, xr) = chain.process_with_buses(xl, xr, &self.key_buses[..self.bus_top]);
         }
         if let Some(p) = self.plugins[t].as_mut() {
             if p.has_effects() {
@@ -2066,8 +2092,7 @@ impl EngineCore {
                 self.bus_l[route.output as usize - 1] += yl;
                 self.bus_r[route.output as usize - 1] += yr;
             } else {
-                out.0 += yl;
-                out.1 += yr;
+                self.add_to_master(t, yl, yr, out);
             }
         }
     }
@@ -2137,8 +2162,7 @@ impl EngineCore {
             );
             self.in_l[t] = 0.0;
             self.in_r[t] = 0.0;
-            out.0 += yl;
-            out.1 += yr;
+            self.add_to_master(t, yl, yr, &mut out);
             self.track_pk_l[t] = self.track_pk_l[t].max(yl.abs() as f32);
             self.track_pk_r[t] = self.track_pk_r[t].max(yr.abs() as f32);
         }
@@ -2150,10 +2174,25 @@ impl EngineCore {
             self.run_strip(self.aux[k] as usize, &mut out);
         }
         if !self.aux.is_empty() || !self.complex.is_empty() {
-            self.bus_l[..self.bus_top].fill(0.0);
-            self.bus_r[..self.bus_top].fill(0.0);
+            // Latch the completed sends so keys work independently of channel-strip order.
+            for b in 0..self.bus_top {
+                self.key_buses[b] = [
+                    finite_or_zero(std::mem::take(&mut self.bus_l[b]) as f32),
+                    finite_or_zero(std::mem::take(&mut self.bus_r[b]) as f32),
+                ];
+            }
         }
         out
+    }
+
+    #[inline]
+    fn add_to_master(&mut self, track: usize, l: f64, r: f64, stereo: &mut (f64, f64)) {
+        if self.surround.config().layout == crate::surround::Layout::Stereo {
+            stereo.0 += l;
+            stereo.1 += r;
+        } else {
+            self.surround.add_strip(track, l, r);
+        }
     }
 
     fn drain_commands(&mut self) {
@@ -2308,6 +2347,13 @@ impl EngineCore {
                 Command::SetTuning { a4_hz } => {
                     if a4_hz.is_finite() {
                         self.tuning_hz = a4_hz.clamp(MIN_TUNING_HZ, MAX_TUNING_HZ);
+                    }
+                }
+                Command::SetSurround(config) => self.surround.set_config(config),
+                Command::SetSurroundPan { track, position } => {
+                    let t = usize::from(track);
+                    if t < MAX_TRACKS {
+                        self.surround.set_pan(t, position);
                     }
                 }
                 Command::SetMasterGain { linear } => {
@@ -2681,7 +2727,8 @@ impl EngineCore {
         }
         let sf_track = n.track.min(MAX_TRACKS as u16 - 1);
         if self.sf.get(sf_track as usize).is_some_and(Option::is_some) {
-            self.sf_note_on(sf_track, n.pitch, n.vel, n.end_beat, false, grid);
+            n.track = sf_track;
+            self.sf_note_on(n, false, grid);
             return 0;
         }
         let idx = self.find_voice_slot();
@@ -2756,6 +2803,7 @@ impl EngineCore {
                     pitch,
                     vel,
                     track,
+                    ..NoteEvent::default()
                 },
                 true,
                 false,
@@ -2764,7 +2812,17 @@ impl EngineCore {
         }
         let sf_track = track.min(MAX_TRACKS as u16 - 1);
         if self.sf.get(sf_track as usize).is_some_and(Option::is_some) {
-            self.sf_note_on(sf_track, pitch, vel, f64::MAX, true, false);
+            self.sf_note_on(
+                NoteEvent {
+                    track: sf_track,
+                    pitch,
+                    vel,
+                    end_beat: f64::MAX,
+                    ..NoteEvent::default()
+                },
+                true,
+                false,
+            );
             return;
         }
         let idx = self.trigger(NoteEvent {
@@ -2773,6 +2831,7 @@ impl EngineCore {
             pitch,
             vel,
             track,
+            ..NoteEvent::default()
         });
         // Use the exact slot allocated or stolen, including same-pitch timeline voices.
         let live_left = (4.0 * self.sr) as u32;
@@ -2829,7 +2888,11 @@ impl EngineCore {
             .iter_mut()
             .filter(|n| n.active && track.is_none_or(|t| n.track == t))
         {
-            n.released = true;
+            if n.expression_channel == 0 {
+                n.released = true;
+            } else {
+                n.active = false;
+            }
         }
         if let Some(t) = track {
             if let Some(Some(player)) = self.sf.get_mut(t as usize) {
@@ -2907,25 +2970,56 @@ impl EngineCore {
 
     /// Starts a SoundFont note on `track`, which has a player. A note that finds no free slot
     /// is not played.
-    fn sf_note_on(
-        &mut self,
-        track: u16,
-        pitch: u8,
-        vel: u8,
-        end_beat: f64,
-        live: bool,
-        grid: bool,
-    ) {
+    fn sf_note_on(&mut self, event: NoteEvent, live: bool, grid: bool) {
         let Some(slot) = self.sf_notes.iter().position(|n| !n.active) else {
             return;
         };
-        if let Some(Some(player)) = self.sf.get_mut(track as usize) {
+        let NoteEvent {
+            track,
+            pitch,
+            vel,
+            start_beat,
+            end_beat,
+            expression,
+        } = event;
+        let Some(Some(player)) = self.sf.get_mut(track as usize) else {
+            return;
+        };
+        let mut channel = 0;
+        let last_expression = expression.at(0.0);
+        if !live && !expression.is_empty() && player.supports_note_expression() {
+            let used = self
+                .sf_notes
+                .iter()
+                .filter(|n| n.active && n.track == track)
+                .fold(1u16, |mask, n| mask | (1 << n.expression_channel));
+            let free = used.trailing_ones() as u8;
+            if free < 16 {
+                channel = free;
+            }
+        }
+        if channel > 0 {
+            player.expression_note(true, channel, pitch, vel);
+            player.note_expression(
+                channel,
+                pitch,
+                [
+                    Some(last_expression[0]),
+                    Some(last_expression[1]),
+                    Some(last_expression[2]),
+                ],
+            );
+        } else {
             player.note_on(pitch, vel);
         }
         self.sf_notes[slot] = SfNote {
             active: true,
             track,
             pitch,
+            expression_channel: channel,
+            expression,
+            last_expression,
+            start_beat,
             end_beat,
             live,
             grid,
@@ -2948,7 +3042,20 @@ impl EngineCore {
             if due {
                 n.active = false;
                 if let Some(Some(player)) = self.sf.get_mut(n.track as usize) {
-                    player.note_off(n.pitch);
+                    n.stop(player);
+                }
+            } else if n.expression_channel != 0 && self.expression_tick == 0 {
+                let clock = if n.grid { self.live_clock } else { self.beat };
+                let next = n
+                    .expression
+                    .at((clock - n.start_beat) / (n.end_beat - n.start_beat));
+                let changes =
+                    std::array::from_fn(|i| (n.last_expression[i] != next[i]).then_some(next[i]));
+                if changes.iter().any(Option::is_some) {
+                    n.last_expression = next;
+                    if let Some(Some(player)) = self.sf.get_mut(n.track as usize) {
+                        player.note_expression(n.expression_channel, n.pitch, changes);
+                    }
                 }
             }
         }
@@ -2986,10 +3093,17 @@ impl EngineCore {
 
     /// Render interleaved stereo (`out.len() == frames * 2`).
     pub fn process(&mut self, out: &mut [f32]) {
+        self.process_interleaved(out, 2);
+    }
+
+    pub(crate) fn process_interleaved(&mut self, out: &mut [f32], channels: usize) {
         flush_denormals();
         self.drain_live_midi();
         self.service_live_cells();
         self.drain_commands();
+        let surround = self.surround.config();
+        let spatial = surround.layout != crate::surround::Layout::Stereo;
+        let speakers = spatial && !surround.binaural && channels >= surround.layout.channels();
         self.tell_plugins_the_song_position();
         let vs_rate = if self.varispeed_active {
             crate::flex_pitch_dsp::varispeed_rate(self.varispeed_pct)
@@ -3008,7 +3122,7 @@ impl EngineCore {
         }
 
         self.frame_i = 0;
-        let block_frames = out.len() / 2;
+        let block_frames = out.len() / channels;
         for &track in &self.plugin_tracks {
             let t = track as usize;
             if let Some(p) = self.plugins[t].as_mut() {
@@ -3016,7 +3130,7 @@ impl EngineCore {
             }
         }
 
-        for frame in out.as_chunks_mut::<2>().0 {
+        for frame in out.chunks_exact_mut(channels) {
             if self.counting {
                 self.tick_count_in();
             }
@@ -3096,6 +3210,7 @@ impl EngineCore {
             }
             if !self.sf_tracks.is_empty() {
                 self.sf_release_due();
+                self.expression_tick = (self.expression_tick + 1) % 128;
             }
             for v in self.voices.iter_mut().filter(|v| v.active) {
                 if v.live {
@@ -3273,6 +3388,20 @@ impl EngineCore {
             self.frame_i += 1;
             l += ml;
             r += mr;
+            let bed = if spatial {
+                self.surround.take()
+            } else {
+                [0.0; crate::surround::MAX_SPEAKERS]
+            };
+            if spatial {
+                let (left, right) = if speakers {
+                    (bed[0], bed[1])
+                } else {
+                    self.surround.stereo(bed)
+                };
+                l += left;
+                r += right;
+            }
             if self.test_hz > 0.0 {
                 self.test_phase += self.test_hz / self.sr;
                 if self.test_phase >= 1.0 {
@@ -3293,8 +3422,11 @@ impl EngineCore {
             // The master effects: the whole mix goes through them, before the master fader.
             if let Some(chain) = self.master_chain.as_mut() {
                 (l, r) = {
-                    let (cl, cr) =
-                        chain.process(finite_or_zero(l as f32), finite_or_zero(r as f32));
+                    let (cl, cr) = chain.process_with_buses(
+                        finite_or_zero(l as f32),
+                        finite_or_zero(r as f32),
+                        &self.key_buses[..self.bus_top],
+                    );
                     (f64::from(cl), f64::from(cr))
                 };
             }
@@ -3328,6 +3460,15 @@ impl EngineCore {
             self.loudness.process_sample(l, r);
             frame[0] = l;
             frame[1] = r;
+            frame[2..].fill(0.0);
+            if speakers {
+                for (sample, &bus) in frame[2..surround.layout.channels()]
+                    .iter_mut()
+                    .zip(&bed[2..])
+                {
+                    *sample = finite_or_zero((bus * master) as f32).clamp(-1.0, 1.0);
+                }
+            }
             // A bounce gets exactly what is heard: the mix after the master effects and fader.
             if let Some(capture) = self.capture.as_mut() {
                 if capture.frames.push([l, r]).is_err() {
@@ -3499,6 +3640,7 @@ mod tests {
             pitch: 69,
             vel: 100,
             track: 0,
+            ..NoteEvent::default()
         }
     }
 
@@ -4854,6 +4996,38 @@ mod tests {
         assert!(kick != hat);
     }
 
+    #[test]
+    fn rendered_surround_follows_the_track_panner_and_master_fader() {
+        use crate::surround::{Config, Layout};
+        let (mut e, mut tx, _) = rig();
+        let song = Song::new(vec![note(0.0, 4.0)], vec![TrackMix::default()]);
+        for cmd in [
+            Command::SetSong(Box::new(song)),
+            Command::SetSurroundPan {
+                track: 0,
+                position: Some([-1.0, 0.0]),
+            },
+            Command::SetSurround(Config {
+                layout: Layout::Surround71,
+                ..Config::default()
+            }),
+            Command::Play,
+        ] {
+            assert!(tx.push(cmd).is_ok());
+        }
+        let mut out = vec![0.0; 2_048 * 8];
+        assert_no_alloc::assert_no_alloc(|| e.process_interleaved(&mut out, 8));
+        let (frames, _) = out.as_chunks::<8>();
+        assert!(frames.iter().any(|f| f[6].abs() > 0.05));
+        assert!(frames
+            .iter()
+            .all(|f| f.iter().enumerate().all(|(i, &v)| i == 6 || v == 0.0)));
+
+        assert!(tx.push(Command::SetMasterGain { linear: 0.0 }).is_ok());
+        assert_no_alloc::assert_no_alloc(|| e.process_interleaved(&mut out, 8));
+        assert_eq!(&out[out.len() - 8..], &[0.0; 8]);
+    }
+
     /// Roadmap §5 acceptance: zero allocations/frees on the audio thread.
     #[test]
     fn process_does_not_allocate() {
@@ -5174,6 +5348,7 @@ mod tests {
             pitch: 60,
             vel: 100,
             track,
+            ..NoteEvent::default()
         };
         let soloed = TrackMix {
             solo: true,
@@ -5988,6 +6163,7 @@ mod tests {
                     vel: 100,
                     start_beat: 0.0,
                     end_beat: 4.0,
+                    ..NoteEvent::default()
                 },
                 NoteEvent {
                     track: 0,
@@ -5995,6 +6171,7 @@ mod tests {
                     vel: 100,
                     start_beat: 1.0,
                     end_beat: 2.0,
+                    ..NoteEvent::default()
                 },
             ],
             vec![TrackMix::default()],

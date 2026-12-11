@@ -64,8 +64,11 @@ Build a lightweight digital audio workstation in Rust with a lock-free audio eng
 - [x] **MIDI & Sequencer:** Piano Roll, Step Sequencer, Score Editor + MusicXML export, Event List (with hex SysEx), MIDI Transform, 8-slot MIDI FX chain (including sandboxed Rhai Scripter), and MIDI Clock / MTC sync.
 - [x] **Instruments & DSP:** `.exs`/`.sfz` Multisample Player, Transient-Slicing Sampler with interactive ADSR envelope, Modal Voice, `TriOsc`, `WaveDraw`, `.sf2` SoundFont Player, 808 Bass, Subtractive Synth, Electric Piano, Tonewheel Organ, velocity-metered Drum Machine, Convolution Reverb, Pult EQ, Lemon Studio Dynamics, SoundCraft FX, and MultiMeter (LUFS, True Peak, 45° goniometer, IEC VU/PPM ballistics).
 - [x] **Bounce, Interop, MCP & Packaging:** Offline bounce, TPDF dithering, stem and linked AAF export, `.logicx`/`.band` round-trip editing with a Dōri sidecar, Hydrogen song/kit and MIDI import, CLAP/VST3/LV2/LADSPA/AU hosting, built-in MCP server, Command Palette, Privacy-Redacted Diagnostics, and `egui` installers (`.exe`, `.AppImage`, `.rpm`, portable archives).
-- [x] **Apple Loops:** Streaming CAF/AIFF loop metadata, big-endian PCM preview and playback, searchable Browser tags, automatic User Loops entries, and Keep/Adapt/Auto Smart Tempo import.
+- [x] **Tagged Loops:** Streaming CAF/AIFF loop metadata, big-endian PCM preview and playback, searchable Browser tags, automatic User Loops entries, and Keep/Adapt/Auto Smart Tempo import.
 - [x] **Live Automation:** Read, Touch, Latch, and Write for mixer and effect automation.
+- [x] **Editorial interchange:** OpenTimelineIO import and export preserves cuts as arrangement markers, colored markers, trimmed local audio, tempo points, and frame-rate metadata. The local Alloy bridge supports timeline-protocol v1 snapshots and marker deltas alongside its legacy transport.
+- [x] **Matroska and surround:** `.mka` and audio in `.mkv` preview, import, and stream. 5.1 and 7.1 monitoring use fixed channel buffers, with strip and output X/Y panning, stereo fold-down, and a headphone mode. Inserts and sends run in stereo before placement; the LFE channel is silent.
+- [x] **Mixer workflow:** Eight factory macro assignments for Alchemist, Sculptor, Retro Poly, and Guitar Board; channel strip preset save/load, MIDI Learn, and playable project templates.
 
 ### Phase 1: Hardware Audio, Menu Parity & Sandboxing (`v0.1.x`)
 
@@ -84,11 +87,16 @@ Build a lightweight digital audio workstation in Rust with a lock-free audio eng
 - [x] **Visual Multisample Zone & Keymap Editor:** Three-tab Transient-Slicing Sampler (`Pads`, `Slices`, `Instrument`) with draggable ADSR breakpoint envelope and automatic transient loop slicing.
 - [x] **Vector, Modal & Wavetable Synth Engines:** Modal Voice physical modeling, `TriOsc` 3-oscillator synth, `WaveDraw` wavetable synth, and vector X/Y morphing.
 - [x] **Built-in Studio Instruments & Sample Packs:** Alchemist with four synthesis modes, X/Y performance, modulation routing, and `.logicx` patch import; Sculptor, analog, FM and wavetable models; vintage and studio instruments with SFZ playback. ZIP imports sort into tagged loops and one-shots, and studio recordings are an optional download.
-- [x] **Guitar Effects:** Amp Designer models amps and cabinets. Guitar Board has switchable pedals and editable signal order.
+- [~] **Multisample exchange:** Edit imported `.sf2`, E-Mu banks in supported SoundFont layouts, `.akp`, 64-pad `.pgm`, `.xpm`, and PCM `.gig` zones. Bundle save writes waveforms and EXS maps. Embedding requires a compatible map in an existing Sampler slot. Other E-Mu layouts and native playback across more bundle versions remain open.
+- [~] **Note expression:** Piano Roll pitch, CC74, and pressure curves persist and play into Alchemist, Sculptor, and compatible CLAP instruments. Independent same-pitch releases in Alchemist and live performance recording of member-channel expression remain open.
+- [x] **Philosopher's Stone:** Standalone app and CLAP and VST3 versions of Alchemist, built with `cargo xtask package-philosophers-stone`.
+- [x] **Guitar Effects:** Guitar Amp models amps and cabinets. Guitar Board has switchable pedals and editable signal order.
 - [x] **Full Channel EQ & Multi-Model Compressor:** 8-band Channel EQ with pre/post FFT overlay and selectable VCA/FET/Opto compressor circuit models with external sidechain.
+- [x] **Studio DSP:** K-12/K-14/K-20 scale modes, vintage and passive EQ curves, dynamic bands with a bus sidechain, a four-band compressor mode, and optional diode clipping and tape saturation.
+- [~] **Background audio analysis:** Local ONNX four-stem waveform inference and trimmed-region pitch and drum-transient MIDI conversion. Model compatibility varies by operator support; pitch and transient conversion use native analysis.
 - [x] **Plumbline (`Audio FX > Pitch`):** Live, monophonic pitch correction with a scale keyboard, pitch graph, retune speed, vibrato, formant controls, and output gain. The mixer compensates for its 8 ms of latency. MIDI-track targets and pitch override automation are not yet wired in the app.
 - [~] **Aria:** The docked editor edits lyrics, aliases, pitch, vibrato, and expression curves. `Window > Aria` installs voicebanks from folders and ZIP/UAR archives, previews them, and imports `.ust` or single-vocal-track `.ustx` sequences. RAR-based UAR files require the system BSD tar reader (`bsdtar` on Linux). Background jobs align and stitch samples using `oto.ini` timing, with native PSOLA or a locally configured resampler. Full `.ustx` project and phonemizer plugin compatibility are pending.
-- [~] **Algorithmic Reverb & Tap Delay Designer:** Convolution reverb is available. Multi-model algorithmic reverb (Hall, Room, Plate) and a visual multi-tap delay editor remain in progress.
+- [~] **Algorithmic reverb and multi-tap delay:** Convolution reverb is available. Hall, room, and plate models and a visual multi-tap delay editor remain in progress.
 - [ ] **Two-Handle Bezier Automation & Output Strip Lanes:** Full Bezier curve handles on automation segments and automation lanes for Stereo Out / Master strips.
 
 ### Phase 3: Live Performance, Smart Controls & Scoring (`v0.3.0`)
@@ -108,8 +116,8 @@ Build a lightweight digital audio workstation in Rust with a lock-free audio eng
 - [x] **Command Palette & Privacy-Redacted Diagnostics:** `Cmd/Ctrl+K` Command Palette and `Diagnostics…` / `douri --report` system inspector.
 - [x] **Capstone Reference Mastering (`Mix > Capstone…`):** Matches an audio file's loudness, frequency balance, peak level, and stereo width to a reference off the audio thread. Shows the matching EQ and loudness measurements, and exports a WAV that can be added to the project as a new track.
 - [x] **Mastering Assistant:** Master-bus spectral and loudness analysis of the mix or cycle range, with optional reference matching and editable processing.
-- [ ] **Neural ONNX Stem Model:** Optional local ONNX backend for stem separation.
-- [ ] **MPE & MIDI 2.0 Property Exchange:** Full per-note pitch, pressure, and timbre expression lanes inside the Piano Roll.
+- [ ] **Neural stem model distribution:** Bundle or recommend model weights validated against the local ONNX backend.
+- [ ] **Live MPE recording and MIDI 2.0 property exchange:** Capture member-channel expression from controllers and add MIDI 2.0 property exchange.
 - [x] **Eclipsa Audio (7.1.2 / 7.1.4) Spatial Renderer & 3-Pane Panner UI:** Zero-alloc `eclipsa.rs` 3D Object / Surround Panner DSP + Binaural downmixer, `Eclipsa Audio` Master Renderer + `3D Object Panner` + `Surround Panner` UI (`eclipsa_ui.rs`), Startup Screen Surround Format, `Project Settings > Audio`, and `Mix > Eclipsa Audio…`.
 - [ ] **Eclipsa `.iamf` Bitstream Export & Spatial Automation Lanes:** Offline `.iamf` bitstream muxer/export and per-track spatial coordinate automation lanes.
 - [ ] **Custom PitchNet Build (Dark Menus & Middle-Click Pan):** Build PitchNet from source (`references/PitchNet`, AGPLv3) with dark-themed JUCE `LookAndFeel` popup menus and middle-mouse canvas panning.

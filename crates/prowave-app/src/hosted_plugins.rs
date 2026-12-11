@@ -311,11 +311,22 @@ pub fn fx(plugin: u32, bypass: bool, sample_rate: f32) -> Fx {
 /// A hosted instrument plug-in as the engine's track player.
 struct HostedInstrument {
     processor: host::Processor,
+    clap: bool,
+    members: [Option<u8>; 16],
     out_l: [f32; PLUGIN_BLOCK],
     out_r: [f32; PLUGIN_BLOCK],
     pos: usize,
     midi_queue: [prowave_plugin_host::MidiEvent; 128],
     midi_count: usize,
+}
+
+impl HostedInstrument {
+    fn enqueue(&mut self, event: host::MidiEvent) {
+        if let Some(slot) = self.midi_queue.get_mut(self.midi_count) {
+            *slot = event;
+            self.midi_count += 1;
+        }
+    }
 }
 
 impl PluginInstrument for HostedInstrument {
@@ -343,6 +354,52 @@ impl PluginInstrument for HostedInstrument {
         }
     }
 
+    fn supports_note_expression(&self) -> bool {
+        self.clap
+    }
+
+    fn expression_note(&mut self, on: bool, channel: u8, pitch: u8, velocity: u8) {
+        let Some(member) = self.members.get_mut(usize::from(channel)) else {
+            return;
+        };
+        if on {
+            if self.midi_count < self.midi_queue.len() - 16 {
+                *member = Some(pitch);
+                self.enqueue(host::MidiEvent::NoteOn {
+                    time: 0,
+                    channel,
+                    note: pitch,
+                    velocity,
+                });
+            }
+        } else if member.take() == Some(pitch) {
+            self.enqueue(host::MidiEvent::NoteOff {
+                time: 0,
+                channel,
+                note: pitch,
+                velocity: 0,
+            });
+        }
+    }
+
+    fn note_expression(&mut self, channel: u8, pitch: u8, values: [Option<i16>; 3]) {
+        use host::NoteExpressionKind::*;
+        if self.members.get(usize::from(channel)) != Some(&Some(pitch)) {
+            return;
+        }
+        for (kind, value) in [Tuning, Brightness, Pressure].into_iter().zip(values) {
+            if let Some(value) = value.filter(|_| self.midi_count < self.midi_queue.len() - 16) {
+                self.enqueue(host::MidiEvent::NoteExpression {
+                    time: 0,
+                    channel,
+                    note: pitch,
+                    kind,
+                    value,
+                });
+            }
+        }
+    }
+
     fn control(&mut self, number: u8, value: u16) {
         if self.midi_count < 128 {
             let ev = if number == prowave_engine::PITCH_BEND_CONTROL {
@@ -365,6 +422,11 @@ impl PluginInstrument for HostedInstrument {
     }
 
     fn all_notes_off(&mut self) {
+        for channel in 1..self.members.len() {
+            if let Some(note) = self.members[channel] {
+                self.expression_note(false, channel as u8, note, 0);
+            }
+        }
         if self.midi_count < 128 {
             self.midi_queue[self.midi_count] = prowave_plugin_host::MidiEvent::ControlChange {
                 time: 0,
@@ -386,6 +448,7 @@ impl PluginInstrument for HostedInstrument {
                 &self.midi_queue[..self.midi_count],
             );
             self.midi_count = 0;
+            self.members.fill(None);
             self.pos = 0;
         }
         let frame = (self.out_l[self.pos], self.out_r[self.pos]);
@@ -408,6 +471,8 @@ impl PluginInstrument for HostedInstrument {
     fn boxed_clone(&self) -> Option<Box<dyn PluginInstrument>> {
         Some(Box::new(HostedInstrument {
             processor: self.processor.clone(),
+            clap: self.clap,
+            members: [None; 16],
             out_l: [0.0; PLUGIN_BLOCK],
             out_r: [0.0; PLUGIN_BLOCK],
             pos: PLUGIN_BLOCK,
@@ -424,7 +489,7 @@ impl PluginInstrument for HostedInstrument {
 
 /// Plug-in `plugin` as an instrument player the engine can run at `sample_rate`.
 pub fn instrument_player(plugin: u32, sample_rate: f32) -> Option<Box<dyn PluginInstrument>> {
-    let processor = with_slot(plugin, |slot| {
+    let (processor, clap) = with_slot(plugin, |slot| {
         if slot.instance.is_none() || slot.rate != sample_rate {
             let state = match &slot.instance {
                 Some(old) => old.save_state(),
@@ -447,12 +512,14 @@ pub fn instrument_player(plugin: u32, sample_rate: f32) -> Option<Box<dyn Plugin
             }
             slot.rate = sample_rate;
         }
-        slot.instance.as_ref().map(Instance::processor)
+        slot.instance.as_ref().map(|instance| (instance.processor(), slot.info.format == Format::Clap))
     })
     .flatten()?;
 
     Some(Box::new(HostedInstrument {
         processor,
+        clap,
+        members: [None; 16],
         out_l: [0.0; PLUGIN_BLOCK],
         out_r: [0.0; PLUGIN_BLOCK],
         pos: PLUGIN_BLOCK,

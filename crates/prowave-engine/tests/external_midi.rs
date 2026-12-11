@@ -49,6 +49,7 @@ fn note(track: u16, pitch: u8, start: f64, end: f64) -> NoteEvent {
         pitch,
         vel: 90,
         track,
+        ..NoteEvent::default()
     }
 }
 

@@ -159,7 +159,7 @@ fn import_instrument(p: &mut Project, path: &Path, track: Option<usize>) -> Resu
     {
         Some("sfz") => Instrument::Sampler(SamplerSource::Sfz(path.to_owned())),
         Some("exs") => Instrument::Sampler(SamplerSource::Exs(path.to_owned())),
-        Some("sf2" | "sf3") => {
+        Some("sf3") => {
             let path = path
                 .to_str()
                 .ok_or_else(|| tr("This instrument path is not valid text").to_owned())?;
@@ -174,7 +174,10 @@ fn import_instrument(p: &mut Project, path: &Path, track: Option<usize>) -> Resu
                 program: preset.program,
             })
         }
-        _ => return Err(tr("Unsupported instrument file").to_owned()),
+        _ => Instrument::Sampler(
+            SamplerSource::multisample(path.to_owned())
+                .ok_or_else(|| tr("Unsupported instrument file").to_owned())?,
+        ),
     };
     let ti = if let Some(ti) = track.filter(|&i| {
         p.tracks

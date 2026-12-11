@@ -1,4 +1,4 @@
-//! Musical Typing (Logic: Window > Show Musical Typing, Cmd+K): the computer keyboard as a MIDI
+//! Musical Typing (Window > Show Musical Typing, Cmd+K): the computer keyboard as a MIDI
 //! keyboard, with a small window that shows it.
 //!
 //! - **Notes:** the home row plays the white keys (A S D F G H J K L ; ' from C) and the row
@@ -90,7 +90,7 @@ pub fn action_of(key: Key) -> Option<Action> {
     })
 }
 
-/// The name of the C that is `octave` (Logic's numbering: middle C is C3).
+/// The name of the C that is `octave` (middle C is C3).
 pub fn octave_name(octave: i8) -> String {
     format!("C{octave}")
 }
@@ -108,7 +108,38 @@ struct Down {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Source {
     Key(Key),
+    WebKey(Key),
     Mouse(Action),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WebKey {
+    Down(Key),
+    Up(Key),
+    Focus,
+    Blur,
+}
+
+impl WebKey {
+    pub(crate) fn parse(message: &str) -> Option<Self> {
+        if message == "blur" {
+            return Some(Self::Blur);
+        }
+        let (edge, code) = message.split_once(' ')?;
+        let key = match code {
+            "Semicolon" => Key::Semicolon,
+            "Quote" => Key::Quote,
+            code => Key::from_name(code.strip_prefix("Key")?)?,
+        };
+        if !matches!(action_of(key), Some(Action::Note(_))) {
+            return None;
+        }
+        match edge {
+            "down" => Some(Self::Down(key)),
+            "up" => Some(Self::Up(key)),
+            _ => None,
+        }
+    }
 }
 
 /// The state of Musical Typing.
@@ -124,6 +155,8 @@ pub struct MusicalTyping {
     bend_up: bool,
     sustain: bool,
     down: Vec<Down>,
+    /// Notes whose physical keys must be lifted before sounding in the newly focused window.
+    suppressed_keys: u32,
     /// Notes whose key came up while Sustain was held: they end when it is let go.
     sustained: Vec<u8>,
     /// The live notes made since the app last took them.
@@ -150,6 +183,7 @@ impl MusicalTyping {
             bend_up: false,
             sustain: false,
             down: Vec::new(),
+            suppressed_keys: 0,
             sustained: Vec::new(),
             pending: Vec::new(),
             keep_touchpad_active: cfg!(target_os = "linux"),
@@ -308,77 +342,155 @@ impl MusicalTyping {
         }
     }
 
-    /// Reads this frame's key events. Call every frame; it does nothing while the window is
-    /// closed (a key that was down then is let go).
+    fn release_for_focus_change(&mut self) {
+        for d in &self.down {
+            if let (Source::Key(_) | Source::WebKey(_), Action::Note(semi)) = (d.source, d.action) {
+                self.suppressed_keys |= 1 << semi;
+            }
+        }
+        self.release_all();
+    }
+
+    fn press_key(&mut self, source: Source, action: Action) {
+        if !matches!(action, Action::Note(semi) if self.suppressed_keys & (1 << semi) != 0) {
+            self.press(source, action);
+        }
+    }
+
+    fn forget_released_key(&mut self, action: Action) {
+        if let Action::Note(semi) = action {
+            self.suppressed_keys &= !(1 << semi);
+        }
+    }
+
+    /// Takes musical keys before the frame's panels and shortcuts see them.
     pub fn read_keys(&mut self, ctx: &egui::Context) {
         if !self.open {
-            if !self.down.is_empty() || !self.sustained.is_empty() {
-                self.release_all();
-            }
-            return;
-        }
-        // Typing in a text field is typing, not playing (a focused button is not).
-        if ctx.text_edit_focused() {
             self.release_all();
+            self.suppressed_keys = 0;
             return;
         }
-        let events = ctx.input(|i| i.events.clone());
-        let mut handled_keys = Vec::new();
-
-        for event in &events {
-            let egui::Event::Key {
-                key,
-                physical_key,
-                pressed,
-                repeat,
-                modifiers,
-                ..
-            } = event
-            else {
-                continue;
-            };
-            let key = physical_key.unwrap_or(*key);
-            let Some(action) = action_of(key) else {
-                continue;
-            };
-            if *pressed {
-                // Ctrl, Cmd and Alt are for the app's own key commands (Ctrl+Z, Cmd+K…).
-                if *repeat
-                    || modifiers.command
-                    || modifiers.alt
-                    || modifiers.ctrl
-                    || modifiers.mac_cmd
-                {
-                    continue;
-                }
-                self.press(Source::Key(key), action);
-                handled_keys.push(key);
-            } else {
-                self.release(Source::Key(key));
-                handled_keys.push(key);
-            }
+        let focused = ctx.input(|i| i.focused);
+        if !focused {
+            self.release_root_keys();
+            return;
         }
-        if !handled_keys.is_empty() {
-            ctx.input_mut(|i| {
-                i.events.retain(|e| match e {
-                    egui::Event::Key {
-                        key, physical_key, ..
-                    } => {
-                        let k = physical_key.unwrap_or(*key);
-                        !handled_keys.contains(&k)
+        let wants_keyboard = ctx.egui_wants_keyboard_input();
+        if wants_keyboard
+            || self
+                .down
+                .iter()
+                .any(|d| matches!(d.source, Source::WebKey(_)))
+        {
+            self.release_for_focus_change();
+        }
+        if wants_keyboard {
+            ctx.input(|i| {
+                for event in &i.events {
+                    if let egui::Event::Key {
+                        key,
+                        physical_key,
+                        pressed: false,
+                        ..
+                    } = event
+                    {
+                        if let Some(action) = action_of(physical_key.unwrap_or(*key)) {
+                            self.forget_released_key(action);
+                        }
                     }
-                    _ => true,
-                });
-            });
-        }
-        // A key that was let go while the window had no focus never sends its release: the
-        // keys that are no longer down are let go.
-        let held: Vec<Source> = self.down.iter().map(|d| d.source).collect();
-        for s in held {
-            if let Source::Key(k) = s {
-                if !ctx.input(|i| i.key_down(k)) {
-                    self.release(s);
                 }
+            });
+            return;
+        }
+        ctx.input_mut(|i| {
+            let mut focused = true;
+            i.events.retain(|event| match event {
+                egui::Event::WindowFocused(gained) => {
+                    focused = *gained;
+                    if !focused {
+                        self.release_for_focus_change();
+                    }
+                    true
+                }
+                egui::Event::Key {
+                    key,
+                    physical_key,
+                    pressed,
+                    repeat,
+                    modifiers,
+                } if focused => {
+                    let key = physical_key.unwrap_or(*key);
+                    let Some(action) = action_of(key) else {
+                        return true;
+                    };
+                    let source = Source::Key(key);
+                    if *pressed {
+                        if modifiers.command || modifiers.alt || modifiers.ctrl || modifiers.mac_cmd
+                        {
+                            return true;
+                        }
+                        if !repeat {
+                            self.press_key(source, action);
+                        }
+                    } else {
+                        self.forget_released_key(action);
+                        if !self.down.iter().any(|d| d.source == source) {
+                            return true;
+                        }
+                        self.release(source);
+                    }
+                    false
+                }
+                _ => true,
+            });
+        });
+    }
+
+    fn release_root_keys(&mut self) {
+        if self.sustain
+            || self
+                .down
+                .iter()
+                .any(|d| !matches!(d.source, Source::WebKey(_)))
+        {
+            self.release_for_focus_change();
+        }
+    }
+
+    pub(crate) fn read_web_keys(
+        &mut self,
+        focused: bool,
+        events: impl IntoIterator<Item = WebKey>,
+    ) {
+        if !self.open {
+            return;
+        }
+        if !focused {
+            if self
+                .down
+                .iter()
+                .any(|d| matches!(d.source, Source::WebKey(_)))
+                || events.into_iter().any(|event| event == WebKey::Focus)
+            {
+                self.release_for_focus_change();
+            }
+            return;
+        }
+        self.release_root_keys();
+        for event in events {
+            match event {
+                WebKey::Down(key) => {
+                    if let Some(action @ Action::Note(_)) = action_of(key) {
+                        self.press_key(Source::WebKey(key), action);
+                    }
+                }
+                WebKey::Up(key) => {
+                    if let Some(action) = action_of(key) {
+                        self.forget_released_key(action);
+                    }
+                    self.release(Source::WebKey(key));
+                }
+                WebKey::Focus | WebKey::Blur => self.release_for_focus_change(),
             }
         }
     }
@@ -831,6 +943,43 @@ mod tests {
     }
 
     #[test]
+    fn the_child_keyboard_plays_with_root_unfocused_and_flushes_without_disarming() {
+        let mut t = typing();
+        t.press(Source::Key(Key::J), Action::Note(11));
+        assert_eq!(t.take(), vec![on(71, 93)]);
+        t.read_web_keys(
+            true,
+            [WebKey::Focus, WebKey::Down(Key::J), WebKey::Down(Key::A)],
+        );
+        assert_eq!(t.take(), vec![LiveNote::Off { pitch: 71 }, on(60, 93)]);
+        t.read_web_keys(
+            true,
+            [WebKey::Up(Key::J), WebKey::Down(Key::J), WebKey::Up(Key::J)],
+        );
+        assert_eq!(t.take(), vec![on(71, 93), LiveNote::Off { pitch: 71 }]);
+        let ctx = egui::Context::default();
+        ctx.begin_pass(egui::RawInput {
+            focused: false,
+            ..Default::default()
+        });
+        t.read_keys(&ctx);
+        assert!(
+            t.take().is_empty(),
+            "root blur must not end a child note every frame"
+        );
+        t.read_web_keys(false, [WebKey::Blur, WebKey::Down(Key::J)]);
+        assert_eq!(t.take(), vec![LiveNote::Off { pitch: 60 }]);
+        assert!(t.open);
+        t.read_web_keys(true, WebKey::parse("down Semicolon"));
+        t.read_web_keys(true, WebKey::parse("up Semicolon"));
+        assert_eq!(t.take(), vec![on(76, 93), LiveNote::Off { pitch: 76 }]);
+        assert_eq!(WebKey::parse("down KeyQ"), None);
+        assert_eq!(WebKey::parse("down Tab"), None);
+        let mut output = ctx.end_pass();
+        output.textures_delta.clear();
+    }
+
+    #[test]
     fn the_octave_keys_move_the_keyboard_and_a_held_note_ends_on_the_note_it_started() {
         let mut t = typing();
         t.press(Source::Key(Key::A), Action::Note(0));
@@ -1049,6 +1198,64 @@ mod tests {
         t.open = false;
         h.frame(vec![], |ui| t.read_keys(ui.ctx()));
         assert_eq!(t.take(), vec![LiveNote::Off { pitch: 64 }]);
+    }
+
+    #[test]
+    fn native_focus_loss_releases_held_notes_without_disarming_and_reentry_plays() {
+        let mut h = crate::ui_test::Harness::new(400.0, 300.0);
+        let mut t = typing();
+        let key = |key, pressed| key_event(key, pressed, egui::Modifiers::NONE);
+        h.frame(
+            vec![key(Key::A, true), key(Key::Tab, true), key(Key::A, false)],
+            |ui| {
+                t.read_keys(ui.ctx());
+            },
+        );
+        assert_eq!(t.take(), vec![on(60, 93)]);
+        let _ = h.ctx.run_ui(
+            egui::RawInput {
+                focused: false,
+                events: vec![egui::Event::WindowFocused(false)],
+                ..Default::default()
+            },
+            |ui| t.read_keys(ui.ctx()),
+        );
+        assert_eq!(t.take(), vec![LiveNote::Off { pitch: 60 }]);
+        assert!(t.open);
+        h.frame(
+            vec![egui::Event::WindowFocused(true), key(Key::S, true)],
+            |ui| t.read_keys(ui.ctx()),
+        );
+        assert_eq!(t.take(), vec![on(62, 93)]);
+    }
+
+    #[test]
+    fn physical_binding_survives_a_different_logical_key_and_does_not_eat_shortcuts() {
+        let mut h = crate::ui_test::Harness::new(400.0, 300.0);
+        let mut t = typing();
+        let ctrl = key_event(Key::A, true, egui::Modifiers::CTRL);
+        h.frame(
+            vec![
+                egui::Event::Key {
+                    key: Key::Q,
+                    physical_key: Some(Key::A),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+                ctrl.clone(),
+            ],
+            |ui| {
+                t.read_keys(ui.ctx());
+                assert!(ui.input(|i| i.events.contains(&ctrl)));
+            },
+        );
+        assert_eq!(t.take(), vec![on(60, 93)]);
+        h.frame(
+            vec![key_event(Key::A, false, egui::Modifiers::NONE)],
+            |ui| t.read_keys(ui.ctx()),
+        );
+        assert_eq!(t.take(), vec![LiveNote::Off { pitch: 60 }]);
     }
 
     #[test]

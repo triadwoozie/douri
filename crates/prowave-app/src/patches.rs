@@ -576,7 +576,7 @@ fn by_category(category: &str, name: &str) -> SynthPatch {
         "Synthesizer" => synth_for(name),
         "Vintage B3 Organ" => organ_for(name),
         "Vintage Clav" => clav(),
-        "Vintage Mellotron" => mellotron(),
+        "Tape Keys" => mellotron(),
         "World" => match name.to_lowercase().as_str() {
             n if n.contains("kalimba") => mallet_for("Kalimba"),
             n if n.contains("steel drum") => mallet_for("Toy Glockenspiel"),

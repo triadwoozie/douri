@@ -468,6 +468,7 @@ mod engine_tests {
             pitch: 60,
             vel: 100,
             track,
+            ..NoteEvent::default()
         }
     }
 
