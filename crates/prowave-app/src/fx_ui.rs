@@ -316,7 +316,9 @@ fn native_window(
         egui::Id::unique("fx_window")
     };
     let window =
-        crate::window_place::floating(ctx, window, vec2(width + 26.0, 520.0), vec2(270.0, 170.0));
+        // Tall enough for the faceplate and knob rack on standard desktop viewports;
+        // window_place::floating clamps smaller viewports, where the window scrolls instead.
+        crate::window_place::floating(ctx, window, vec2(width + 26.0, 640.0), vec2(270.0, 170.0));
     let window = if paired {
         window.max_width(width + 26.0)
     } else {

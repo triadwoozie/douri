@@ -42,6 +42,9 @@ cargo xtask check # runs:
 # - cargo test -p prowave-dsp --test preset_compat -- --nocapture (compare vs reference presets)
 ```
 
+### Do NOT Thrash the SSD
+Iterative checks must keep build artifacts off the repo disk. Prefix routine cargo commands (check, clippy, test) with `CARGO_TARGET_DIR=/tmp/douri-target CARGO_BUILD_JOBS=3 RUST_TEST_THREADS=3` so artifacts land on `/tmp` instead of churning the repo's `target/` directory. Do not run full `cargo build --release` or `cargo xtask website-shots` unless the task explicitly requires them.
+
 ### UI Reference & Screenshot Verification Rules
 When designing, refactoring, or modifying any UI view or widget:
 1. **Extract & Inspect Official PDF References First:** Before designing or modifying any UI view, extract the relevant reference pages from `/home/triadwoozie/Documents/Douri/references/docs/*.pdf` (e.g., `logic-pro-mac-user-guide.pdf`) as PNGs into `.local/verify/pdf_refs/` using `pdftoppm -png` and thoroughly inspect both the extracted images and `/home/triadwoozie/Documents/Douri/references/` assets. Do not invent ad-hoc layouts or approximate guesswork.

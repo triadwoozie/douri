@@ -226,10 +226,15 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
         egui::Window::new(format!("{} · {}", name(kind), track.name)),
         view,
     );
+    // Windows sized to their content: a viewport with room opens every section with no
+    // vertical scrollbar; window_place::floating clamps to smaller viewports, where the
+    // sections compact and scroll as a fallback.
     let preferred = if is_alchemist && crate::website_shots::is_scene(ctx, "alchemist") {
         vec2(872.0, 650.0)
+    } else if is_alchemist {
+        vec2(900.0, 710.0)
     } else {
-        vec2(610.0, 640.0)
+        vec2(640.0, 640.0)
     };
     crate::window_place::floating(ctx, window, preferred, vec2(270.0, 190.0))
         .id(egui::Id::unique(("studio-instrument", owner)))
@@ -628,53 +633,77 @@ pub(crate) fn alchemist(ui: &mut Ui, editor: &mut Editor, doc: &mut StudioInstru
             ],
         );
     });
-    section(ui, tr("Performance"), |ui| {
-        let gap = ui.spacing().item_spacing.x;
-        let pad_width = ((ui.available_width() - gap) / 2.0).clamp(74.0, 230.0);
-        let pad_height = if compact(ui) { 74.0 } else { 104.0 };
+    // With room in the window, Performance and Envelope share one row so the editor
+    // opens fully fitted; a narrow window stacks them and falls back to scrolling.
+    let gap = ui.spacing().item_spacing.x;
+    if ui.available_width() >= 700.0 {
+        let half = (ui.available_width() - gap) / 2.0;
         ui.horizontal(|ui| {
-            for (i, color) in [theme::ACCENT_CYAN, theme::ACCENT_VIOLET]
-                .into_iter()
-                .enumerate()
-            {
-                let x_id = 9 + i as u32 * 2;
-                ui.vertical(|ui| {
-                    ui.label(trf("X/Y Pad {}", &[&(i + 1)]));
-                    xy(
-                        ui,
-                        doc,
-                        kind,
-                        x_id,
-                        x_id + 1,
-                        color,
-                        vec2(pad_width, pad_height),
-                        ["X", "Y"],
-                    );
-                });
-            }
+            ui.vertical(|ui| {
+                ui.set_width(half);
+                section(ui, tr("Performance"), |ui| performance_section(ui, doc));
+            });
+            ui.vertical(|ui| {
+                ui.set_width(half);
+                section(ui, tr("Envelope"), |ui| envelope_section(ui, doc));
+            });
         });
-        ui.horizontal_wrapped(|ui| {
-            for id in 1..=8 {
-                knob(ui, doc, kind, id, &trf("Macro {}", &[&id]));
-            }
-        });
+    } else {
+        section(ui, tr("Performance"), |ui| performance_section(ui, doc));
+        section(ui, tr("Envelope"), |ui| envelope_section(ui, doc));
+    }
+}
+
+/// The X/Y morph pads and the 8 macro knobs, as the Alchemist's Performance section.
+fn performance_section(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
+    let kind = Kind::Alchemist;
+    let gap = ui.spacing().item_spacing.x;
+    let pad_width = ((ui.available_width() - gap) / 2.0).clamp(74.0, 230.0);
+    let pad_height = if compact(ui) { 74.0 } else { 104.0 };
+    ui.horizontal(|ui| {
+        for (i, color) in [theme::ACCENT_CYAN, theme::ACCENT_VIOLET]
+            .into_iter()
+            .enumerate()
+        {
+            let x_id = 9 + i as u32 * 2;
+            ui.vertical(|ui| {
+                ui.label(trf("X/Y Pad {}", &[&(i + 1)]));
+                xy(
+                    ui,
+                    doc,
+                    kind,
+                    x_id,
+                    x_id + 1,
+                    color,
+                    vec2(pad_width, pad_height),
+                    ["X", "Y"],
+                );
+            });
+        }
     });
-    section(ui, tr("Envelope"), |ui| {
-        knobs(
-            ui,
-            doc,
-            kind,
-            &[
-                (13, tr("Attack")),
-                (14, tr("Decay")),
-                (15, tr("Sustain")),
-                (16, tr("Release")),
-                (85, tr("Cutoff")),
-                (86, tr("Resonance")),
-                (99, tr("Volume")),
-            ],
-        );
+    ui.horizontal_wrapped(|ui| {
+        for id in 1..=8 {
+            knob(ui, doc, kind, id, &trf("Macro {}", &[&id]));
+        }
     });
+}
+
+/// The amp/filter envelope knobs, as the Alchemist's Envelope section.
+fn envelope_section(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
+    knobs(
+        ui,
+        doc,
+        Kind::Alchemist,
+        &[
+            (13, tr("Attack")),
+            (14, tr("Decay")),
+            (15, tr("Sustain")),
+            (16, tr("Release")),
+            (85, tr("Cutoff")),
+            (86, tr("Resonance")),
+            (99, tr("Volume")),
+        ],
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
