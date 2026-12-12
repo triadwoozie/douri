@@ -1,13 +1,13 @@
 [package]
 name = "prowave-plugin-host"
-version = "0.1.0-alpha.15"
+version = "0.1.0-alpha.16"
 edition = "2021"
 description = "Dōri: CLAP, VST3, Audio Unit, LV2 and LADSPA plug-in hosting"
 license = "GPL-3.0-or-later"
 
 [dependencies]
 libloading = "0.8"
-prowave-ladspa = { version = "0.1.0-alpha.15", path = "../prowave-ladspa" }
+prowave-ladspa = { version = "0.1.0-alpha.16", path = "../prowave-ladspa" }
 rtrb = "0.4.0"
 
 [features]

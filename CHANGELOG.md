@@ -2,6 +2,21 @@
 
 What changed in each Dōri release.
 
+## [0.1.0-alpha.16] - 2026-12-12
+
+**Alpha release:** Expect bugs and back up your projects before opening them in this version. Aria's vocal editing and synthesis are still experimental.
+
+- **Editorial interchange:** OpenTimelineIO import and export preserves cuts as arrangement markers with names, timecodes, and colors. The Alloy bridge adds timeline-protocol v1 snapshots and incremental marker deltas alongside its legacy transport.
+- **Matroska and surround:** `.mka` audio and audio tracks in `.mkv` containers preview, import, and stream. 5.1 and 7.1 monitoring with strip and output X/Y panning, stereo fold-down, and a headphone mode.
+- **Multisample exchange:** Import `.sf2`, E-Mu banks in supported SoundFont layouts, `.akp`, `.pgm`, `.xpm`, and PCM `.gig` zones into the Sampler, with loop and key/velocity split round-trips on bundle save.
+- **Expression:** Per-note pitch glide and slide curves in the Piano Roll, routed to Alchemist, Sculptor, and hosted CLAP plugins. MPE-style expression applies to Piano Roll editing and playback.
+- **Studio DSP:** K-12/K-14/K-20 metering scale modes, vintage and passive EQ curves, dynamic EQ bands with a bus sidechain, a four-band compressor mode, and optional diode clipping and tape saturation.
+- **Background analysis:** Local ONNX four-stem waveform separation on background workers, plus trimmed-region pitch and drum-transient MIDI conversion using native analysis.
+- **Philosopher's Stone:** Standalone app and CLAP and VST3 versions of Alchemist, packaged with `cargo xtask package-philosophers-stone`.
+- **Workflow:** Audio take comping, native bundle save, chord track with session players, studio synths with optional sound packs, Apple Loop import with beat-aware placement, OSC Learn, and external controller support.
+- **Floating editors:** Synth and FX windows open sized to their content with no scrolling on standard desktop viewports, while staying clamped on small windows. Musical Typing keeps keyboard focus across window switches.
+- **Manual:** Redesigned two-pane User Manual with an offline viewer.
+
 ## [0.1.0-alpha.15] - 2026-12-09
 
 **Alpha release:** Expect bugs and back up your projects before opening them in this version. Aria's vocal editing and synthesis are still experimental.

@@ -1,6 +1,6 @@
 [package]
 name = "douri-philosophers-stone-plugin"
-version = "0.1.0-alpha.15"
+version = "0.1.0-alpha.16"
 edition = "2021"
 description = "Philosopher's Stone instrument for CLAP and VST3 hosts"
 license = "GPL-3.0-or-later"

@@ -51,22 +51,24 @@ Counted directly from source (`menus::enabled` and `ROADMAP.md`). Run `cargo xta
 | | Done | Started | Total | Done % |
 | --- | ---: | ---: | ---: | ---: |
 | Menu entries | 249 | 0 | 351 | 70.94% |
-| Roadmap items | 22 | 3 | 35 | 62.86% |
+| Roadmap items | 24 | 6 | 40 | 60.00% |
 
 </div>
 <!-- status:end -->
 
-> **Note:** Dōri is alpha software (`v0.1.0-alpha.10`). Keep backups of your `.douri` projects while the format evolves.
+> **Note:** Dōri is alpha software (`v0.1.0-alpha.16`). Keep backups of your `.douri` projects while the format evolves.
 
 ## Features
 
 - **Lock-Free Audio Engine:** Allocation-free callbacks checked with `assert_no_alloc`, a 64-bit summing bus, sample-accurate PDC, PipeWire/JACK diagnostics, Windows ASIO and WASAPI, and loopback latency calibration.
-- **Arranging & Editing:** Multi-track arranger (Audio, Instrument, Drummer, Pattern, Aux, VCA, Folder, External MIDI), Marquee selection, gap-free snap grid, Option/Alt-drag duplication, Take Folders, Per-Note PSOLA Pitch Editor, and autosave crash recovery.
-- **MIDI & Scoring:** Piano Roll (swing/scale quantize, velocity/CC lanes), Step Sequencer, Event List, MIDI FX chain (including sandboxed Rhai **Scripter**), and Score Editor with MusicXML export.
-- **Built-In Instruments:** Transient-Slicing Sampler (`Pads` / `Slices` / `Instrument` with interactive ADSR), Modal Voice, TripleOscillator (`TriOsc`), WaveDraw wavetable synth, 808 Bass, Subtractive Synth, Electric Piano, Tonewheel Organ, velocity-metered Drum Machine, and `.exs`/`.sfz`/`.sf2` playback.
-- **DSP Effects, Stem Splitter & Spatial Audio:** Multi-model Compressor, Pult EQ, 8-band Channel EQ, Convolution Reverb, Lemon Studio Dynamics, Bode Frequency Shifter, Auto-Pan, local AI **Stem Splitter**, **Eclipsa Audio (7.1.2 / 7.1.4 IAMF)** Spatial Renderer + 3D Object / Surround Panners, and **MultiMeter** (ITU-R BS.1770-4 LUFS, 4× True Peak, 45° goniometer, IEC VU/PPM ballistics).
-- **Mixing, Bounce & Interop:** 64-bit mixer with automation (`Read`/`Touch`/`Latch`/`Write`), offline bounce up to `500×` real-time with TPDF dithering, stem export, and `.logicx`/`.band`/`.h2song`/`.mid` import.
-- **Plugins, UI & Automation:** CLAP/VST3/LADSPA/AU hosting with native X11/XWayland windows, Vulkan (`wgpu`) Liquid Glass UI, Command Palette, Modulation Matrix drawer, and built-in MCP server (`127.0.0.1:38420` / `--mcp-stdio`) with full transport, mixer, spatial, stem-splitter, and modulation tools.
+- **Arranging & Editing:** Multi-track arranger (Audio, Instrument, Drummer, Pattern, Aux, VCA, Folder, External MIDI), Marquee selection, gap-free snap grid, Option/Alt-drag duplication, Take Folders with audio take comping, Global Chord Track with Session Players, Per-Note PSOLA Pitch Editor, and autosave crash recovery.
+- **MIDI & Scoring:** Piano Roll (swing/scale quantize, velocity/CC lanes, per-note pitch glide and slide expression), Step Sequencer, Event List, MIDI FX chain (including sandboxed Rhai **Scripter**), and Score Editor with MusicXML export.
+- **Built-In Instruments:** Transient-Slicing Sampler (`Pads` / `Slices` / `Instrument` with interactive ADSR), Alchemist (`Philosopher's Stone` standalone and CLAP/VST3 editions), Sculptor, Retro Synth, studio synths with optional sound packs, Modal Voice, TripleOscillator (`TriOsc`), WaveDraw wavetable synth, 808 Bass, Subtractive Synth, Electric Piano, Tonewheel Organ, velocity-metered Drum Machine, and `.exs`/`.sfz`/`.sf2` playback.
+- **Multisample Import:** `.sf2` SoundFonts, E-Mu banks in supported SoundFont layouts, Akai `.akp`/`.pgm`/`.xpm` programs, and PCM `.gig` keygroups import into the Sampler with loop and key/velocity splits preserved on bundle save.
+- **DSP Effects, Stem Splitter & Spatial Audio:** Multi-model Compressor with a four-band mode, Pult EQ, 8-Band Channel EQ with vintage and passive curves and dynamic bands with bus sidechain, Convolution Reverb, Lemon Studio Dynamics, Bode Frequency Shifter, Auto-Pan, local AI **Stem Splitter** (background ONNX four-stem separation), **Eclipsa Audio (7.1.2 / 7.1.4 IAMF)** Spatial Renderer, 5.1/7.1 surround monitoring with X/Y panning, and **MultiMeter** (ITU-R BS.1770-4 LUFS, K-12/K-14/K-20 scales, 4× True Peak, 45° goniometer, IEC VU/PPM ballistics).
+- **Mixing, Bounce & Interop:** 64-bit mixer with automation (`Read`/`Touch`/`Latch`/`Write`), offline bounce up to `500×` real-time with TPDF dithering, stem export, OpenTimelineIO (`.otio`) marker interchange, Matroska (`.mka`/`.mkv`) audio import, Apple Loop tag reading, and `.logicx`/`.band`/`.h2song`/`.mid` import.
+- **Editorial Sync:** Alloy timeline bridge with frame-locked transport sync and incremental marker/cut snapshots, shown in the Dōri application menu.
+- **Plugins, UI & Automation:** CLAP/VST3/LADSPA/AU hosting with native X11/XWayland windows, Vulkan (`wgpu`) Liquid Glass UI, Command Palette, OSC Learn and external controller support, Modulation Matrix drawer, offline User Manual, and built-in MCP server (`127.0.0.1:38420` / `--mcp-stdio`) with full transport, mixer, spatial, stem-splitter, and modulation tools.
 
 ## Quick Start
 
@@ -74,7 +76,7 @@ Counted directly from source (`menus::enabled` and `ROADMAP.md`). Run `cargo xta
 
 ```bash
 # Debian / Ubuntu / Pop!_OS / Linux Mint:
-sudo apt-get update && sudo-get install -y pkg-config libasound2-dev libxkbcommon-dev libwayland-dev
+sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev libxkbcommon-dev libwayland-dev
 
 # Fedora / Nobara / RHEL:
 sudo dnf install -y pkgconf-pkg-config alsa-lib-devel libxkbcommon-devel wayland-devel
@@ -129,15 +131,17 @@ Use `cargo xtask website-shots --help` for shot IDs. `--scale 1` halves the pixe
 
 | Crate | Purpose |
 | --- | --- |
-| [`crates/prowave-engine`](crates/prowave-engine) | Lock-free audio engine, 64-bit mixer, offline bounce, EBU R128 metering, synths, DSP, `cpal` output |
-| [`crates/prowave-app`](crates/prowave-app) | `egui` desktop UI, Piano Roll, Mixer, MultiMeter, Stem Splitter, MCP server |
+| [`crates/prowave-engine`](crates/prowave-engine) | Lock-free audio engine, 64-bit mixer, offline bounce, EBU R128 / K-System metering, synths, DSP, `cpal` output |
+| [`crates/prowave-app`](crates/prowave-app) | `egui` desktop UI, Piano Roll, Mixer, MultiMeter, Stem Splitter, OpenTimelineIO & Alloy sync, MCP server |
 | [`crates/prowave-project`](crates/prowave-project) | `.douri` zip project serializer with `.prowave` compatibility |
 | [`crates/prowave-plugin-host`](crates/prowave-plugin-host) | In-process and out-of-process CLAP, VST3, LADSPA, and AU hosting |
 | [`crates/prowave-logicx-import`](crates/prowave-logicx-import) | `.logicx` project bundle importer |
 | [`crates/prowave-garageband-import`](crates/prowave-garageband-import) | `.band` project bundle importer |
 | [`crates/prowave-exs`](crates/prowave-exs) | `.exs` multisample instrument parser |
 | [`crates/prowave-sfz`](crates/prowave-sfz) | `.sfz` instrument format reader |
-| [`xtask`](xtask) | `cargo xtask check`, `rt-check`, `status`, `package-installers`, `package-rpm` |
+| [`crates/douri-philosophers-stone-plugin`](crates/douri-philosophers-stone-plugin) | Philosopher's Stone: standalone and CLAP/VST3 editions of Alchemist |
+| [`crates/douri-installer`](crates/douri-installer) | Guided desktop installer packaging |
+| [`xtask`](xtask) | `cargo xtask check`, `rt-check`, `status`, `website-shots`, `package-installers`, `package-rpm`, `package-philosophers-stone` |
 
 ## Credits & License
 

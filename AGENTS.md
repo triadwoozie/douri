@@ -1,37 +1,29 @@
-# AGENTS.md — Multi-Agent Development Protocol for Dōri
-This file tells AI coding agents (Claude Code, Codex, Cursor, Jolly) how to work in this repo. If you are an AI agent, read this first.
+# AGENTS.md — Agent Development Protocol for Dōri
+This file tells AI coding agents (Copilot CLI, Antigravity, Claude Code, Codex, Cursor) how to work in this repo. If you are an AI agent, read this first.
 
 ## 1. Project Intent
 Dōri is a Linux-first digital audio workstation with native instruments, sample-based vocal synthesis, and hardware-inspired controls. See [ROADMAP.md](ROADMAP.md#1-core-feature-specification) for the feature inventory.
 
 This is NOT a wrapper around JUCE or Electron. Every agent must respect audio-thread constraints.
 
-## 2. Agent Roles — Each owns a crate, no overlap
+## 2. Crate Ownership
+The workspace is split by crate. Own one area per task; do not overlap.
 
-| Agent Name | Crate Ownership | Responsibilities | Forbidden | .logicx Parity Task |
-| :--- | :--- | :--- | :--- | :--- |
-| **engine-agent** | `prowave-engine` | Lock-free queues, transport, tempo map, audio graph, PDC, disk streaming | No `std::fs`, no alloc in `process()` | Transport, Cycle, Count-in, Varispeed, Low Latency Mode |
-| **dsp-agent** | `prowave-dsp` | All FX: Channel EQ, Linear EQ, Vintage EQs, Compressor models, Convolution Reverb, algorithmic reverb, tap delay, Pedalboard, Guitar Amp, Modulation, Distortion, Imaging, Metering | No UI code, no file I/O | Must match reference param ranges exactly, A/B null test -60dB |
-| **instruments-agent** | `prowave-instruments` | Samplers, modeled synths and keys, drum instruments, Alchemist, Studio Strings and Horns | No UI code | Must import SFZ/EXS, must have Mod Matrix |
-| **midi-agent** | `prowave-midi` | Piano Roll logic, Score data, Step Seq, Event List, MIDI Transform, MIDI FX chain (Arp, Chord Trigger, Scripter via Rhai), MPE, MIDI 2.0, Articulation ID | No direct audio buffer access | Quantize, Humanize, Flam, Brush, Time Handles, MIDI Draw |
-| **mixer-agent** | `prowave-mixer` | Summing, busses, Aux, VCA, Groups, Sends on Fader, Automation (Read/Touch/Latch/Write/Trim, Bezier curves) | No UI code | Must implement PDC, 64-bit summing, automation sample-accurate |
-| **plugin-agent** | `prowave-plugin-host` | CLAP primary, VST3, AU, out-of-process sandbox (seccomp/seatbelt/AppContainer), scanner, quarantine | No unsafe without SAFETY comment + miri test | Must survive plugin crash without DAW crash |
-| **ui-agent** | `prowave-ui` | egui widgets: Tracks area, Mixer, Piano Roll, Score Editor, Step Seq Grid, Audio Track Editor, Smart Controls, Library/Patches, Loop Browser, Live Loops Grid, Video Track, Key Commands window, Channel Strip | No audio processing, only Commands via ringbuf | Dōri dark-mode ergonomics and workflows |
-| **qa-agent** | all | RTL benchmarks, clippy -D warnings, miri, fuzzing (wav, project), drop-out detection, preset compatibility tests vs reference presets corpus | No feature work | Must verify no alloc on audio thread |
-
-### `prowave-logicx-import`: `.logicx` bundle support
-- **logicx-agent** (new) owns `prowave-logicx-import`: parse .logicx bundle, ProjectData linear scan (AU triple, GAME, JSON, channel-strip, region), seed synthesis for export, Linux (no AU) vs macOS (AU) handling, lightweight (<50MB binary, <150MB RAM)
-
-### How to Spawn (Claude Code / Jolly)
-```
-@engine-agent Implement Transport { sample_rate, tempo_map: TempoMap { events: Vec<TempoEvent> }, position } with sample-accurate clock
-@dsp-agent Implement Channel EQ with 8 bands, Q 0.1-10, Freq 20-20000, Gain -30/+30, with FFT analyzer using rustfft
-@instruments-agent Implement Sampler with Zones { key range, vel range, root note }, Groups, Round Robin, Mod Matrix
-```
+| Crate | Responsibilities | Constraints |
+| :--- | :--- | :--- |
+| `prowave-engine` | Transport, tempo map, audio graph, PDC, disk streaming, lock-free queues | `#![forbid(alloc)]` in the audio path; no `std::fs`, no syscalls in `process()` |
+| `prowave-dsp-kit` | All FX DSP: Channel EQ, vintage and passive EQ curves, compressor models, multiband, metering, convolution and algorithmic reverb, delay, pedalboard, guitar amp, modulation, imaging | No UI code, no file I/O; match reference parameter ranges exactly |
+| `prowave-app` | All UI and application logic: tracks area, mixer, Piano Roll, Step Seq, Smart Controls, browser, Live Loops, editors, locale strings | No audio processing on the UI thread; send commands only |
+| `prowave-plugin-host` | CLAP, VST3, LV2, LADSPA hosting; sandbox, scanner, quarantine | No `unsafe` without a SAFETY comment and a miri test |
+| `prowave-project` | Project model, save/load, bundle round-trips | Serialization changes need a save-file compatibility check |
+| Format importers (`prowave-sfz`, `prowave-exs`, `prowave-logicx-import`, `prowave-garageband-import`, `prowave-hydrogen-import`, `prowave-rex`, `prowave-guitarpro`, `prowave-musicxml`, `prowave-mxl`, `prowave-vamp`, `prowave-stretch`, `prowave-ladspa`, `prowave-dssi`) | Pure-Rust parsers for their formats | Zero new C++ FFI; credit upstream licenses in module headers |
+| Plugin targets (`douri-philosophers-stone-plugin`, `douri-alchemist-plugin`, `douri-installer`) | Standalone and CLAP/VST3 packaging of the synths and installers | Must not break `cargo xtask check` |
+| DSP model crates (`chip-dsp`, `circuit-dsp`, `marbble-dsp`, `mi-dsp`, `mi-plaits-dsp`) | Modeled and upstream-derived DSP | Respect their upstream licenses |
+| `prowavectl`, `xtask` | CLI and build/packaging tooling | Packaging changes must keep every release target building |
 
 ## 3. Repo Conventions
 
-### Mandatory Checks Before PR (Claude must run)
+### Mandatory Checks Before PR (agents must run)
 ```bash
 cargo xtask check # runs:
 # - cargo fmt --check
@@ -42,12 +34,18 @@ cargo xtask check # runs:
 # - cargo test -p prowave-dsp --test preset_compat -- --nocapture (compare vs reference presets)
 ```
 
-### Do NOT Thrash the SSD
-Iterative checks must keep build artifacts off the repo disk. Prefix routine cargo commands (check, clippy, test) with `CARGO_TARGET_DIR=/tmp/douri-target CARGO_BUILD_JOBS=3 RUST_TEST_THREADS=3` so artifacts land on `/tmp` instead of churning the repo's `target/` directory. Do not run full `cargo build --release` or `cargo xtask website-shots` unless the task explicitly requires them.
+### Build Cache & Release Rule
+Never delete `target/` or run `cargo clean`; always reuse the incremental build cache and cap concurrency with `CARGO_BUILD_JOBS=3 RUST_TEST_THREADS=3`. Verify edits with `cargo check --workspace --lib` only. Never run `cargo xtask check`, `cargo test --all-targets`, `cargo build --release`, or `cargo xtask website-shots` unless the user explicitly requests them. If the `/tmp` tmpfs is too small for a build, fall back to the repo `target/` rather than deleting anything.
 
 ### UI Reference & Screenshot Verification Rules
 When designing, refactoring, or modifying any UI view or widget:
-1. **Extract & Inspect Official PDF References First:** Before designing or modifying any UI view, extract the relevant reference pages from `/home/triadwoozie/Documents/Douri/references/docs/*.pdf` (e.g., `logic-pro-mac-user-guide.pdf`) as PNGs into `.local/verify/pdf_refs/` using `pdftoppm -png` and thoroughly inspect both the extracted images and `/home/triadwoozie/Documents/Douri/references/` assets. Do not invent ad-hoc layouts or approximate guesswork.
+1. **Extract & Inspect Official PDF References First:** Before designing or modifying any UI view, extract the relevant reference pages from `/home/triadwoozie/Documents/Douri/references/docs/*.pdf` as PNGs into `.local/verify/pdf_refs/` using `pdftoppm -png` and thoroughly inspect both the extracted images and `/home/triadwoozie/Documents/Douri/references/` assets. Do not invent ad-hoc layouts or approximate guesswork. Refer to each document as the task requires:
+   - `logic-pro-mac-user-guide.pdf` — general interface, windows, and workflow reference.
+   - `logic-pro-mac-instruments-user-guide.pdf` — instrument editors, samplers, and synth pages.
+   - `logic-pro-mac-effects-user-guide.pdf` — effect editors, EQ, dynamics, and reverb pages.
+   - `logic-pro-mac-control-surfaces-support-guide.pdf` — hardware control surface and MIDI mapping reference.
+   - `VOCALOID_Reference_Manual_ENG.pdf` — vocal synthesis parameter and lyric-editing reference (internal reference only; never name the product in code, UI strings, docs, or locales).
+   - `Pasted image.png`, `Screenshot From 2026-11-22 18-56-19.png`, `ref(ABSOLUTELYDONOTMENTIONVOCALOIDANYWHERE).png` — layout reference screenshots; inspect before matching a view.
 2. **Reuse Hardware Widgets:** Reuse existing hardware widgets from `crates/prowave-app/src/daw_knob.rs` and `crates/prowave-app/src/widgets.rs` (`daw_xy_pad`, `daw_envelope_editor`, `daw_phosphor_scope`, `daw_radial_selector`, etc.) rather than raw gray boxes or unstyled buttons.
 3. **Targeted Live Screenshot Verification:** Capture and visually inspect screenshots in `.local/verify/` of the **exact views modified** (e.g., `session_player`, `step_sequencer`), never just the default startup or mixer scene. Visually verify zero text overlap, correct alignment, no clipping, and no dead empty gutters before committing.
 4. **Localization & Safety Rules:** Keep `.local/` gitignored. Keep the real-time audio path allocation-free and preserve its `assert_no_alloc` tests. Add new `tr(...)` keys to all 19 `crates/prowave-app/locales/*.txt` files. Do not use emojis in the UI.
@@ -92,8 +90,6 @@ When designing, refactoring, or modifying any UI view or widget:
 
 ## 4. Task Coordination
 
-**Single Source of Truth:** `roadmap.md` Phase. Agents pick tasks only from current phase. Do not skip phases.
-
 **Communication:**
 - Use `// AGENT: @dsp-agent needs smoothing param from @engine-agent` in code comments
 - No direct cross-crate mutable state. Use events: `EventBus<MeteringEvent>`
@@ -112,12 +108,12 @@ Test: cargo test -p prowave-dsp channel_eq -- --nocapture, preset_compat
 ## 5. Secrets & API Keys
 No secrets. If you need signing cert for macOS, ask human. Never commit `.p12`, `.env`.
 
-## 6. LLM-Specific Instructions for Claude
+## 6. LLM-Specific Instructions
 
+- **Copilot CLI / Antigravity:** Read this file and `ROADMAP.md` Section 1 before implementing. Run the mandatory checks after editing. Keep diffs focused; one crate per change.
 - **Claude Code:** You have plan mode. Always read `roadmap.md` Section 1 before implementing. Always run `cargo xtask check` after editing 2 files. Keep diffs <300 lines. One crate per PR.
 - **For Cursor / Copilot:** Use `@codebase` to find `AudioGraph`. Do not invent JUCE classes. Use `fundsp`, `symphonia`, `nih-plug` crates.
 - **For Codex:** Keep diffs <300 lines. One crate per PR. Use `prowave-` prefix always.
-- **For Jolly:** This is a Rust workspace, not Node. Use `container.python_execution` only for scripts, not engine.
 
 ## 7. Definition of Done for an Agent Task
 1. Code compiles for `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `x86_64-unknown-linux-gnu`
@@ -127,7 +123,7 @@ No secrets. If you need signing cert for macOS, ask human. Never commit `.p12`, 
 5. Update `roadmap.md` checkbox if phase task completed
 
 ## 8. Emergency Stop
-If plugin sandbox crashes >3 times on scan, @plugin-agent must quarantine plugin and log to `quarantine.json` - never infinite loop scan. If audio thread xrun >10 times per minute, @qa-agent must open issue.
+If plugin sandbox crashes >3 times on scan, the plugin-host owner must quarantine the plugin and log to `quarantine.json` - never infinite loop scan. If audio thread xrun >10 times per minute, file an issue.
 
 ---
 > TL;DR for agents: You are building Dōri, a pure-Rust DAW for music production (not a rigid 1:1 clone). Audio thread is real-time, no alloc. UI is egui + wgpu. Everything is Rust. If you allocate on audio thread, you break music. Check roadmap.md Section 1 for feature scope.
