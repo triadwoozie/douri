@@ -126,6 +126,7 @@ fn window_width(kind: FxKind) -> f32 {
         FxKind::MasteringAssistant => 514.0,
         FxKind::MultiComp => 604.0,
         FxKind::Plumbline => 872.0,
+        FxKind::FreqShifter => 580.0,
         _ => 560.0,
     }
 }
@@ -354,7 +355,10 @@ fn native_window(
                         crate::plumbline_ui::face(ui, &edited, track, slot, beat, hist, &mut edits);
                     } else if matches!(
                         edited.kind,
-                        FxKind::Amp | FxKind::GuitarBoard | FxKind::MasteringAssistant
+                        FxKind::Amp
+                            | FxKind::GuitarBoard
+                            | FxKind::MasteringAssistant
+                            | FxKind::FreqShifter
                     ) {
                         let mut face = RigFace {
                             insert: &edited,
@@ -366,6 +370,7 @@ fn native_window(
                         match edited.kind {
                             FxKind::Amp => amp_faceplate(ui, &mut face),
                             FxKind::GuitarBoard => guitar_board_face(ui, &mut face),
+                            FxKind::FreqShifter => freq_shifter_face(ui, &mut face),
                             FxKind::MasteringAssistant => {
                                 mastering_face(ui, &mut face, reduction);
                                 if master {
@@ -1098,11 +1103,10 @@ fn visual(ui: &mut Ui, insert: &Insert, reduction: f32, beat: f64, accent: Color
         FxKind::LemonDelay => delay_panel(ui, &params, accent),
         FxKind::LemonDist => drive_panel(ui, &params, accent),
         FxKind::AutoPan => autopan_panel(ui, &params, beat, accent),
-        FxKind::FreqShifter => freq_shifter_panel(ui, &params, accent),
         FxKind::LemonClip => lemon_clip_panel(ui, &params, accent),
         FxKind::LemonTransient => lemon_transient_panel(ui, &params, accent),
         FxKind::LemonReverb => lemon_reverb_panel(ui, &params, accent),
-        FxKind::VortexPulse => {}
+        FxKind::VortexPulse | FxKind::FreqShifter => {}
         FxKind::Plumbline
         | FxKind::PitchCorrection
         | FxKind::Amp
@@ -2685,7 +2689,7 @@ pub(crate) fn render_channel_eq_editor(
     });
 
     if !compact {
-        let styles = [tr("Modern"), "1073", "Pultec"];
+        let styles = [tr("Modern"), tr("Vintage"), tr("Passive")];
         let curve = (insert.params[eq_idx::CURVE].round() as usize).min(styles.len() - 1);
         ui.horizontal_wrapped(|ui| {
             ui.label(tr("EQ Curve"));
@@ -4011,52 +4015,584 @@ fn autopan_panel(
     });
 }
 
-/// Frequency Shifter: bipolar frequency spectrum shift & feedback indicator.
-fn freq_shifter_panel(ui: &mut Ui, params: &[f32; prowave_engine::MAX_FX_PARAMS], accent: Color32) {
-    inset(ui, 118.0, |g, rect| {
-        let shift = params[0];
-        let mode = params[1].round().clamp(0.0, 3.0) as usize;
-        let fb = params[2];
-        let mix = params[3];
-        let plot = Rect::from_min_max(
-            pos2(rect.left() + 14.0, rect.top() + 14.0),
-            pos2(rect.right() - 14.0, rect.bottom() - 24.0),
-        );
-        g.rect_filled(plot, CornerRadius::same(4), Color32::from_gray(0x0c));
-        let cx = plot.center().x;
-        g.line_segment(
-            [pos2(cx, plot.top()), pos2(cx, plot.bottom())],
-            Stroke::new(1.0, Color32::from_gray(0x3a)),
-        );
-        let norm = (shift / 5000.0).clamp(-1.0, 1.0);
-        let sx = cx + norm * (plot.width() * 0.44);
-        for k in 1..=5 {
-            let bx = cx + norm * (plot.width() * 0.44) * (k as f32 / 5.0);
-            let h = plot.height() * (0.75 - k as f32 * 0.1) * (0.4 + 0.6 * mix);
-            g.line_segment(
-                [
-                    pos2(bx, plot.bottom() - 4.0),
-                    pos2(bx, plot.bottom() - 4.0 - h),
-                ],
-                Stroke::new(2.5, accent.gamma_multiply(0.35 + k as f32 * 0.12)),
-            );
-        }
-        g.circle_filled(pos2(sx, plot.center().y), 5.0, accent);
-        let mode_name = ["Up", "Down", "Ring", "Stereo"][mode];
-        g.text(
-            pos2(rect.left() + 12.0, rect.bottom() - 6.0),
-            Align2::LEFT_BOTTOM,
-            format!(
-                "{:+.0} Hz · {} · FB {:.0}% · Mix {:.0}%",
-                shift,
-                mode_name,
-                fb,
-                mix * 100.0
-            ),
-            FontId::monospace(8.5),
-            accent,
-        );
+/// Frequency Shifter / Ring Modulator: the faceplate of the reference's six sections, in the
+/// same places: the mode buttons and the oscillator at the top left, the Frequency dial in the
+/// middle, the delay and the output at the right, and the envelope follower and the LFO along
+/// the bottom.
+fn freq_shifter_face(ui: &mut Ui, face: &mut RigFace<'_>) {
+    use prowave_engine::freq_shifter_idx as fs;
+    ui.horizontal_top(|ui| {
+        ui.allocate_ui_with_layout(vec2(132.0, 336.0), Layout::top_down(Align::LEFT), |ui| {
+            mode_buttons(ui, face);
+            ui.add_space(4.0);
+            rig_card().show(ui, |ui| {
+                section_label(ui, tr("Oscillator"));
+                ui.horizontal(|ui| {
+                    face_slider(
+                        ui,
+                        face,
+                        fs::ENV_TO_FREQ,
+                        tr("Env Follow"),
+                        170.0,
+                        true,
+                        &|v| format!("{v:.3}"),
+                    );
+                    face_slider(ui, face, fs::LFO_TO_FREQ, tr("LFO"), 170.0, true, &|v| {
+                        format!("{v:.3}")
+                    });
+                });
+            });
+        });
+        ui.add_space(8.0);
+        ui.allocate_ui_with_layout(vec2(208.0, 336.0), Layout::top_down(Align::Center), |ui| {
+            frequency_dial(ui, face);
+        });
+        ui.add_space(8.0);
+        ui.allocate_ui_with_layout(vec2(188.0, 336.0), Layout::top_down(Align::LEFT), |ui| {
+            rig_card().show(ui, |ui| {
+                section_label(ui, tr("Delay"));
+                ui.horizontal(|ui| {
+                    freq_knob(ui, face, fs::DELAY_TIME, tr("Time"), 36.0);
+                    ui.vertical(|ui| {
+                        ui.add_space(20.0);
+                        sync_button(ui, face, fs::DELAY_SYNC);
+                    });
+                    freq_knob(ui, face, fs::DELAY_LEVEL, tr("Level"), 36.0);
+                });
+                ui.horizontal(|ui| {
+                    face_slider(
+                        ui,
+                        face,
+                        fs::DELAY_LOW_CUT,
+                        tr("Low Cut"),
+                        42.0,
+                        false,
+                        &|v| format!("{v:.0} Hz"),
+                    );
+                    face_slider(
+                        ui,
+                        face,
+                        fs::DELAY_HIGH_CUT,
+                        tr("High Cut"),
+                        42.0,
+                        false,
+                        &|v| {
+                            if v >= 1000.0 {
+                                format!("{:.1} kHz", v / 1000.0)
+                            } else {
+                                format!("{v:.0} Hz")
+                            }
+                        },
+                    );
+                });
+            });
+            ui.add_space(4.0);
+            rig_card().show(ui, |ui| {
+                section_label(ui, tr("Output"));
+                ui.horizontal(|ui| {
+                    freq_knob(ui, face, fs::DRY_WET, tr("Dry/Wet"), 36.0);
+                    ui.vertical(|ui| {
+                        face_slider(ui, face, fs::FEEDBACK, tr("Feedback"), 40.0, false, &|v| {
+                            format!("{:.0} %", v)
+                        });
+                    });
+                });
+                ui.horizontal(|ui| {
+                    face_slider(
+                        ui,
+                        face,
+                        fs::STEREO_WIDTH,
+                        tr("Stereo Width"),
+                        40.0,
+                        false,
+                        &|v| format!("{v:.2}"),
+                    );
+                    face_slider(
+                        ui,
+                        face,
+                        fs::ENV_TO_MIX,
+                        tr("Env Follow"),
+                        40.0,
+                        true,
+                        &|v| format!("{v:.2}"),
+                    );
+                    face_slider(ui, face, fs::LFO_TO_MIX, tr("LFO"), 40.0, true, &|v| {
+                        format!("{v:.2}")
+                    });
+                });
+            });
+        });
     });
+    ui.add_space(6.0);
+    ui.horizontal_top(|ui| {
+        ui.allocate_ui_with_layout(vec2(204.0, 136.0), Layout::top_down(Align::LEFT), |ui| {
+            rig_card().show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    section_label(ui, tr("Envelope Follower"));
+                    face_power(ui, face, fs::ENV_POWER);
+                });
+                ui.horizontal(|ui| {
+                    let on = face.value(fs::ENV_POWER) >= 0.5;
+                    ui.add_enabled_ui(on, |ui| {
+                        face_slider(ui, face, fs::ENV_SENS, tr("Sens"), 66.0, false, &|v| {
+                            format!("{v:+.1} dB")
+                        });
+                        face_slider(ui, face, fs::ENV_ATTACK, tr("Attack"), 66.0, false, &|v| {
+                            format!("{v:.2} ms")
+                        });
+                        face_slider(ui, face, fs::ENV_DECAY, tr("Decay"), 66.0, false, &|v| {
+                            format!("{v:.2} ms")
+                        });
+                    });
+                });
+            });
+        });
+        ui.add_space(6.0);
+        ui.allocate_ui_with_layout(vec2(340.0, 136.0), Layout::top_down(Align::LEFT), |ui| {
+            rig_card().show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    section_label(ui, tr("LFO"));
+                    face_power(ui, face, fs::LFO_POWER);
+                });
+                ui.horizontal_top(|ui| {
+                    let on = face.value(fs::LFO_POWER) >= 0.5;
+                    ui.add_enabled_ui(on, |ui| {
+                        face_slider(
+                            ui,
+                            face,
+                            fs::LFO_SYMMETRY,
+                            tr("Symmetry"),
+                            52.0,
+                            true,
+                            &|v| format!("{v:.2}"),
+                        );
+                        lfo_display(ui, face);
+                        face_slider(ui, face, fs::LFO_SMOOTH, tr("Smooth"), 52.0, false, &|v| {
+                            format!("{v:.2}")
+                        });
+                        freq_knob(ui, face, fs::LFO_RATE, tr("Rate"), 38.0);
+                        ui.vertical(|ui| {
+                            ui.add_space(6.0);
+                            sync_button(ui, face, fs::LFO_SYNC);
+                        });
+                    });
+                });
+            });
+        });
+    });
+}
+
+/// A section title in the faceplate's small caps.
+fn section_label(ui: &mut Ui, text: &str) {
+    ui.label(
+        RichText::new(text.to_ascii_uppercase())
+            .size(10.0)
+            .color(DIM),
+    );
+}
+
+/// The four mode buttons: Freq Shift (Single / Dual) and Ring Mod (OSC / Side Chain). The
+/// side-chain bus is chosen under the Ring Mod row while Side Chain is the mode.
+fn mode_buttons(ui: &mut Ui, face: &mut RigFace<'_>) {
+    use prowave_engine::freq_shifter::{
+        MODE_DUAL, MODE_OSC_RING, MODE_SIDECHAIN_RING, MODE_SINGLE,
+    };
+    let current = face.value(0).round().clamp(0.0, 3.0) as usize;
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing = vec2(2.0, 1.0);
+        ui.vertical(|ui| {
+            ui.label(RichText::new(tr("Freq Shift")).size(9.0).color(FAINT));
+            ui.horizontal(|ui| {
+                mode_button(ui, face, MODE_SINGLE, tr("Single"), current);
+                mode_button(ui, face, MODE_DUAL, tr("Dual"), current);
+            });
+            ui.add_space(2.0);
+            ui.label(RichText::new(tr("Ring Mod")).size(9.0).color(FAINT));
+            ui.horizontal(|ui| {
+                mode_button(ui, face, MODE_OSC_RING, tr("OSC"), current);
+                mode_button(ui, face, MODE_SIDECHAIN_RING, tr("Side Chain"), current);
+            });
+            if current == MODE_SIDECHAIN_RING {
+                let bus = face.value(prowave_engine::freq_shifter_idx::SIDE_CHAIN);
+                let bus = bus.round().clamp(0.0, 256.0) as u16;
+                let label = |n: u16| {
+                    if n == 0 {
+                        tr("Internal").to_owned()
+                    } else {
+                        trf("Bus {}", &[&n])
+                    }
+                };
+                ui.add_space(2.0);
+                ui.add_enabled_ui(
+                    face.editable(prowave_engine::freq_shifter_idx::SIDE_CHAIN),
+                    |ui| {
+                        egui::ComboBox::from_id_salt("fs_side_chain")
+                            .width(130.0)
+                            .selected_text(label(bus))
+                            .height(180.0)
+                            .show_ui(ui, |ui| {
+                                for n in 0..=prowave_engine::MAX_BUSES as u16 {
+                                    if ui.selectable_label(n == bus, label(n)).clicked() {
+                                        face.edit(
+                                            prowave_engine::freq_shifter_idx::SIDE_CHAIN,
+                                            f32::from(n),
+                                            true,
+                                        );
+                                    }
+                                }
+                            });
+                    },
+                );
+            }
+        });
+    });
+}
+
+fn mode_button(ui: &mut Ui, face: &mut RigFace<'_>, mode: usize, label: &str, current: usize) {
+    let active = current == mode;
+    let width = 30.0 + label.len() as f32 * 4.6;
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, 21.0), Sense::click());
+    let g = ui.painter();
+    let fill = if active {
+        FILTER_TEAL.gamma_multiply(0.55)
+    } else {
+        theme::CARD_BG
+    };
+    g.rect_filled(rect, CornerRadius::same(3), fill);
+    g.rect_stroke(
+        rect,
+        CornerRadius::same(3),
+        theme::BORDER_STROKE,
+        StrokeKind::Inside,
+    );
+    g.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(9.5),
+        if active { TXT } else { DIM },
+    );
+    if resp.clicked() && !active && face.editable(0) {
+        face.edit(0, mode as f32, true);
+    }
+}
+
+/// A small power switch for the envelope follower or the LFO.
+fn face_power(ui: &mut Ui, face: &mut RigFace<'_>, param: usize) {
+    let on = face.value(param) >= 0.5;
+    let (rect, resp) = ui.allocate_exact_size(vec2(20.0, 18.0), Sense::click());
+    let g = ui.painter();
+    g.rect_filled(
+        rect,
+        CornerRadius::same(3),
+        if on { FILTER_TEAL } else { theme::CARD_BG },
+    );
+    g.rect_stroke(
+        rect,
+        CornerRadius::same(3),
+        theme::BORDER_STROKE,
+        StrokeKind::Inside,
+    );
+    let c = rect.center();
+    g.circle_stroke(
+        c + vec2(0.0, 1.0),
+        4.0,
+        Stroke::new(1.3, if on { TXT } else { DIM }),
+    );
+    g.line_segment(
+        [c - vec2(0.0, 4.5), c - vec2(0.0, 0.5)],
+        Stroke::new(1.3, if on { TXT } else { DIM }),
+    );
+    if resp.clicked() && face.editable(param) {
+        face.edit(param, if on { 0.0 } else { 1.0 }, true);
+    }
+    resp.on_hover_text(tr("Power"));
+}
+
+/// A square Sync toggle.
+fn sync_button(ui: &mut Ui, face: &mut RigFace<'_>, param: usize) {
+    let on = face.value(param) >= 0.5;
+    let (rect, resp) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::click());
+    let g = ui.painter();
+    g.rect_filled(
+        rect,
+        CornerRadius::same(2),
+        if on { FILTER_TEAL } else { theme::CARD_BG },
+    );
+    g.rect_stroke(
+        rect,
+        CornerRadius::same(2),
+        theme::BORDER_STROKE,
+        StrokeKind::Inside,
+    );
+    if resp.clicked() && face.editable(param) {
+        face.edit(param, if on { 0.0 } else { 1.0 }, true);
+    }
+    resp.on_hover_text(tr("Sync"));
+}
+
+/// One vertical faceplate slider: label above, track, and the value below.
+fn face_slider(
+    ui: &mut Ui,
+    face: &mut RigFace<'_>,
+    param: usize,
+    label: &str,
+    height: f32,
+    bipolar: bool,
+    text: &dyn Fn(f32) -> String,
+) {
+    let info = &face.insert.kind.params()[param];
+    let value = face.value(param);
+    let editable = face.editable(param);
+    let (rect, _) = ui.allocate_exact_size(vec2(50.0, height + 30.0), Sense::hover());
+    let g = ui.painter_at(rect);
+    let proxy = ui.scope_id().with(("fs_slider", param));
+    g.text(
+        pos2(rect.center().x, rect.top() + 7.0),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(8.5),
+        if editable { DIM } else { FAINT },
+    );
+    let track = Rect::from_center_size(
+        pos2(rect.center().x, rect.top() + 14.0 + height * 0.5),
+        vec2(4.0, height),
+    );
+    g.rect_filled(track, 2.0, INSET);
+    let norm = info.to_norm(value);
+    let y = track.bottom() - norm * track.height();
+    let active = Rect::from_min_max(pos2(track.left(), y), track.max);
+    g.rect_filled(
+        active,
+        2.0,
+        FILTER_TEAL.gamma_multiply(if editable { 0.7 } else { 0.3 }),
+    );
+    let thumb = Rect::from_center_size(pos2(track.center().x, y), vec2(14.0, 6.0));
+    g.rect_filled(thumb, 1.5, if editable { theme::TEXT } else { DIM });
+    g.rect_stroke(thumb, 1.5, theme::BORDER_STROKE, StrokeKind::Inside);
+    if bipolar {
+        let zero = track.bottom() - info.to_norm(0.0) * track.height();
+        g.line_segment(
+            [
+                pos2(track.left() - 3.0, zero),
+                pos2(track.right() + 3.0, zero),
+            ],
+            Stroke::new(1.0, FAINT),
+        );
+    }
+    g.text(
+        pos2(rect.center().x, rect.bottom() - 7.0),
+        Align2::CENTER_CENTER,
+        text(value),
+        FontId::monospace(8.0),
+        if editable { TXT } else { FAINT },
+    );
+    if !editable {
+        return;
+    }
+    let resp = ui.interact(
+        track.expand2(vec2(12.0, 6.0)),
+        proxy,
+        Sense::click_and_drag(),
+    );
+    if resp.dragged() {
+        if let Some(p) = resp.interact_pointer_pos() {
+            let n = ((track.bottom() - p.y) / track.height()).clamp(0.0, 1.0);
+            face.edit(param, info.from_norm(n), !resp.drag_stopped());
+        }
+    }
+    if resp.drag_stopped() {
+        face.edit(param, value, true);
+    }
+    crate::quick_help::hover(ui.ctx(), &resp, "");
+}
+
+/// A compact faceplate knob with its label and value.
+fn freq_knob(ui: &mut Ui, face: &mut RigFace<'_>, param: usize, label: &str, diameter: f32) {
+    let info = &face.insert.kind.params()[param];
+    let cell = Rect::from_min_size(ui.cursor().min, vec2(diameter + 22.0, diameter + 40.0));
+    ui.allocate_rect(cell, Sense::hover());
+    let g = ui.painter_at(cell);
+    let cfg = crate::daw_knob::DawKnobConfig {
+        id: ui.scope_id().with(("fs_knob", param)),
+        label,
+        help_id: "",
+        style: crate::daw_knob::DawKnobStyle::Continuous,
+        min: info.min,
+        max: info.max,
+        default: info.default,
+        log: info.log && info.min > 0.0,
+        bipolar: info.min < 0.0 && info.max > 0.0,
+        accent: true,
+        unit: info.unit,
+        diameter,
+    };
+    let value = face.value(param);
+    let res = crate::daw_knob::draw_with_finish(
+        ui,
+        &g,
+        cell,
+        cfg,
+        value,
+        None,
+        crate::daw_knob::DawKnobFinish::StudioMatte,
+    );
+    if !face.editable(param) {
+        return;
+    }
+    if res.changed {
+        face.edit(param, res.value, !res.response.dragged());
+    }
+}
+
+/// The large Frequency dial with its tick ring, its hertz readout and the Lin/Exp switch.
+fn frequency_dial(ui: &mut Ui, face: &mut RigFace<'_>) {
+    use prowave_engine::freq_shifter_idx as fs;
+    let (rect, _) = ui.allocate_exact_size(vec2(212.0, 232.0), Sense::hover());
+    let g = ui.painter_at(rect);
+    let centre = pos2(rect.center().x, rect.top() + 112.0);
+    let ring = 88.0;
+    for i in 0..=36 {
+        let frac = i as f32 / 36.0f32;
+        let a = (-225.0 + frac * 270.0).to_radians();
+        let d = vec2(a.cos(), a.sin());
+        let long = i % 6 == 0;
+        g.line_segment(
+            [
+                centre + d * (ring - if long { 8.0 } else { 4.0 }),
+                centre + d * ring,
+            ],
+            Stroke::new(1.0, if long { DIM } else { FAINT }),
+        );
+    }
+    for (frac, label) in [
+        (0.0, "-5k"),
+        (0.125, "-1k"),
+        (0.25, "-100"),
+        (0.5, "0"),
+        (0.75, "100"),
+        (0.875, "1k"),
+        (1.0, "5k"),
+    ] {
+        let a = (-225.0f32 + frac * 270.0).to_radians();
+        let p = centre + vec2(a.cos(), a.sin()) * (ring + 13.0);
+        g.text(p, Align2::CENTER_CENTER, label, FontId::monospace(8.0), DIM);
+    }
+    let norm = face.insert.kind.params()[fs::FREQUENCY].to_norm(face.value(fs::FREQUENCY));
+    let a = (-225.0 + norm * 270.0).to_radians();
+    let d = vec2(a.cos(), a.sin());
+    g.line_segment(
+        [centre + d * 56.0, centre + d * (ring - 9.0)],
+        Stroke::new(2.5, FILTER_TEAL),
+    );
+    let info = face.insert.kind.params()[fs::FREQUENCY];
+    let cell = Rect::from_center_size(centre + vec2(0.0, 6.0), vec2(140.0, 96.0));
+    let cfg = crate::daw_knob::DawKnobConfig {
+        id: ui.scope_id().with(("fs_frequency",)),
+        label: "",
+        help_id: "",
+        style: crate::daw_knob::DawKnobStyle::Continuous,
+        min: info.min,
+        max: info.max,
+        default: info.default,
+        log: false,
+        bipolar: true,
+        accent: true,
+        unit: "",
+        diameter: 56.0,
+    };
+    let value = face.value(fs::FREQUENCY);
+    let res = crate::daw_knob::draw_with_readout(ui, &g, cell, cfg, value, |v| {
+        if v.abs() >= 1000.0 {
+            format!("{:+.2} kHz", v / 1000.0)
+        } else {
+            format!("{:+.1} Hz", v)
+        }
+    });
+    if face.editable(fs::FREQUENCY) && res.changed {
+        face.edit(fs::FREQUENCY, res.value, !res.response.dragged());
+    }
+    g.text(
+        pos2(centre.x, rect.top() + 8.0),
+        Align2::CENTER_TOP,
+        tr("Frequency"),
+        FontId::proportional(10.0),
+        DIM,
+    );
+    // Lin / Exp.
+    let seg = 60.0;
+    let y = rect.bottom() - 26.0;
+    for (i, name) in [tr("Lin"), tr("Exp")].into_iter().enumerate() {
+        let r = Rect::from_min_size(
+            pos2(rect.center().x - seg + i as f32 * seg, y),
+            vec2(seg, 21.0),
+        );
+        let active = (face.value(fs::EXP) >= 0.5) == (i == 1);
+        let resp = ui.interact(r, ui.scope_id().with(("fs_exp", i)), Sense::click());
+        ui.painter().rect_filled(
+            r,
+            CornerRadius::same(3),
+            if active {
+                FILTER_TEAL.gamma_multiply(0.55)
+            } else {
+                theme::CARD_BG
+            },
+        );
+        ui.painter().rect_stroke(
+            r,
+            CornerRadius::same(3),
+            theme::BORDER_STROKE,
+            StrokeKind::Inside,
+        );
+        ui.painter().text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            name,
+            FontId::proportional(9.5),
+            if active { TXT } else { DIM },
+        );
+        if resp.clicked() && !active && face.editable(fs::EXP) {
+            face.edit(fs::EXP, i as f32, true);
+        }
+    }
+}
+
+/// The LFO waveform as Symmetry and Smooth shape it.
+fn lfo_display(ui: &mut Ui, face: &mut RigFace<'_>) {
+    use prowave_engine::freq_shifter_idx as fs;
+    let (rect, _) = ui.allocate_exact_size(vec2(116.0, 66.0), Sense::hover());
+    let g = ui.painter_at(rect);
+    g.rect_filled(rect, 3.0, theme::CANVAS_BG);
+    g.rect_stroke(rect, 3.0, theme::BORDER_STROKE, StrokeKind::Inside);
+    let symmetry = face.value(fs::LFO_SYMMETRY);
+    let smooth = face.value(fs::LFO_SMOOTH);
+    let pts: Vec<Pos2> = (0..=72)
+        .map(|i| {
+            let p = i as f32 / 72.0;
+            let p = (p * 2.0).fract();
+            let rise = (1.0 + symmetry) * 0.5;
+            let t = if p < rise {
+                p / rise.max(1.0e-6)
+            } else {
+                1.0 - (p - rise) / (1.0 - rise).max(1.0e-6)
+            };
+            let tri = 2.0 * t.clamp(0.0, 1.0) - 1.0;
+            let sine = (std::f32::consts::TAU * p).sin();
+            let v = tri + (sine - tri) * smooth;
+            pos2(
+                rect.left() + rect.width() * i as f32 / 72.0,
+                rect.center().y - v * rect.height() * 0.38,
+            )
+        })
+        .collect();
+    g.line_segment(
+        [
+            pos2(rect.left(), rect.center().y),
+            pos2(rect.right(), rect.center().y),
+        ],
+        Stroke::new(1.0, theme::GRID_LINE),
+    );
+    g.add(Shape::line(pts, Stroke::new(1.6, theme::ACCENT_CYAN)));
 }
 
 /// Lemon Soft Clipper: soft-clipping knee transfer curve + clipped sine scope.
@@ -5008,6 +5544,7 @@ mod tests {
             FxKind::Amp,
             FxKind::Reverb,
             FxKind::Plumbline,
+            FxKind::FreqShifter,
         ];
         let mut p = Project::empty();
         p.tracks[0].inserts = kinds.iter().copied().map(Insert::new).collect();
@@ -5027,6 +5564,32 @@ mod tests {
             );
             assert_eq!(s.mixer.fx_window, Some((0, slot)));
         }
+    }
+
+    #[test]
+    fn the_frequency_shifter_window_draws_its_six_sections() {
+        let mut p = Project::empty();
+        p.tracks[0].inserts = vec![Insert::new(FxKind::FreqShifter)];
+        p.tracks[0].inserts[0].params[prowave_engine::freq_shifter_idx::MODE] = 3.0;
+        p.tracks[0].inserts[0].params[prowave_engine::freq_shifter_idx::EXP] = 1.0;
+        let mut s = UiState::new();
+        s.mixer.fx_window = Some((0, 0));
+        let meters = Meters::default();
+        let out = std::env::var_os("PROWAVE_UI_PNG_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join("shot_frequency_shifter.png");
+        crate::ui_test::render_png(
+            980.0,
+            1000.0,
+            1.5,
+            WIN_BG,
+            |ui| show(ui.ctx(), &mut p, &mut s, &meters),
+            &out,
+        )
+        .unwrap();
+        assert!(std::fs::metadata(&out).unwrap().len() > 5_000);
+        assert_eq!(p.tracks[0].inserts[0].params[0], 3.0);
     }
 
     #[test]

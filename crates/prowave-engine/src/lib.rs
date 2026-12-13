@@ -142,8 +142,8 @@ pub use crate::flex_pitch_dsp::{
 };
 pub use crate::freq_shifter::FreqShifterNode;
 pub use crate::fx::{
-    eq_band_response_db, eq_idx, eq_response_db, response_db, Chain, Fx, FxKind, ParamInfo, Pdc,
-    AMP_CABS, AMP_MODELS, EQ_BANDS, MAX_FX_PARAMS, MAX_INSERTS,
+    eq_band_response_db, eq_idx, eq_response_db, freq_shifter_idx, response_db, Chain, Fx, FxKind,
+    ParamInfo, Pdc, AMP_CABS, AMP_MODELS, EQ_BANDS, MAX_FX_PARAMS, MAX_INSERTS,
 };
 pub use crate::lookout::{
     ink, lookout, Canvas, Fft, InkSettings, LookoutMap, PitchScale, INK_FFT, INK_HOP,

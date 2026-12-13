@@ -102,6 +102,8 @@ pub struct MixerView {
     pub show_marbble_inst: Option<usize>,
     pub show_studio_inst: Option<usize>,
     pub show_deepwater: Option<usize>,
+    /// Requests opening the Sampler / Quick Sampler editor window for a track.
+    pub show_sampler: Option<usize>,
     pub simple_instrument: Option<u64>,
     /// The Automation editor window.
     pub auto_editor: crate::automation::AutoEditor,
@@ -157,6 +159,7 @@ impl Default for MixerView {
             show_marbble_inst: None,
             show_studio_inst: None,
             show_deepwater: None,
+            show_sampler: None,
             simple_instrument: None,
             auto_editor: Default::default(),
             sends_on_faders: None,
@@ -1048,8 +1051,10 @@ impl MixerView {
             self.show_deepwater = Some(i);
         } else if track.bass808.is_some() {
             self.show_bass808 = Some(i);
-        } else if track.epiano.is_some() || track.sampler.is_some() || track.soundfont.is_some() {
+        } else if track.epiano.is_some() || track.soundfont.is_some() {
             self.simple_instrument = Some(track.live_cells.id());
+        } else if track.sampler.is_some() {
+            self.show_sampler = Some(i);
         } else {
             return false;
         }

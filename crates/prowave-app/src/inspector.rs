@@ -880,6 +880,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
     g.rect_filled(panel, 0.0, PANEL_BG);
     let left = panel.left();
     let w = panel.width();
+    let mut edit_sampler = None;
 
     let label_col_w = (w * 0.44).clamp(112.0, 150.0);
     let label_right = left + label_col_w - 6.0;
@@ -2875,6 +2876,10 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                                                         );
                                                     }
                                                     ui.separator();
+                                                    if ui.button(tr("Edit Sampler…")).clicked() {
+                                                        edit_sampler = Some(ti);
+                                                        ui.close();
+                                                    }
                                                     if ui.button(tr("Remove Sampler")).clicked() {
                                                         p.tracks[ti].sampler = None;
                                                         ui.close();
@@ -3254,6 +3259,9 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
     if s.inspector.pending_song_change && !ui.input(|i| i.pointer.any_down()) {
         s.inspector.pending_song_change = false;
         p.song_rev += 1;
+    }
+    if let Some(ti) = edit_sampler {
+        s.show_sampler = Some(ti);
     }
 }
 

@@ -1798,6 +1798,10 @@ fn drums_doc(d: &crate::drum_kit::DrumsUse) -> prowave_project::DrumsDoc {
                 level_db: p.settings.level_db,
                 pan: p.settings.pan,
                 choke: p.settings.choke,
+                input_note: p.settings.input_note,
+                output_note: p.settings.output_note,
+                mute: p.settings.mute,
+                solo: p.settings.solo,
                 sample: p.sample.as_ref().map(|s| s.to_string_lossy().into_owned()),
             })
             .collect(),
@@ -1823,6 +1827,10 @@ fn drums_of(t: &TrackDoc) -> Option<crate::drum_kit::DrumsUse> {
             level_db: saved.level_db,
             pan: saved.pan,
             choke: saved.choke,
+            input_note: saved.input_note,
+            output_note: saved.output_note,
+            mute: saved.mute,
+            solo: saved.solo,
         }
         .clamped();
         pad.sample = saved
@@ -1852,7 +1860,91 @@ fn sampler_doc(s: &crate::model::SamplerUse) -> prowave_project::SamplerDoc {
             _ => None,
         },
         params: s.params.to_vec(),
+        view: sampler_view_doc(&s.view),
     }
+}
+
+/// The Sampler window's choices as the project file writes them.
+fn sampler_view_doc(v: &crate::model::SamplerView) -> prowave_project::SamplerViewDoc {
+    use prowave_engine::sampler::{LoopMode, SamplerMode};
+    prowave_project::SamplerViewDoc {
+        mode: match v.mode {
+            SamplerMode::Classic => "classic",
+            SamplerMode::OneShot => "one-shot",
+            SamplerMode::Slice => "slice",
+            SamplerMode::Recorder => "recorder",
+        }
+        .into(),
+        root_key: v.root_key,
+        tune_cents: v.tune_cents,
+        start: v.start,
+        end: v.end,
+        fade_in: v.fade_in,
+        fade_out: v.fade_out,
+        loop_start: v.loop_start,
+        loop_end: v.loop_end,
+        loop_mode: match v.loop_mode {
+            LoopMode::NoLoop => "no-loop",
+            LoopMode::OneShot => "one-shot",
+            LoopMode::Continuous => "continuous",
+            LoopMode::Sustain => "sustain",
+        }
+        .into(),
+        snap: ["off", "zero-x", "beat", "grid"]
+            .get(v.snap)
+            .copied()
+            .unwrap_or("zero-x")
+            .into(),
+        zoom: v.zoom,
+        detail: v.detail,
+        slice_key: v.slice_key,
+        sensitivity: v.sensitivity,
+        reverse: v.reverse,
+        follow_tempo: v.follow_tempo,
+        speed: v.speed,
+    }
+}
+
+/// The Sampler window's choices from a project file (unknown names are the defaults).
+fn sampler_view_of(d: &prowave_project::SamplerViewDoc) -> crate::model::SamplerView {
+    use crate::model::SamplerView;
+    let mode = match d.mode.as_str() {
+        "one-shot" => prowave_engine::sampler::SamplerMode::OneShot,
+        "slice" => prowave_engine::sampler::SamplerMode::Slice,
+        "recorder" => prowave_engine::sampler::SamplerMode::Recorder,
+        _ => prowave_engine::sampler::SamplerMode::Classic,
+    };
+    let loop_mode = match d.loop_mode.as_str() {
+        "one-shot" => prowave_engine::sampler::LoopMode::OneShot,
+        "continuous" => prowave_engine::sampler::LoopMode::Continuous,
+        "sustain" => prowave_engine::sampler::LoopMode::Sustain,
+        _ => prowave_engine::sampler::LoopMode::NoLoop,
+    };
+    let snap = ["off", "zero-x", "beat", "grid"]
+        .iter()
+        .position(|s| *s == d.snap)
+        .unwrap_or(1);
+    SamplerView {
+        mode,
+        root_key: d.root_key,
+        tune_cents: d.tune_cents,
+        start: d.start,
+        end: d.end,
+        fade_in: d.fade_in,
+        fade_out: d.fade_out,
+        loop_start: d.loop_start,
+        loop_end: d.loop_end,
+        loop_mode,
+        snap,
+        zoom: d.zoom,
+        detail: d.detail,
+        slice_key: d.slice_key,
+        sensitivity: d.sensitivity,
+        reverse: d.reverse,
+        follow_tempo: d.follow_tempo,
+        speed: d.speed,
+    }
+    .clamped()
 }
 
 /// The Sampler a saved track plays: nothing for an unknown kind or an empty path; the dials are
@@ -1885,6 +1977,7 @@ fn sampler_of(t: &TrackDoc) -> Option<crate::model::SamplerUse> {
     Some(crate::model::SamplerUse {
         source,
         params: prowave_engine::sampler::clamp(params),
+        view: sampler_view_of(&d.view),
     })
 }
 
@@ -3537,6 +3630,16 @@ pub(crate) mod tests {
                 looped: true,
             },
             params: dials,
+            view: crate::model::SamplerView {
+                mode: prowave_engine::sampler::SamplerMode::Slice,
+                root_key: 48,
+                start: 0.1,
+                end: 0.9,
+                loop_mode: prowave_engine::sampler::LoopMode::Sustain,
+                snap: 3,
+                detail: true,
+                ..Default::default()
+            },
         });
         let (mut doc, _) = to_doc(&p);
         let saved = doc.tracks[0].sampler.clone().expect("saved");
@@ -3549,8 +3652,28 @@ pub(crate) mod tests {
             ),
             ("audio", "/s/pad.wav", 48, true)
         );
+        assert_eq!(
+            (
+                saved.view.mode.as_str(),
+                saved.view.snap.as_str(),
+                saved.view.loop_mode.as_str(),
+                saved.view.detail
+            ),
+            ("slice", "grid", "sustain", true)
+        );
         let (q, _) = from_doc(&doc, Path::new("."), &egui::Context::default());
         assert_eq!(q.tracks[0].sampler, p.tracks[0].sampler);
+        let view = &q.tracks[0].sampler.as_ref().unwrap().view;
+        assert_eq!(view.mode, prowave_engine::sampler::SamplerMode::Slice);
+        assert!((view.start - 0.1).abs() < 1e-6 && (view.end - 0.9).abs() < 1e-6);
+        // An unknown name in the view is the default.
+        doc.tracks[0].sampler.as_mut().unwrap().view.mode = "warp".into();
+        let (odd, _) = from_doc(&doc, Path::new("."), &egui::Context::default());
+        assert_eq!(
+            odd.tracks[0].sampler.as_ref().unwrap().view.mode,
+            prowave_engine::sampler::SamplerMode::Classic
+        );
+        doc.tracks[0].sampler.as_mut().unwrap().view.mode = "slice".into();
         let source = SamplerSource::SoundFont {
             path: "/s/keys.sf2".into(),
             preset: Some((2, 15)),
@@ -3638,6 +3761,10 @@ pub(crate) mod tests {
                     level_db: 1e9,
                     pan: 5.0,
                     choke: 200,
+                    input_note: 0,
+                    output_note: 0,
+                    mute: false,
+                    solo: false,
                     sample: Some("/x.wav".into()),
                 },
                 prowave_project::PadDoc {

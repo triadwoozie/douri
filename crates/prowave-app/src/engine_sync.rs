@@ -151,6 +151,10 @@ struct SamplerJob {
     source: crate::sampler_load::SamplerSource,
     /// The dials it was built with.
     params: [f32; prowave_engine::sampler::PARAMS],
+    /// The window's wave markers it was built with.
+    view: crate::model::SamplerView,
+    /// The project tempo, for a view that follows it.
+    tempo: f32,
     rx: Option<std::sync::mpsc::Receiver<Result<prowave_engine::sampler::Sampler, String>>>,
     ready: Option<prowave_engine::sampler::Sampler>,
     /// It could not be loaded: not tried again until the source changes.
@@ -1314,7 +1318,7 @@ impl EngineSync {
             // A Sampler wins over an Electric Piano and a SoundFont: it is loaded in the
             // background and handed over when ready; its dials move while it plays.
             if let Some(sampler) = t.sampler.as_ref().filter(|_| !external) {
-                if !self.sync_sampler(i, sampler) {
+                if !self.sync_sampler(i, sampler, p.tempo_at(0.0)) {
                     break;
                 }
                 self.forget_deepwater(i);
@@ -1931,12 +1935,12 @@ impl EngineSync {
     /// else loads the new instrument in the background and swaps it in when it is ready (the
     /// old instrument plays until then; one that cannot be loaded is logged and the old one
     /// stays). Returns false when the engine's queue was full.
-    fn sync_sampler(&mut self, i: usize, want: &SamplerUse) -> bool {
+    fn sync_sampler(&mut self, i: usize, want: &SamplerUse, tempo: f32) -> bool {
         if self.samplers.len() <= i {
             self.samplers.resize(i + 1, None);
         }
         if let Some(sent) = &self.samplers[i] {
-            if sent.source == want.source {
+            if sent.source == want.source && sent.view == want.view {
                 self.sampler_jobs.remove(&i);
                 if sent.params != want.params {
                     let cmd = Command::SetSamplerParams {
@@ -1951,19 +1955,22 @@ impl EngineSync {
                 return true;
             }
         }
-        if !self
-            .sampler_jobs
-            .get(&i)
-            .is_some_and(|j| j.source == want.source)
-        {
+        if !self.sampler_jobs.get(&i).is_some_and(|j| {
+            j.source == want.source
+                && j.view == want.view
+                && j.params == want.params
+                && j.tempo == tempo
+        }) {
             let (tx, rx) = std::sync::mpsc::channel();
-            let (source, params) = (want.source.clone(), want.params);
+            let (source, params, view) = (want.source.clone(), want.params, want.view.clone());
             let sr = self.engine.sample_rate() as f32;
             let spawned = std::thread::Builder::new()
                 .name("sampler-load".into())
                 .spawn(move || {
-                    let loaded = crate::sampler_load::build_zones(&source)
-                        .map(|zones| prowave_engine::sampler::Sampler::new(zones, sr, params));
+                    let loaded = crate::sampler_load::build_zones(&source).map(|mut zones| {
+                        view.apply_with_tempo(&mut zones, tempo);
+                        prowave_engine::sampler::Sampler::new(zones, sr, params)
+                    });
                     let _ = tx.send(loaded);
                 });
             self.sampler_jobs.insert(
@@ -1971,6 +1978,8 @@ impl EngineSync {
                 SamplerJob {
                     source: want.source.clone(),
                     params: want.params,
+                    view: want.view.clone(),
+                    tempo,
                     rx: spawned.is_ok().then_some(rx),
                     ready: None,
                     failed: spawned.is_err(),
@@ -2006,7 +2015,7 @@ impl EngineSync {
             return true;
         };
         if let Some(sampler) = job.ready.take() {
-            let (source, params) = (job.source.clone(), job.params);
+            let (source, params, view) = (job.source.clone(), job.params, job.view.clone());
             let cmd = Command::SetTrackSoundFont {
                 track: i as u16,
                 player: Some(Box::new(SfPlayer::sampler(sampler))),
@@ -2017,7 +2026,11 @@ impl EngineSync {
                 self.sampler_jobs.remove(&i);
                 return false;
             }
-            self.samplers[i] = Some(SamplerUse { source, params });
+            self.samplers[i] = Some(SamplerUse {
+                source,
+                params,
+                view,
+            });
             if self.soundfonts.len() <= i {
                 self.soundfonts.resize(i + 1, None);
             }

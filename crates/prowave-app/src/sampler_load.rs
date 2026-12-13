@@ -389,6 +389,60 @@ pub fn error(path: &Path) -> Option<String> {
     errors().get(path).cloned()
 }
 
+/// What the Sampler window draws of a sample: its peaks (folded into [`PREVIEW_PEAKS`] bars)
+/// and its length.
+pub struct Preview {
+    pub sample: Arc<SampleData>,
+    pub peaks: Vec<f32>,
+    pub frames: usize,
+    pub sample_rate: u32,
+}
+
+/// The peaks a preview keeps: enough for a window's wave at any width.
+pub const PREVIEW_PEAKS: usize = 2048;
+
+/// The most previews kept, so opening many samples does not grow without end.
+const PREVIEW_CACHE: usize = 8;
+
+/// The sample at `path`, read once and kept for the window (a few of them; the oldest goes).
+pub fn preview(path: &Path) -> Option<Arc<Preview>> {
+    static PREVIEWS: OnceLock<Mutex<Vec<(PathBuf, Arc<Preview>)>>> = OnceLock::new();
+    let cache = PREVIEWS.get_or_init(|| Mutex::new(Vec::new()));
+    let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, preview)) = cache.iter().find(|(p, _)| p == path) {
+        return Some(preview.clone());
+    }
+    let sample = match read_sample(path) {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::warn!("sampler: {e}");
+            return None;
+        }
+    };
+    let frames = sample.frames.len();
+    let per = frames.div_ceil(PREVIEW_PEAKS).max(1);
+    let peaks = sample
+        .frames
+        .chunks(per)
+        .map(|chunk| {
+            chunk
+                .iter()
+                .fold(0.0f32, |m, f| m.max(f[0].abs().max(f[1].abs())))
+        })
+        .collect();
+    let preview = Arc::new(Preview {
+        sample_rate: sample.sample_rate,
+        frames,
+        peaks,
+        sample: Arc::new(sample),
+    });
+    if cache.len() >= PREVIEW_CACHE {
+        cache.remove(0);
+    }
+    cache.push((path.to_path_buf(), preview.clone()));
+    Some(preview)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;

@@ -34,16 +34,18 @@ pub const MAX_ZONES: usize = 4096;
 /// Number of dials.
 pub const PARAMS: usize = 3;
 
-/// The display and playback mode of the Sampler.
+/// The display and playback mode of the Sampler, as Quick Sampler's four buttons.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SamplerMode {
-    /// Standard chromatic pitched sampler instrument across keys.
+    /// Plays across the keys, loops, stops when the key comes up.
     #[default]
-    Instrument,
-    /// 4x4 drum pad layout (16 pads starting at MIDI note 36 / C1).
-    Pads,
-    /// Transient-sliced loop sample mapped across pads/keys.
-    Slices,
+    Classic,
+    /// Plays to its end from one key press.
+    OneShot,
+    /// Divided into slices, one per key.
+    Slice,
+    /// Records the input: the note plays the recording back.
+    Recorder,
 }
 
 /// Detects transient onset points in a mono or interleaved audio buffer.
@@ -243,6 +245,10 @@ pub struct Zone {
     /// The part of the sample that plays, in frames (`end` is exclusive).
     pub start: usize,
     pub end: usize,
+    /// Plays the part from its end back to its start.
+    pub reverse: bool,
+    /// A playback rate multiplier (1 is the sample's own rate).
+    pub speed: f32,
     /// Envelope times in seconds, and the sustain level 0 to 1.
     pub attack: f32,
     pub hold: f32,
@@ -278,6 +284,8 @@ impl Zone {
             loop_end: len,
             start: 0,
             end: len,
+            reverse: false,
+            speed: 1.0,
             attack: 0.0,
             hold: 0.0,
             decay: 0.0,
@@ -460,7 +468,12 @@ impl Sampler {
         };
         let tune = keys + cents / 100.0;
         let rate = f64::from(zone.sample.sample_rate.max(1)) / f64::from(sr);
-        let step = (2f64.powf(tune / 12.0) * rate).clamp(1e-4, 64.0);
+        let speed = if zone.speed.is_finite() {
+            f64::from(zone.speed.clamp(0.01, 16.0))
+        } else {
+            1.0
+        };
+        let step = (2f64.powf(tune / 12.0) * rate * speed).clamp(1e-4, 64.0);
         let v = (f32::from(vel) / 127.0).powf(1.6);
         let db = if zone.volume_db.is_finite() {
             zone.volume_db.clamp(-144.0, 24.0)
@@ -492,12 +505,19 @@ impl Sampler {
         let loops = matches!(zone.loop_mode, LoopMode::Continuous | LoopMode::Sustain)
             && zone.loop_end > zone.loop_start + 1
             && zone.loop_end <= zone.end;
+        // A reversed zone starts at its end (a hair inside) and plays down to its start; a loop
+        // cycles back from the loop start to the loop end.
+        let last = zone.end.max(zone.start + 1);
         self.voices[slot] = Voice {
             active: true,
             zone: z,
             key,
-            pos: zone.start as f64,
-            step,
+            pos: if zone.reverse {
+                (last.saturating_sub(1)) as f64
+            } else {
+                zone.start as f64
+            },
+            step: if zone.reverse { -step } else { step },
             gain_l: gain * angle.cos(),
             gain_r: gain * angle.sin(),
             stage: if attack > 0.0 {
@@ -601,6 +621,9 @@ impl Sampler {
                 if v.looping && j >= zone.loop_end as i64 {
                     let len = (zone.loop_end - zone.loop_start) as i64;
                     j = zone.loop_start as i64 + (j - zone.loop_end as i64) % len;
+                } else if v.looping && j < zone.loop_start as i64 {
+                    let len = (zone.loop_end - zone.loop_start) as i64;
+                    j = zone.loop_end as i64 - 1 - (zone.loop_start as i64 - j) % len;
                 }
                 if j >= zone.start as i64 && (j as usize) < zone.end.min(frames.len()) {
                     *slot = frames[j as usize];
@@ -619,10 +642,15 @@ impl Sampler {
             r += s[1] * v.gain_r * v.env;
             // On to the next frame; the loop, or the end.
             v.pos += v.step;
-            if v.looping && v.pos >= zone.loop_end as f64 {
+            if v.looping && v.step > 0.0 && v.pos >= zone.loop_end as f64 {
                 let len = (zone.loop_end - zone.loop_start) as f64;
                 v.pos = zone.loop_start as f64 + (v.pos - zone.loop_end as f64) % len;
-            } else if v.pos >= zone.end.min(frames.len()) as f64 {
+            } else if v.looping && v.step < 0.0 && v.pos < zone.loop_start as f64 {
+                let len = (zone.loop_end - zone.loop_start) as f64;
+                v.pos = zone.loop_end as f64 - 1.0 - (zone.loop_start as f64 - v.pos) % len;
+            } else if v.step < 0.0 && !v.looping && v.pos < zone.start as f64 {
+                v.active = false;
+            } else if v.step > 0.0 && v.pos >= zone.end.min(frames.len()) as f64 {
                 v.active = false;
             }
             v.age = v.age.saturating_add(1);
@@ -1076,6 +1104,54 @@ mod tests {
         let mut empty = Sampler::new(Vec::new(), SR, defaults());
         empty.note_on(60, 100);
         assert_eq!(empty.render(), (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_reversed_zone_plays_backwards_and_a_speed_multiplier_shortens_the_run() {
+        // A ramp from quiet to loud: forwards it rises, backwards it falls.
+        let frames: Vec<[f32; 2]> = (0..48_000)
+            .map(|i| {
+                let v = 0.1 + 0.5 * i as f32 / 48_000.0;
+                [v, v]
+            })
+            .collect();
+        let sample = Arc::new(SampleData::new(frames, SR as u32));
+        let mut forward = one(Zone::new(sample.clone()));
+        forward.note_on(60, 127);
+        let f = render(&mut forward, 0.1);
+        assert!(f[4_000] > f[100], "forwards it gets louder");
+        let mut z = Zone::new(sample.clone());
+        z.reverse = true;
+        let mut backward = one(z);
+        backward.note_on(60, 127);
+        let b = render(&mut backward, 0.1);
+        assert!(b[100] > b[4_000], "backwards it gets quieter");
+        // At twice the speed, half the sample plays before it ends.
+        let mut z = Zone::new(flat(0.5, 1.0));
+        z.speed = 2.0;
+        let mut fast = one(z);
+        fast.note_on(60, 127);
+        let x = render(&mut fast, 0.6);
+        assert_eq!(fast.active_voices(), 0);
+        assert!(rms(&x[..4_800]) > 0.05, "it played the first half");
+        assert!(rms(&x[(0.55 * SR) as usize..]) < 1e-6, "and ended there");
+    }
+
+    #[test]
+    fn a_reversed_continuous_loop_cycles_downwards() {
+        let mut z = Zone::new(sine(440.0, 0.5));
+        z.reverse = true;
+        z.loop_mode = LoopMode::Continuous;
+        z.loop_start = 4_800;
+        z.loop_end = 9_600;
+        let mut s = one(z);
+        s.note_on(60, 100);
+        let x = render(&mut s, 2.0);
+        assert!(
+            rms(&x[(1.5 * SR) as usize..]) > 0.05,
+            "it keeps sounding past the sample"
+        );
+        assert_eq!(s.active_voices(), 1);
     }
 
     #[test]

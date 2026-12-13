@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 use crate::pattern::{drummer_notes, BarSpec, DrumStyle, DrummerParams, PatternParams};
 use egui::Color32;
+use prowave_engine::sampler::{LoopMode, Zone};
 use prowave_engine::AudioFile;
 use std::sync::{Arc, OnceLock};
 
@@ -1042,14 +1043,205 @@ pub struct Track {
 pub struct SamplerUse {
     pub source: crate::sampler_load::SamplerSource,
     pub params: [f32; prowave_engine::sampler::PARAMS],
+    /// What the Sampler window's wave and controls say about the zones (see [`SamplerView`]).
+    pub view: SamplerView,
 }
 
 impl SamplerUse {
     /// A Sampler for `source` with the dials at their start values.
     pub fn new(source: crate::sampler_load::SamplerSource) -> Self {
+        let mut view = SamplerView::default();
+        if let crate::sampler_load::SamplerSource::Audio { root, looped, .. } = &source {
+            view.root_key = (*root).min(127);
+            view.loop_mode = if *looped {
+                LoopMode::Continuous
+            } else {
+                LoopMode::NoLoop
+            };
+        }
         Self {
             source,
             params: prowave_engine::sampler::defaults(),
+            view,
+        }
+    }
+}
+
+/// How a track's Sampler plays its zones: the Quick Sampler window's upper section and the
+/// controls under it. The zones themselves are built by `sampler_load.rs` from `SamplerUse`;
+/// these are the few choices that overlay them (see `sampler_ui::apply`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SamplerView {
+    /// The four modes above the waveform: Classic, One Shot, Slice, Recorder.
+    pub mode: prowave_engine::sampler::SamplerMode,
+    /// The key the sample sounds at in Classic and One Shot mode.
+    pub root_key: u8,
+    /// Tuning of the root key, in cents.
+    pub tune_cents: f32,
+    /// The start and end of the part that plays, as fractions of the sample.
+    pub start: f32,
+    pub end: f32,
+    /// Fade in and fade out lengths, 0 to 1 of the part that plays.
+    pub fade_in: f32,
+    pub fade_out: f32,
+    /// The loop, as fractions of the sample, and its mode.
+    pub loop_start: f32,
+    pub loop_end: f32,
+    pub loop_mode: prowave_engine::sampler::LoopMode,
+    /// The Snap menu: 0 Off, 1 Zero-X, 2 Beat, 3 Grid.
+    pub snap: usize,
+    /// The waveform's vertical zoom, 0 (default) to 1 (tallest).
+    pub zoom: f32,
+    /// The Sub view under the wave buttons: Main or Detail.
+    pub detail: bool,
+    /// The slice key the first slice is mapped to in Slice mode.
+    pub slice_key: u8,
+    /// The top of the Slice page's transient sensitivity.
+    pub sensitivity: f32,
+    /// Plays the part from its end back to its start (the Playback button's Reverse).
+    pub reverse: bool,
+    /// Retunes the sample's rate to the project tempo (the Follow Tempo button).
+    pub follow_tempo: bool,
+    /// The playback rate multiplier (the Speed field).
+    pub speed: f32,
+}
+
+impl Default for SamplerView {
+    fn default() -> Self {
+        Self {
+            mode: prowave_engine::sampler::SamplerMode::Classic,
+            root_key: 60,
+            tune_cents: 0.0,
+            start: 0.0,
+            end: 1.0,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            loop_start: 0.0,
+            loop_end: 1.0,
+            loop_mode: prowave_engine::sampler::LoopMode::NoLoop,
+            snap: 1,
+            zoom: 0.0,
+            detail: false,
+            slice_key: 36,
+            sensitivity: 0.65,
+            reverse: false,
+            follow_tempo: false,
+            speed: 1.0,
+        }
+    }
+}
+
+impl SamplerView {
+    /// The view of `source`'s zones as they were built (an audio source's root and loop, and
+    /// the start, end and loop of its first zone).
+    pub fn from_source(source: &crate::sampler_load::SamplerSource, zones: &[Zone]) -> Self {
+        let mut view = Self::default();
+        if let crate::sampler_load::SamplerSource::Audio { root, looped, .. } = source {
+            view.root_key = (*root).min(127);
+            if *looped {
+                view.loop_mode = LoopMode::Continuous;
+            }
+        }
+        if let Some(z) = zones.first() {
+            let frames = z.sample.frames.len().max(1) as f32;
+            view.start = z.start as f32 / frames;
+            view.end = z.end as f32 / frames;
+            view.loop_start = z.loop_start as f32 / frames;
+            view.loop_end = z.loop_end as f32 / frames;
+            view.root_key = z.root_key;
+            view.tune_cents = z.tune_cents;
+            view.loop_mode = z.loop_mode;
+        }
+        view
+    }
+
+    /// `view` clamped into what the window allows (a project file can hold anything).
+    pub fn clamped(mut self) -> Self {
+        let frac = |x: f32| {
+            if x.is_finite() {
+                x.clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        };
+        self.root_key = self.root_key.min(127);
+        self.tune_cents = if self.tune_cents.is_finite() {
+            self.tune_cents.clamp(-4800.0, 4800.0)
+        } else {
+            0.0
+        };
+        self.start = frac(self.start);
+        self.end = frac(self.end).max(self.start);
+        self.fade_in = frac(self.fade_in).min(1.0 - self.start);
+        self.fade_out = frac(self.fade_out).min(1.0 - self.end.max(self.start));
+        self.loop_start = frac(self.loop_start);
+        self.loop_end = frac(self.loop_end).max(self.loop_start);
+        self.snap = self.snap.min(3);
+        self.zoom = frac(self.zoom);
+        self.slice_key = self.slice_key.min(127);
+        self.sensitivity = if self.sensitivity.is_finite() {
+            self.sensitivity.clamp(0.05, 1.0)
+        } else {
+            0.65
+        };
+        self.speed = if self.speed.is_finite() {
+            self.speed.clamp(0.25, 4.0)
+        } else {
+            1.0
+        };
+        self
+    }
+
+    /// Applies the view's choices to the zones an instrument was built with: the mode's loop
+    /// and one-shot behaviour, the root key and tuning, the start, end, fades and loop.
+    pub fn apply(&self, zones: &mut [Zone]) {
+        self.apply_with_tempo(zones, 0.0);
+    }
+
+    /// [`SamplerView::apply`], with the project tempo for a view that follows it (the sample's
+    /// loop is taken as one bar, so its speed is the project tempo over the sample's own).
+    pub fn apply_with_tempo(&self, zones: &mut [Zone], tempo: f32) {
+        for z in zones.iter_mut() {
+            let frames = z.sample.frames.len();
+            // A single zone across the whole keyboard is the one the view's sample markers
+            // describe; a multisampled instrument keeps its own start, end and root.
+            let whole = z.key_low == 0 && z.key_high == 127;
+            if frames > 2 && whole {
+                let at = |f: f32| ((f.clamp(0.0, 1.0) * frames as f32) as usize).min(frames - 1);
+                z.start = at(self.start);
+                z.end = at(self.end).max(z.start + 1).min(frames);
+                // A fade is an envelope: the attack and release of the part that plays.
+                if z.end > z.start {
+                    let sr = z.sample.sample_rate.max(1) as f32;
+                    let fade = |f: f32| (f.clamp(0.0, 1.0) * (z.end - z.start) as f32) / sr;
+                    z.attack = z.attack.max(fade(self.fade_in));
+                    z.release = z.release.max(fade(self.fade_out));
+                }
+                z.root_key = self.root_key;
+                z.tune_cents = self.tune_cents;
+                z.reverse = self.reverse;
+                // Follow Tempo retunes the sample to the project: it is taken as being at the
+                // project's own audio rate of 120 BPM, so the speed scales with the tempo.
+                z.speed = if self.follow_tempo && tempo > 0.0 {
+                    (tempo / 120.0).clamp(0.25, 4.0)
+                } else {
+                    self.speed.clamp(0.25, 4.0)
+                };
+                z.loop_mode = match self.mode {
+                    prowave_engine::sampler::SamplerMode::Classic => self.loop_mode,
+                    prowave_engine::sampler::SamplerMode::OneShot
+                    | prowave_engine::sampler::SamplerMode::Slice
+                    | prowave_engine::sampler::SamplerMode::Recorder => LoopMode::OneShot,
+                };
+                if matches!(z.loop_mode, LoopMode::Continuous | LoopMode::Sustain) {
+                    let lo = ((self.loop_start * frames as f32) as usize).min(frames - 1);
+                    let hi = (((self.loop_end * frames as f32) as usize).max(lo + 2)).min(frames);
+                    if hi > lo + 1 {
+                        z.loop_start = lo;
+                        z.loop_end = hi;
+                    }
+                }
+            }
         }
     }
 }

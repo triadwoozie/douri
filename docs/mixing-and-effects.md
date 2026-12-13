@@ -74,7 +74,7 @@ Select a track and open **Channel Strip Presets** in the Inspector. Save the str
 
 Start with a filter: cut lows to remove rumble on a vocal or cut highs to tame a bright return. For a single harsh frequency, narrow a bell band and move it until you hear the problem clearly, then cut it. Use wide, small moves for tone. Keep an eye on the output meter after boosting several bands.
 
-In **EQ Curve**, select **1073** for the vintage shelf and bell voicing, or **Pultec** for passive boost and attenuation controls. The **Dynamic EQ** controls let a band cut only when its key signal crosses the threshold. Choose **Internal** for the strip itself or a bus in **Side Chain**. A bus with no signal will not trigger a cut.
+In **EQ Curve**, select **Vintage** for the classic shelf and bell voicing, or **Passive** for passive boost and attenuation controls. The **Dynamic EQ** controls let a band cut only when its key signal crosses the threshold. Choose **Internal** for the strip itself or a bus in **Side Chain**. A bus with no signal will not trigger a cut.
 
 ### Compressor
 

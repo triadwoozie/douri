@@ -561,6 +561,63 @@ pub struct SamplerDoc {
     pub soundfont_preset: Option<(u16, u8)>,
     /// The dials (Level, Attack, Release).
     pub params: Vec<f32>,
+    /// The Sampler window's sample markers, mode and controls (see `SamplerViewDoc`).
+    pub view: SamplerViewDoc,
+}
+
+/// A Sampler window's choices in a project file: how the sample is played and edited.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct SamplerViewDoc {
+    /// `classic`, `one-shot`, `slice` or `recorder`.
+    pub mode: String,
+    pub root_key: u8,
+    pub tune_cents: f32,
+    pub start: f32,
+    pub end: f32,
+    pub fade_in: f32,
+    pub fade_out: f32,
+    pub loop_start: f32,
+    pub loop_end: f32,
+    /// `no-loop`, `one-shot`, `continuous` or `sustain`.
+    pub loop_mode: String,
+    /// `off`, `zero-x`, `beat` or `grid`.
+    pub snap: String,
+    pub zoom: f32,
+    pub detail: bool,
+    pub slice_key: u8,
+    pub sensitivity: f32,
+    /// Plays the part backwards (the Playback button's Reverse).
+    pub reverse: bool,
+    /// Retunes the sample to the project tempo (the Follow Tempo button).
+    pub follow_tempo: bool,
+    /// The playback rate multiplier (the Speed field).
+    pub speed: f32,
+}
+
+impl Default for SamplerViewDoc {
+    fn default() -> Self {
+        Self {
+            mode: "classic".into(),
+            root_key: 60,
+            tune_cents: 0.0,
+            start: 0.0,
+            end: 1.0,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            loop_start: 0.0,
+            loop_end: 1.0,
+            loop_mode: "no-loop".into(),
+            snap: "zero-x".into(),
+            zoom: 0.0,
+            detail: false,
+            slice_key: 36,
+            sensitivity: 0.65,
+            reverse: false,
+            follow_tempo: false,
+            speed: 1.0,
+        }
+    }
 }
 
 /// A track's Deepwater in a project file: the one-shot it plays (empty: the synthesized voice)
@@ -591,6 +648,12 @@ pub struct PadDoc {
     pub level_db: f32,
     pub pan: f32,
     pub choke: u8,
+    /// The MIDI note that plays the pad (0: its key in the 36–51 range).
+    pub input_note: u8,
+    /// The MIDI note the pad is meant to play on (0: the same as `input_note`).
+    pub output_note: u8,
+    pub mute: bool,
+    pub solo: bool,
     /// The sample file of a `Sample` pad.
     pub sample: Option<String>,
 }

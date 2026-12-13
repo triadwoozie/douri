@@ -16,6 +16,22 @@ The same **Sampler** menu loads `.exs` instruments or opens an audio file in the
 
 Choose **Sampler > Load Multisample Instrument…** to bring the zones into the editable Sampler. Dōri reads `.sf2`, `.akp` keygroups, `.pgm` 64-pad programs in the 1.00/1.01 layout, `.xpm` programs, and `.gig` instruments with embedded PCM. For E-Mu `.sbk` and `.ebk` banks, Dōri accepts supported RIFF SoundFont layouts with embedded samples. Keep the linked audio alongside `.akp`, `.pgm`, and `.xpm` files. The import uses the first playable bank preset or instrument when none is specified. Hardware ROM samples, other E-Mu bank layouts, compressed GIG waves, and GIG extension files are not supported.
 
+### Edit a sample in the Sampler
+
+Click the filled **Sampler** slot, or choose **Edit Sampler…** in the instrument menu, to open the Sampler window. The mode row picks how the sample is mapped. **Classic** stretches one sample across the keys with a loop; **One Shot** plays it to its end on every key; **Slice** cuts it at its transients and maps each slice to a key; **Recorder** plays a recording made on the track. The four modes share the same controls; the ones a mode does not use (a loop in One Shot, for example) are greyed out.
+
+Under the mode row, the sample row shows the file name with **‹ ›** arrows that step through the other audio files in its folder. **Load Sample…** opens another file, **Zoom** makes the waveform taller, and **Snap** rounds the handles to a zero crossing, a beat, or the visible grid. Click a file in the waveform to audition it, and double-click to reset the start and end handles.
+
+The waveform shows the sample's peaks. Drag the blue **S** and **E** handles to set start and end, the amber handles to set **Loop Start** and **Loop End**, and the shaded band to see the loop. In Slice mode the detected slices appear as numbered lines. Under the waveform the **Main** view sets **Start**, **End**, **Fade In**, **Fade Out**, **Loop Start**, and **Loop End** as percentages; the **Detail** view adds the **Loop** mode and the **Level**, **Attack**, **Release**, and **Tune** controls. In Slice mode, **Sensitivity** changes how many transients are found, **Root Key** maps the first slice, and each slice key button auditions its slice.
+
+The bottom strip holds the sample's **Root Key**, **Cents**, and **Tune**. **Playback** switches between **Forward** and **Reverse**. Turn on **Follow Tempo** to retune the playback rate to the project tempo, or type a **Speed** multiplier when it is off. Changes apply to the instrument on the track as you make them.
+
+### Play a drum kit in the Drum Machine
+
+A track loaded with **Drum Machine** opens a 4×4 pad grid, one page at a time. Click a pad to audition it; press **M** or **S** on a pad to mute or solo it. The bar under the pads opens the pad controls. **Kit Controls** selects the whole kit, where **Load Kit Folder…** loads a folder of one-shots onto the pads and **Reset Kit** returns the pads to their factory sounds.
+
+With a pad selected, open **Q-Sampler Main** to see its wave with the same **Snap** and **Zoom** controls as the Sampler, plus **Root Key:**, **Playback:**, and **Tune:**. **Q-Sampler Detail** sets the pad's playback **Length**, **Tone**, and envelope. **Pad Controls** sets **Input Note**, **Output Note** (or **Same**), **Tune**, the **Choke Group**, and its **Send**, **Pan**, and **Level** on the track. **Reset Pad** and **Clear Sample** restore or empty the selected pad.
+
 ### Built-in synths and studio instruments
 
 Choose **Alchemist** in the instrument slot and click the filled slot to open it. It has additive, spectral, granular, and virtual-analog sources. Drag the X/Y performance pads while playing to hear the patch's assigned modulation. Use the modulation matrix to route sources to parameters. **Import .logicx Patch…** reads supported Alchemist settings and routes from a project bundle. Check the import report and audition the patch, especially if it depends on external samples.

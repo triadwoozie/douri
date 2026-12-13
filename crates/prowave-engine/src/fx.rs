@@ -657,11 +657,67 @@ const LEMON_REVERB_PARAMS: [ParamInfo; 5] = [
     p("Predelay", 0.0, 200.0, 20.0, "ms"),
     p("Mix", 0.0, 1.0, 0.35, ""),
 ];
-const FREQ_SHIFTER_PARAMS: [ParamInfo; 4] = [
-    p("Frequency", -5000.0, 5000.0, 100.0, "Hz"),
+/// Frequency shifter / ring modulator parameters, in the order of the interface's sections:
+/// mode, oscillator, delay, envelope follower, LFO, output.
+pub mod freq_shifter_idx {
+    pub const MODE: usize = 0;
+    pub const FREQUENCY: usize = 1;
+    pub const EXP: usize = 2;
+    pub const ENV_TO_FREQ: usize = 3;
+    pub const LFO_TO_FREQ: usize = 4;
+
+    pub const DELAY_TIME: usize = 5;
+    pub const DELAY_SYNC: usize = 6;
+    pub const DELAY_LEVEL: usize = 7;
+    pub const DELAY_LOW_CUT: usize = 8;
+    pub const DELAY_HIGH_CUT: usize = 9;
+
+    pub const ENV_POWER: usize = 10;
+    pub const ENV_SENS: usize = 11;
+    pub const ENV_ATTACK: usize = 12;
+    pub const ENV_DECAY: usize = 13;
+
+    pub const LFO_POWER: usize = 14;
+    pub const LFO_SYMMETRY: usize = 15;
+    pub const LFO_SMOOTH: usize = 16;
+    pub const LFO_RATE: usize = 17;
+    pub const LFO_SYNC: usize = 18;
+
+    pub const DRY_WET: usize = 19;
+    pub const FEEDBACK: usize = 20;
+    pub const STEREO_WIDTH: usize = 21;
+    pub const ENV_TO_MIX: usize = 22;
+    pub const LFO_TO_MIX: usize = 23;
+    /// The bus the side-chain ring modulator listens to (0: none).
+    pub const SIDE_CHAIN: usize = 24;
+}
+
+const FREQ_SHIFTER_PARAMS: [ParamInfo; 25] = [
     p("Mode", 0.0, 3.0, 0.0, ""),
+    p("Frequency", -5000.0, 5000.0, 100.0, "Hz"),
+    p("Exp", 0.0, 1.0, 0.0, ""),
+    p("Env Follow", 0.0, 1.0, 0.0, ""),
+    p("LFO", 0.0, 1.0, 0.0, ""),
+    p("Time", 0.0, 2_000.0, 0.0, "ms"),
+    p("Sync", 0.0, 1.0, 0.0, ""),
+    p("Level", 0.0, 1.0, 0.0, ""),
+    p("Low Cut", 20.0, 20_000.0, 20.0, "Hz"),
+    p("High Cut", 20.0, 20_000.0, 20_000.0, "Hz"),
+    p("Power", 0.0, 1.0, 0.0, ""),
+    p("Sensitivity", -40.0, 24.0, 0.0, "dB"),
+    p("Attack", 0.1, 500.0, 10.0, "ms"),
+    p("Decay", 0.1, 2_000.0, 100.0, "ms"),
+    p("Power", 0.0, 1.0, 0.0, ""),
+    p("Symmetry", -1.0, 1.0, 0.0, ""),
+    p("Smooth", 0.0, 1.0, 0.0, ""),
+    p("Rate", 0.05, 20.0, 2.0, "Hz"),
+    p("Sync", 0.0, 1.0, 0.0, ""),
+    p("Dry/Wet", 0.0, 1.0, 0.62, ""),
     p("Feedback", 0.0, 70.0, 0.0, "%"),
-    p("Mix", 0.0, 1.0, 1.0, ""),
+    p("Stereo Width", 0.0, 1.0, 1.0, ""),
+    p("Env Follow", 0.0, 1.0, 0.0, ""),
+    p("LFO", 0.0, 1.0, 0.0, ""),
+    p("Side Chain", 0.0, crate::routing::MAX_BUSES as f32, 0.0, ""),
 ];
 const AUTOPAN_PARAMS: [ParamInfo; 4] = [
     pl("Rate", 0.1, 20.0, 2.0, "Hz"),
@@ -1615,6 +1671,12 @@ impl Line {
     pub(crate) fn push(&mut self, x: f32) {
         self.pos = (self.pos + 1) & self.mask;
         self.buf[self.pos] = x;
+    }
+
+    /// Forgets the samples in the line.
+    pub(crate) fn reset(&mut self) {
+        self.buf.fill(0.0);
+        self.pos = 0;
     }
 
     /// The sample written `delay` samples ago (a fraction is interpolated).
@@ -2857,10 +2919,13 @@ impl Fx {
     }
 
     /// Tells a hosted plug-in where the song is at the first frame of the next buffer (see
-    /// [`BlockEffect::set_position`]); any other effect ignores it.
+    /// [`BlockEffect::set_position`]); any other effect ignores it. The frequency shifter's
+    /// synced delay and LFO take the tempo from it.
     pub fn set_clock(&mut self, clock: &crate::plugin::HostPosition, rate: f32) {
-        if let State::Plugin(s) = &mut self.state {
-            s.set_clock(clock, rate);
+        match &mut self.state {
+            State::Plugin(s) => s.set_clock(clock, rate),
+            State::FreqShifter(s) => s.set_tempo(clock.tempo as f32),
+            _ => {}
         }
     }
 
@@ -3455,7 +3520,13 @@ impl Fx {
             State::LemonDelay(s) => s.process(&pr, l, r, sr),
             State::LemonReverb(s) => s.process(&pr, l, r, sr),
             State::FreqShifter(s) => {
-                s.process_frame(l, r, pr[0], pr[1].round() as usize, pr[2], pr[3])
+                let bus = pr[freq_shifter_idx::SIDE_CHAIN].round().max(0.0) as usize;
+                let key = bus
+                    .checked_sub(1)
+                    .and_then(|i| keys.get(i))
+                    .copied()
+                    .unwrap_or([0.0; 2]);
+                s.process_frame(l, r, key, &pr[..FREQ_SHIFTER_PARAMS.len()])
             }
             State::AutoPan(s) => s.process_frame(l, r, pr[0], pr[1], pr[2].round() as usize, pr[3]),
             State::PitchCorrection(s) => s.process(l, r),
@@ -3493,6 +3564,7 @@ impl Fx {
             }
             State::Limiter(l) => **l = LimiterState::new(sr),
             State::Comp(c) => c.reduction = 0.0,
+            State::FreqShifter(s) => s.reset(),
             State::MultiComp(c) => {
                 c.reduction = [0.0; 4];
                 c.four.reset();

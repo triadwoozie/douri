@@ -35,7 +35,7 @@ cargo xtask check # runs:
 ```
 
 ### Build Cache & Release Rule
-Never delete `target/` or run `cargo clean`; always reuse the incremental build cache and cap concurrency with `CARGO_BUILD_JOBS=3 RUST_TEST_THREADS=3`. Verify edits with `cargo check --workspace --lib` only. Never run `cargo xtask check`, `cargo test --all-targets`, `cargo build --release`, or `cargo xtask website-shots` unless the user explicitly requests them. If the `/tmp` tmpfs is too small for a build, fall back to the repo `target/` rather than deleting anything.
+Never delete `target/` or run `cargo clean`; always reuse the on-disk build cache (`chattr +C`, `nodatacow`) and cap concurrency with `CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 RUST_TEST_THREADS=2`. Verify edits with `cargo check --workspace --lib` only (it skips LLVM codegen and binary linking). Only link/run a single targeted `cargo test` binary once all edits are complete. Never run `cargo xtask check`, `cargo test --all-targets`, `cargo build --release`, or `cargo xtask website-shots` unless the user explicitly requests them. Never point `CARGO_TARGET_DIR` at an empty `/tmp` folder; if `/tmp` is too small for a build, use the repo `target/` rather than deleting anything.
 
 ### UI Reference & Screenshot Verification Rules
 When designing, refactoring, or modifying any UI view or widget:
@@ -124,6 +124,17 @@ No secrets. If you need signing cert for macOS, ask human. Never commit `.p12`, 
 
 ## 8. Emergency Stop
 If plugin sandbox crashes >3 times on scan, the plugin-host owner must quarantine the plugin and log to `quarantine.json` - never infinite loop scan. If audio thread xrun >10 times per minute, file an issue.
+
+## 9. Anti-Drive-Wear Rules (Mandatory)
+
+These rules protect the NVMe SSD and the 6.9 GB `/tmp` tmpfs. They are mandatory for every agent
+(Claude Code, OpenCode, Copilot CLI, or any sub-agent) working in this repository.
+
+1. **Pre-Flight `/tmp` & Swap Guard:** Before running build/test commands, check `df -h /tmp`. Whenever `/tmp` exceeds 50% usage (`< 3.5 GB` free on the 6.9 GB `tmpfs`), delete stale `/tmp/douri-*`, `/tmp/cargo-target`, `/tmp/rust*`, and `/tmp/cc*` scratch directories first (preserving X11/Wayland sockets).
+2. **Never Cold-Build Dependencies in `/tmp`:** Never point `CARGO_TARGET_DIR` to an empty `/tmp` folder—compiling ~300 crates from scratch exhausts the 6.9 GB `tmpfs`, spills gigabytes into swap, and thrashes the NVMe drive. Always reuse the existing on-disk `target/` cache.
+3. **Never Wipe Incremental Cache:** Never run `cargo clean` and never delete `douri/target`. Keep `nodatacow` (`chattr +C`) on `target/`.
+4. **No Debug Symbols or Incremental Query Thrash:** Keep `debug = 0` and `incremental = false` in `~/.cargo/config.toml` (`[profile.dev]` and `[profile.test]`) and run Cargo with `CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 RUST_TEST_THREADS=2`.
+5. **Prefer `cargo check` Over `cargo test` Loops:** Use `CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 cargo check --workspace --lib` (which skips LLVM codegen and binary linking) for routine verification. Only link/run a single targeted `cargo test` binary once all edits are complete—never loop on `cargo test` after small tweaks, and never run `cargo xtask check`, `cargo xtask website-shots`, or `cargo build --release`.
 
 ---
 > TL;DR for agents: You are building Dōri, a pure-Rust DAW for music production (not a rigid 1:1 clone). Audio thread is real-time, no alloc. UI is egui + wgpu. Everything is Rust. If you allocate on audio thread, you break music. Check roadmap.md Section 1 for feature scope.

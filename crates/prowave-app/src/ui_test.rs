@@ -128,6 +128,13 @@ pub fn render_png(
     use egui::epaint::{ImageData, Primitive};
     use std::collections::HashMap;
     let ctx = Context::default();
+    // The same fonts the app installs at startup: the icon faces and the bold face. Without
+    // them every icon is a missing-glyph box in the shot.
+    let mut fonts = egui::FontDefinitions::default();
+    crate::icons::install_fonts(&mut fonts);
+    crate::manual_viewer::install_fonts(&mut fonts);
+    ctx.set_fonts(fonts);
+    crate::theme::apply(&ctx);
     let mut textures: HashMap<egui::TextureId, (usize, usize, Vec<egui::Color32>)> = HashMap::new();
     let mut last = None;
     for i in 0..40 {

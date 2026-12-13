@@ -445,6 +445,13 @@ pub struct UiState {
     /// Ripplegrid: the step grid over the selected track's Drum Machine.
     pub ripple: ripplegrid::RippleState,
     pub drum_pad: usize,
+    /// The Drum Machine's detail page: 0 Q-Sampler Main, 1 Q-Sampler Detail, 2 Pad Controls.
+    pub drum_page: usize,
+    /// Whether the Drum Machine's plug-in pane under the pads is open.
+    pub drum_detail_open: bool,
+    /// The track whose Sampler / Quick Sampler window is open, and its editor state.
+    pub show_sampler: Option<usize>,
+    pub sampler_state: sampler_ui::SamplerUiState,
     pub drum_held: Option<usize>,
     pub drum_error: Option<String>,
     pub(crate) drum_folder: Option<drum_machine_ui::FolderLoad>,
@@ -673,6 +680,10 @@ impl UiState {
             show_deepwater: None,
             ripple: ripplegrid::RippleState::default(),
             drum_pad: 0,
+            drum_page: 0,
+            drum_detail_open: true,
+            show_sampler: None,
+            sampler_state: sampler_ui::SamplerUiState::default(),
             drum_held: None,
             drum_error: None,
             drum_folder: None,
@@ -2773,6 +2784,7 @@ impl eframe::App for App {
             &mut self.ui.mixer.simple_instrument,
         );
         drum_machine_ui::show(&ctx, &mut self.project, &mut self.ui);
+        sampler_ui::show(&ctx, &mut self.project, &mut self.ui);
         sampler_ui::show_website(&ctx);
         bass808_ui::show(&ctx, &mut self.project, &mut self.ui);
         marbble_panel_host::show_track_instrument_window(&ctx, &mut self.project, &mut self.ui);
@@ -2823,6 +2835,9 @@ impl UiState {
         }
         if let Some(i) = self.mixer.show_deepwater.take() {
             self.show_deepwater = Some(i);
+        }
+        if let Some(i) = self.mixer.show_sampler.take() {
+            self.show_sampler = Some(i);
         }
     }
 }

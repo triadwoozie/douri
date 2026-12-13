@@ -110,6 +110,10 @@ impl PadKind {
             level_db: 0.0,
             pan: 0.0,
             choke,
+            input_note: 0,
+            output_note: 0,
+            mute: false,
+            solo: false,
         }
     }
 }
@@ -131,6 +135,14 @@ pub struct PadSettings {
     pub pan: f32,
     /// Choke group, 0 (none) to [`MAX_CHOKE`].
     pub choke: u8,
+    /// The MIDI note that plays the pad; 0 keeps the pad's key in the 36–51 range.
+    pub input_note: u8,
+    /// The MIDI note the pad is meant to play on; 0 means the same as [`Self::input_note`].
+    pub output_note: u8,
+    /// Silent while muted (and while another pad is soloed).
+    pub mute: bool,
+    /// Only soloed pads sound while any pad is soloed.
+    pub solo: bool,
 }
 
 impl PadSettings {
@@ -146,6 +158,10 @@ impl PadSettings {
             level_db: f(self.level_db, -24.0, 6.0, 0.0),
             pan: f(self.pan, -1.0, 1.0, 0.0),
             choke: self.choke.min(MAX_CHOKE),
+            input_note: self.input_note.min(127),
+            output_note: self.output_note.min(127),
+            mute: self.mute,
+            solo: self.solo,
         }
     }
 }
@@ -318,10 +334,21 @@ impl DrumMachine {
 
     /// Hits the pad `key` plays (36 to 51; any other key does nothing) at `velocity`.
     pub fn note_on(&mut self, key: u8, velocity: u8) {
-        let Some(pad) = pad_of(key) else {
+        // A pad can be moved to another input note; otherwise the key plays its pad in the
+        // 36–51 range.
+        let pad = self
+            .pads
+            .iter()
+            .position(|p| p.input_note != 0 && p.input_note == key)
+            .or_else(|| pad_of(key));
+        let Some(pad) = pad else {
             return;
         };
         let s = self.pads[pad];
+        let soloed = self.pads.iter().any(|p| p.solo);
+        if s.mute || (soloed && !s.solo) {
+            return;
+        }
         if s.kind == PadKind::Sample
             && self.samples[pad]
                 .as_ref()
@@ -869,6 +896,10 @@ mod tests {
             level_db: 1e30,
             pan: f32::NAN,
             choke: 200,
+            input_note: 250,
+            output_note: 250,
+            mute: true,
+            solo: true,
         }
         .clamped();
         assert_eq!(
@@ -878,9 +909,11 @@ mod tests {
                 wild.tone,
                 wild.level_db,
                 wild.pan,
-                wild.choke
+                wild.choke,
+                wild.input_note,
+                wild.output_note,
             ),
-            (0.0, 1.0, 0.0, 6.0, 0.0, MAX_CHOKE)
+            (0.0, 1.0, 0.0, 6.0, 0.0, MAX_CHOKE, 127, 127)
         );
         for kind in PadKind::ALL {
             let mut pads = [kind.settings(); PADS];
