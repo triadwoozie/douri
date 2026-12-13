@@ -1799,3 +1799,7 @@ Dōri (Crimson) - Default = Dōri (Krimson) - Default
 Cobalt Dark (Blue) = Cobalt Dark (Asul)
 Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record arm and the level meters keep their own colours. = Ang krimson na accent ng Dōri o ang dating asul na Cobalt Dark. Ang Solo, Mute, Record Arm at mga metro ay may sariling kulay.
 {} matches = {} tugma
+Cons = Kons
+Vibrato Length: {}% ({} ms of the note) = Haba ng vibrato: {}% ({} ms ng nota)
+Vibrato Depth: {} cents = Lalim ng vibrato: {} cents
+Vibrato Period: {} ms = Panahon ng vibrato: {} ms

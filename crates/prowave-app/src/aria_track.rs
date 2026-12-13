@@ -529,10 +529,11 @@ pub fn preview_note_audition(p: &Project, s: &mut UiState, ti: usize, ri: usize,
     let Some(note) = region.notes.get(note_idx) else {
         return;
     };
+    let shift = i32::from(region.params.transpose) + i32::from(p.tracks[ti].params.transpose);
     let mut aria_note = AriaNote {
         start: 0.0,
         duration: (f64::from(note.len) * 60.0 / f64::from(p.tempo.max(20.0))).clamp(0.12, 0.75),
-        pitch: note.pitch,
+        pitch: (i32::from(note.pitch) + shift).clamp(0, 127) as u8,
         velocity: note.vel,
         lyric: note.lyric.as_str().trim().to_string(),
         phoneme: note.phoneme.as_str().trim().to_string(),
@@ -540,6 +541,9 @@ pub fn preview_note_audition(p: &Project, s: &mut UiState, ti: usize, ri: usize,
             .then(|| part.settings.voice_color.clone()),
         phonemizer: part.settings.phonemizer,
         tempo: p.tempo.max(20.0),
+        // Preview the note's own timing, pitch curve and vibrato, not a plain tone.
+        data: note.aria_id.and_then(|id| part.note_data.get(&id)).cloned(),
+        expression_defaults: part.settings.expressions,
         ..AriaNote::default()
     };
     if aria_note.lyric.is_empty() {

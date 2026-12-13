@@ -1799,3 +1799,7 @@ Dōri (Crimson) - Default = Dōri（クリムゾン）- デフォルト
 Cobalt Dark (Blue) = Cobalt Dark（ブルー）
 Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record arm and the level meters keep their own colours. = Dōri のクリムゾンのアクセント、または以前の Cobalt Dark のブルー。ソロ、ミュート、録音待機、レベルメーターは独自の色を保ちます。
 {} matches = {} 件一致
+Cons = 子音
+Vibrato Length: {}% ({} ms of the note) = ビブラートの長さ: {}%（ノートの {} ms）
+Vibrato Depth: {} cents = ビブラートの深さ: {} セント
+Vibrato Period: {} ms = ビブラートの周期: {} ms

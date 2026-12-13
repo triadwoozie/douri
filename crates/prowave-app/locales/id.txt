@@ -1799,3 +1799,7 @@ Dōri (Crimson) - Default = Dōri (Merah Tua) - Bawaan
 Cobalt Dark (Blue) = Cobalt Dark (Biru)
 Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record arm and the level meters keep their own colours. = Aksen Merah Tua khas Dōri atau biru Cobalt Dark sebelumnya. Solo, Mute, Record Arm, dan meter level tetap memakai warnanya sendiri.
 {} matches = {} cocok
+Cons = Kons
+Vibrato Length: {}% ({} ms of the note) = Panjang vibrato: {}% ({} ms dari not)
+Vibrato Depth: {} cents = Kedalaman vibrato: {} sen
+Vibrato Period: {} ms = Periode vibrato: {} ms

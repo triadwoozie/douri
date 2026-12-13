@@ -33,26 +33,32 @@ Choose **Curve Tool** in the Aria toolbar and turn on **View > Pitch Bend** in t
 
 1. With **Nodes** selected above the lower lane, place a few pitch points on the note. A point above its center raises the pitch; a point below it lowers the pitch.
 2. For a hand-drawn bend, choose **Freehand** and drag across the note. In the lower lane you can also choose **Pitch Bend** from the parameter menu and draw there. Use **Functions > Clear Curve** when you want to start over on selected notes.
-3. For a held note, select it and choose **Functions > Vibrato**. Drag **Vibrato Length** horizontally to change where the vibrato begins. Drag **Vibrato Depth** vertically to change how wide it is. Try a shallow vibrato near the end of a long syllable.
+3. For a held note, select it and choose **Functions > Vibrato**. Drag **Vibrato Length** horizontally to change where the vibrato begins. Drag **Vibrato Depth** vertically to change how wide it is. Drag the small **Vibrato Period** dot to change how quickly the vibrato cycles; a shorter period sounds faster and more nervous. Try a shallow vibrato near the end of a long syllable. Hover any handle to read its exact value, including the vibrato's duration in milliseconds.
+
+Clicking a note's row on the ruler moves the playhead there and selects the note, so you can audition a single note without leaving the keyboard. The note row is also where the click sounds the selected phoneme when **Audition** is on.
 
 For a sample-based bank, turn on **View > Voicebank Timing** in Aria and select a note with a recognized phoneme. Zoom in if the handles are close together.
 
 | Control | What you hear |
 | --- | --- |
-| **Pre** | Drag horizontally to change how far before the note the syllable begins. Use it when a consonant lands too early or too late. |
+| **Pre** | Drag horizontally to change how far before the note the syllable begins. Use it when a consonant lands too early or too late. The handle shows the timing as heard, after the consonant stretch. |
 | **Ovl** | Drag horizontally to change how the start of the syllable overlaps the preceding sound. Listen across the join to avoid a gap or smear. |
 | **Vel** timing handle | Drag the amber **Consonant Velocity** dot vertically to change the consonant's delivery. This is separate from the note's **Velocity** setting. |
+
+The **Inspector** strip above the note grid also edits **Pre** and **Ovl** precisely in milliseconds, plus **Cons** for consonant velocity and **Tune** for a per-note detune in cents. Imported `.ust` and `.ustx` files carry their own preutterance, overlap, consonant velocity and expression settings into these fields.
 
 ## Shape expression and write a harmony
 
 Turn on **Inspector** in the Aria toolbar. Turn **EXP** for expression level, **AIR** for breathiness, **CHA** for tone, and **ATK** for the strength of the note's start. With notes selected, the knobs change those notes. With nothing selected, they set the defaults for the region. For changes during a held note, choose a parameter in the lower lane and draw a curve.
+
+Every note keeps its own curves, so expression, vibrato and timing survive when the phrase is re-rendered. Dōri caches each rendered phrase; when you change a phrase only that phrase is re-sung, and switching between takes reuses the cached sound instead of re-rendering the whole region.
 
 To write a harmony, create a second vocal track and phrase. In the Aria editor on the harmony track, choose **View > Ghost Track** and select the lead track. Its notes appear behind your harmony as a guide. Adjust the harmony at phrase endings by ear, then select **None** in the same menu to hide the guide.
 
 ## Import or export a vocal sequence
 
 1. To bring in a `.ust` or `.ustx`, open **Window > Aria** and choose **Import Sequence…**. If an Aria region is open for editing, the import replaces its notes. If no region is targeted, Dōri creates a region, and a vocal track if one is needed. Leave the project's other tracks at their current tempo and listen for the imported phrase's timing.
-2. Assign a voicebank to the imported part and check the lyrics, pitch, and joins before saving the project.
-3. To share a vocal part for further editing, select its region, open **Window > Aria**, and choose **Export UST…** or **Export USTX…**. This shares the selected region as a sequence for a compatible editor; it does not include the voicebank or the recorded result.
+2. Assign a voicebank to the imported part and check the lyrics, pitch, and joins before saving the project. Tempo changes, preutterance, overlap, consonant velocity and expression settings in the file are imported with the notes.
+3. To share a vocal part for further editing, select its region, open **Window > Aria**, and choose **Export UST…** or **Export USTX…**. This shares the selected region as a sequence for a compatible editor, including tempo changes inside the region and the per-note timing and expression settings; it does not include the voicebank or the recorded result. Pitch and vibrato curves are written in the file's own timing, so they stay aligned at any tempo.
 
 For someone who needs the sound of the vocal, [export the track as WAV](file-browser-and-export.md#export-tracks-and-stems).

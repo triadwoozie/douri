@@ -1799,3 +1799,7 @@ Dōri (Crimson) - Default = Dōri (karmiininpunainen) – oletus
 Cobalt Dark (Blue) = Cobalt Dark (sininen)
 Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record arm and the level meters keep their own colours. = Dōrin karmiininpunainen korostusväri tai aiempi Cobalt Dark -sininen. Solo, mykistys, tallennusvalmius ja tasomittarit säilyttävät omat värinsä.
 {} matches = {} osumaa
+Cons = Kons
+Vibrato Length: {}% ({} ms of the note) = Vibraton pituus: {} % ({} ms nuotista)
+Vibrato Depth: {} cents = Vibraton syvyys: {} senttiä
+Vibrato Period: {} ms = Vibraton jakso: {} ms

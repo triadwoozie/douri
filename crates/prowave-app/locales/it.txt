@@ -1799,3 +1799,7 @@ Dōri (Crimson) - Default = Dōri (Cremisi) - Predefinito
 Cobalt Dark (Blue) = Cobalt Dark (Blu)
 Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record arm and the level meters keep their own colours. = L'accento cremisi di Dōri o il precedente blu Cobalt Dark. Solo, mute, armamento della registrazione e i meter mantengono i propri colori.
 {} matches = {} corrispondenze
+Cons = Cons
+Vibrato Length: {}% ({} ms of the note) = Lunghezza del vibrato: {}% ({} ms della nota)
+Vibrato Depth: {} cents = Profondità del vibrato: {} cent
+Vibrato Period: {} ms = Periodo del vibrato: {} ms

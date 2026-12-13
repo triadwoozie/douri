@@ -117,6 +117,21 @@ impl AriaNote {
             .clamp(0.0, 200.0)
     }
 
+    /// How far the consonant velocity stretches the `oto.ini` preutterance and overlap.
+    pub(crate) fn stretch_scale(&self) -> f64 {
+        2.0_f64.powf(1.0 - f64::from(self.consonant_velocity()) / 100.0)
+    }
+
+    /// The note's preutterance and overlap in milliseconds before consonant stretching.
+    fn timing_base(&self, oto: &OtoEntry) -> (f64, f64) {
+        let data = self.data.as_deref();
+        (
+            data.and_then(|d| d.preutterance)
+                .map_or(oto.preutterance, f64::from),
+            data.and_then(|d| d.overlap).map_or(oto.overlap, f64::from),
+        )
+    }
+
     fn tempo(&self) -> f32 {
         if (1.0..=1000.0).contains(&self.tempo) {
             self.tempo
@@ -427,17 +442,8 @@ impl Voicebank {
             .ok()?
             .into_iter()
             .next()?;
-        let scale = 2.0_f64.powf(1.0 - f64::from(note.consonant_velocity()) / 100.0) * 0.001;
-        let pre = note
-            .data
-            .as_ref()
-            .and_then(|d| d.preutterance)
-            .map_or(oto.preutterance, f64::from);
-        let ovl = note
-            .data
-            .as_ref()
-            .and_then(|d| d.overlap)
-            .map_or(oto.overlap, f64::from);
+        let scale = note.stretch_scale() * 0.001;
+        let (pre, ovl) = note.timing_base(oto);
         Some((pre * scale, ovl * scale))
     }
 
@@ -923,6 +929,48 @@ subbanks:
             diphones[1].1 > diphones[0].1,
             "vowels get the sustained portion"
         );
+    }
+
+    #[test]
+    fn timing_handles_show_the_stretched_value_rendering_uses() {
+        let dir = tempfile::tempdir().unwrap();
+        fixture(dir.path());
+        let bank = Voicebank::load(dir.path()).unwrap();
+        // The fixture's `oto.ini` row is `a,0,20,-100,10,0`: preutterance 10 ms, overlap 0.
+        let mut note = AriaNote {
+            duration: 0.4,
+            lyric: "a".into(),
+            data: Some(Arc::new(NoteData {
+                consonant_velocity: Some(100.0),
+                ..NoteData::default()
+            })),
+            ..AriaNote::default()
+        };
+        let line = [note.clone()];
+        let (pre, ovl) = bank.timing(&line, 0).unwrap();
+        assert!((pre - 0.010).abs() < 1e-6, "{pre}");
+        assert!(ovl.abs() < 1e-6, "{ovl}");
+        // At 150 consonant velocity the consonant shortens: 2^(1 - 1.5) = 0.7071.
+        note.data = Some(Arc::new(NoteData {
+            consonant_velocity: Some(150.0),
+            ..NoteData::default()
+        }));
+        let line = [note.clone()];
+        let (pre, ovl) = bank.timing(&line, 0).unwrap();
+        assert!((pre - 0.010 * 0.7071).abs() < 1e-6, "{pre}");
+        assert!(ovl.abs() < 1e-6, "{ovl}");
+        assert!((note.stretch_scale() - 0.7071).abs() < 1e-4);
+        // A note override is stored unstretched, so the same stretch applies once.
+        note.data = Some(Arc::new(NoteData {
+            consonant_velocity: Some(100.0),
+            preutterance: Some(40.0),
+            overlap: Some(20.0),
+            ..NoteData::default()
+        }));
+        let line = [note];
+        let (pre, ovl) = bank.timing(&line, 0).unwrap();
+        assert!((pre - 0.040).abs() < 1e-6, "{pre}");
+        assert!((ovl - 0.020).abs() < 1e-6, "{ovl}");
     }
 
     #[test]

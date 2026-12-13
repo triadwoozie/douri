@@ -6,7 +6,7 @@
 
 use crate::aria_track;
 use crate::daw_knob::{self, DawKnobConfig, DawKnobStyle};
-use crate::i18n::tr;
+use crate::i18n::{tr, trf};
 use crate::model::{Note, Project, Region, TrackKind};
 use crate::piano_tools::{self, Tool as PianoTool};
 use crate::snap_grid::{self, NoteGrid};
@@ -766,14 +766,34 @@ fn note_strip(
         .and_then(|n| n.aria_id)
         .and_then(|id| region.as_ref()?.aria.as_ref()?.note_data.get(&id)?.overlap)
         .unwrap_or(0.0);
+    let mut cons = focus
+        .and_then(|i| region.as_ref()?.notes.get(i))
+        .and_then(|n| n.aria_id)
+        .and_then(|id| {
+            region
+                .as_ref()?
+                .aria
+                .as_ref()?
+                .note_data
+                .get(&id)?
+                .consonant_velocity
+        })
+        .unwrap_or(100.0);
+    let mut tune = focus
+        .and_then(|i| region.as_ref()?.notes.get(i))
+        .and_then(|n| n.aria_id)
+        .and_then(|id| Some(region.as_ref()?.aria.as_ref()?.note_data.get(&id)?.tuning))
+        .unwrap_or(0.0);
     let mut note_changed = false;
     let mut pre_changed = false;
     let mut ovl_changed = false;
+    let mut cons_changed = false;
+    let mut tune_changed = false;
     egui::Frame::new()
         .fill(theme::CARD_BG)
         .inner_margin(egui::Margin::symmetric(8, 5))
         .show(ui, |ui| {
-            let text_width = ((ui.available_width() - 485.0) * 0.5).clamp(64.0, 128.0);
+            let text_width = ((ui.available_width() - 602.0) * 0.5).clamp(64.0, 128.0);
             ui.set_min_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 let mut number = |label, field: &mut f32, min, max| {
@@ -857,6 +877,29 @@ fn note_strip(
                             .suffix("ms")
                     }),
                 );
+                cons_changed = note_property(
+                    ui,
+                    tr("Cons"),
+                    52.0,
+                    enabled.then(|| {
+                        egui::DragValue::new(&mut cons)
+                            .speed(0.5)
+                            .range(0.0..=200.0)
+                            .max_decimals(0)
+                    }),
+                );
+                tune_changed = note_property(
+                    ui,
+                    tr("Tune"),
+                    56.0,
+                    enabled.then(|| {
+                        egui::DragValue::new(&mut tune)
+                            .speed(1.0)
+                            .range(-1200.0..=1200.0)
+                            .suffix("ct")
+                            .max_decimals(0)
+                    }),
+                );
             });
         });
     if enabled {
@@ -867,13 +910,19 @@ fn note_strip(
                     changed = true;
                 }
             }
-            if pre_changed || ovl_changed {
+            if pre_changed || ovl_changed || cons_changed || tune_changed {
                 if let Some(data) = aria_track::edit_data(reg, i) {
                     if pre_changed {
                         data.preutterance = Some(pre_ms);
                     }
                     if ovl_changed {
                         data.overlap = Some(ovl_ms);
+                    }
+                    if cons_changed {
+                        data.consonant_velocity = Some(cons);
+                    }
+                    if tune_changed {
+                        data.tuning = tune;
                     }
                     changed = true;
                 }
@@ -1351,6 +1400,7 @@ fn paint_notes(
     let g = ui.painter_at(grid.rect);
     let mut pending_vib_len: Option<(usize, f32)> = None;
     let mut pending_vib_depth: Option<(usize, f32)> = None;
+    let mut pending_vib_period: Option<(usize, f32)> = None;
     let mut pending_pitch_move: Option<(usize, usize, f32, f32)> = None;
     let mut pending_pitch_shape: Option<(usize, usize)> = None;
 
@@ -1408,6 +1458,9 @@ fn paint_notes(
                     theme::ACCENT_CYAN.gamma_multiply(0.14),
                     Stroke::NONE,
                 ));
+                let ms = (vib.length * 0.01) as f64
+                    * (grid.seconds(note.start + note.len) - grid.seconds(note.start))
+                    * 1000.0;
 
                 if is_focused && rect.width() > 16.0 {
                     let start_handle =
@@ -1419,8 +1472,7 @@ fn paint_notes(
                             ui.scope_id().with(("aria_vib_len", i)),
                             Sense::drag(),
                         )
-                        .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
-                        .on_hover_text(tr("Vibrato Length"));
+                        .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
                     if start_resp.dragged() {
                         if let Some(pos) = start_resp.interact_pointer_pos() {
                             let frac =
@@ -1428,6 +1480,10 @@ fn paint_notes(
                             pending_vib_len = Some((i, frac * 100.0));
                         }
                     }
+                    start_resp.on_hover_text(trf(
+                        "Vibrato Length: {}% ({} ms of the note)",
+                        &[&format!("{:.0}", vib.length), &ms],
+                    ));
 
                     let x_mid = (x_start + x_end) * 0.5;
                     let depth_handle = Rect::from_center_size(
@@ -1441,8 +1497,7 @@ fn paint_notes(
                             ui.scope_id().with(("aria_vib_depth", i)),
                             Sense::drag(),
                         )
-                        .on_hover_cursor(egui::CursorIcon::ResizeVertical)
-                        .on_hover_text(tr("Vibrato Depth"));
+                        .on_hover_cursor(egui::CursorIcon::ResizeVertical);
                     if depth_resp.dragged() {
                         if let Some(pos) = depth_resp.interact_pointer_pos() {
                             let cents = (((mid_y - pos.y).abs() / (grid.key_h * 0.45).max(1.0))
@@ -1451,6 +1506,34 @@ fn paint_notes(
                             pending_vib_depth = Some((i, cents));
                         }
                     }
+                    depth_resp.on_hover_text(trf(
+                        "Vibrato Depth: {} cents",
+                        &[&format!("{:.0}", vib.depth)],
+                    ));
+                    // The period dot sits inside the envelope; drag it to retime the cycle.
+                    let period_handle = Rect::from_center_size(
+                        pos2(egui::lerp(x_start..=x_end, 0.3), mid_y),
+                        vec2(8.0, 8.0),
+                    );
+                    g.circle_filled(period_handle.center(), 2.5, theme::ACCENT_CYAN);
+                    let period_resp = ui
+                        .interact(
+                            period_handle,
+                            ui.scope_id().with(("aria_vib_period", i)),
+                            Sense::drag(),
+                        )
+                        .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+                    if period_resp.dragged() {
+                        let dx = period_resp.drag_delta().x;
+                        if dx != 0.0 {
+                            pending_vib_period =
+                                Some((i, (vib.period + dx * 2.0).clamp(20.0, 400.0)));
+                        }
+                    }
+                    period_resp.on_hover_text(trf(
+                        "Vibrato Period: {} ms",
+                        &[&format!("{:.0}", vib.period)],
+                    ));
                 }
             }
         }
@@ -1552,6 +1635,12 @@ fn paint_notes(
     if let Some((i, depth)) = pending_vib_depth {
         if let Some(data) = aria_track::edit_data(region, i) {
             data.vibrato.depth = depth;
+            changed = true;
+        }
+    }
+    if let Some((i, period)) = pending_vib_period {
+        if let Some(data) = aria_track::edit_data(region, i) {
+            data.vibrato.period = period;
             changed = true;
         }
     }
@@ -1847,6 +1936,7 @@ fn paint_timing(
         let Some((pre, overlap)) = bank.timing(&notes, i) else {
             continue;
         };
+        let scale = note.stretch_scale();
         let y = grid.y(f32::from(note.pitch)) + grid.key_h * 0.35;
         let pre_x = grid.x(grid.beat_at_seconds(onset - pre));
         let overlap_x = grid.x(grid.beat_at_seconds(onset - pre + overlap));
@@ -1870,7 +1960,8 @@ fn paint_timing(
             if pre_resp.dragged() {
                 if let Some(pos) = pre_resp.interact_pointer_pos() {
                     let sec = grid.seconds(grid.beat(pos.x));
-                    let new_pre_ms = ((onset - sec) * 1000.0).clamp(0.0, 2000.0) as f32;
+                    // Handles show the stretched timing; store the base value.
+                    let new_pre_ms = ((onset - sec) * 1000.0 / scale).clamp(0.0, 2000.0) as f32;
                     pending_pre = Some((i, new_pre_ms));
                 }
             }
@@ -1883,7 +1974,8 @@ fn paint_timing(
             if ovl_resp.dragged() {
                 if let Some(pos) = ovl_resp.interact_pointer_pos() {
                     let sec = grid.seconds(grid.beat(pos.x));
-                    let new_ovl_ms = ((sec - (onset - pre)) * 1000.0).clamp(-1000.0, 1000.0) as f32;
+                    let new_ovl_ms =
+                        ((sec - (onset - pre)) * 1000.0 / scale).clamp(-1000.0, 1000.0) as f32;
                     pending_ovl = Some((i, new_ovl_ms));
                 }
             }
@@ -2066,6 +2158,16 @@ fn canvas(ui: &mut Ui, p: &mut Project, s: &mut UiState, target: Target, length:
             Sense::click_and_drag(),
         )
         .on_hover_cursor(egui::CursorIcon::PointingHand);
+    // Resolve the note under the pointer before the playhead drag borrows the project.
+    let note_under_pointer = response
+        .interact_pointer_pos()
+        .map(|pos| grid.beat(pos.x).max(0.0))
+        .and_then(|beat| {
+            region
+                .notes
+                .iter()
+                .position(|n| (n.start..n.start + n.len).contains(&beat))
+        });
     if response.drag_started() {
         tracks_area::begin_playhead_drag(p);
     }
@@ -2084,6 +2186,11 @@ fn canvas(ui: &mut Ui, p: &mut Project, s: &mut UiState, target: Target, length:
             tracks_area::update_playhead_drag(p, position);
         } else {
             p.position_beats = position;
+            if let Some(i) = note_under_pointer {
+                if dock.focus != Some(i) {
+                    dock.select(i, false);
+                }
+            }
         }
     }
     if response.drag_stopped()

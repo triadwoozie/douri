@@ -1786,3 +1786,7 @@ Dōri (Crimson) - Default = Dōri (Kızıl) - Varsayılan
 Cobalt Dark (Blue) = Cobalt Dark (Mavi)
 Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record arm and the level meters keep their own colours. = Dōri'nin kızıl vurgusu veya önceki Cobalt Dark mavisi. Solo, Sustur, Kayıt Hazırlığı ve seviye ölçerleri kendi renklerini korur.
 {} matches = {} eşleşme
+Cons = Kns
+Vibrato Length: {}% ({} ms of the note) = Vibrato uzunluğu: {}% (notun {} ms)
+Vibrato Depth: {} cents = Vibrato derinliği: {} sent
+Vibrato Period: {} ms = Vibrato periyodu: {} ms

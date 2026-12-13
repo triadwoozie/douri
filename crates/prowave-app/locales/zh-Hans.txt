@@ -1799,3 +1799,7 @@ Dōri (Crimson) - Default = Dōri（绯红）- 默认
 Cobalt Dark (Blue) = Cobalt Dark（蓝色）
 Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record arm and the level meters keep their own colours. = Dōri 的绯红强调色，或此前的 Cobalt Dark 蓝色。独奏、静音、录音待命和电平表保留各自的颜色。
 {} matches = {} 个匹配
+Cons = 辅音
+Vibrato Length: {}% ({} ms of the note) = 颤音长度：{}%（音符的 {} 毫秒）
+Vibrato Depth: {} cents = 颤音深度：{} 音分
+Vibrato Period: {} ms = 颤音周期：{} 毫秒

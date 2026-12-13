@@ -49,18 +49,7 @@ struct Timing {
 
 fn timing(phone: Phone<'_>, previous: Option<Phone<'_>>) -> Timing {
     let stretch = phone.stretch() * 0.001;
-    let base_pre = phone
-        .note
-        .data
-        .as_ref()
-        .and_then(|d| d.preutterance)
-        .map_or(phone.oto.preutterance, f64::from);
-    let base_ovl = phone
-        .note
-        .data
-        .as_ref()
-        .and_then(|d| d.overlap)
-        .map_or(phone.oto.overlap, f64::from);
+    let (base_pre, base_ovl) = phone.note.timing_base(phone.oto);
     let full_lead = (base_pre * stretch).clamp(0.0, 2.0);
     let overlap = base_ovl * stretch;
     let mut lead = full_lead;
@@ -149,6 +138,8 @@ pub(super) fn render(
     if phrases.len() > 1 {
         let mut out = vec![0.0f32; frames(end).max(1) * 2];
         for (offset, phrase) in phrases {
+            // Each phrase is rendered on its own, just as when it is edited alone, so the
+            // result does not depend on how the surrounding phrases were split.
             let key = super::fingerprint(bank, config, &phrase);
             let pcm = if let Some(hit) = phrase_cache()
                 .lock()
@@ -159,7 +150,7 @@ pub(super) fn render(
             } else {
                 let rendered = render_single_phrase(bank, config, &phrase)?;
                 if let Ok(mut cache) = phrase_cache().lock() {
-                    if cache.len() >= 64 {
+                    if cache.len() >= 128 {
                         cache.clear();
                     }
                     cache.insert(key, rendered.clone());

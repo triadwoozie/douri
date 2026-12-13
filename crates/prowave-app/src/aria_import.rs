@@ -190,6 +190,8 @@ fn ust(text: &str) -> Result<Sequence, String> {
         let mut data = NoteData {
             consonant_velocity: number(&fields, "Velocity"),
             modulation: number(&fields, "Modulation"),
+            preutterance: number(&fields, "PreUtterance"),
+            overlap: number(&fields, "VoiceOverlap"),
             ..NoteData::default()
         };
         data.expressions[0] = number(&fields, "Intensity");
@@ -466,6 +468,8 @@ fn ustx(text: &str) -> Result<Sequence, String> {
                 match expression.abbr.as_str() {
                     "vel" => data.consonant_velocity = Some(value),
                     "mod" => data.modulation = Some(value),
+                    "pre" => data.preutterance = Some(value),
+                    "ovl" => data.overlap = Some(value),
                     "clr" => {
                         data.voice_color = track
                             .and_then(|t| t.voice_color_names.get(value.max(0.0) as usize))
@@ -563,15 +567,40 @@ fn apply_curve(note: &mut SequenceNote, map: &TempoMap, origin: f64, ppq: f64, c
     }
 }
 
+/// The project's tempo changes inside a region, as beats from the region start.
+fn local_tempos(p: &crate::model::Project, region: &crate::model::Region) -> Vec<(f64, f32)> {
+    let origin = p.region_start_beats(region);
+    let len = p.region_len_beats(region);
+    let mut points: Vec<(f64, f32)> = p
+        .tempo_points()
+        .into_iter()
+        .filter_map(|t| {
+            let local = t.beat - origin;
+            (local >= 0.0 && local <= len).then_some((local, t.bpm))
+        })
+        .collect();
+    let at_origin = p.tempo_map().tempo_at(origin);
+    match points.first_mut() {
+        Some(first) if first.0 == 0.0 => first.1 = at_origin,
+        Some(_) => points.insert(0, (0.0, at_origin)),
+        None => points.push((0.0, at_origin)),
+    }
+    points
+}
+
 /// Exports an Aria region as a standard UTAU `.ust` sequence (480 TPQN).
 pub fn export_ust(p: &crate::model::Project, ti: usize, ri: usize) -> Result<String, String> {
     use std::fmt::Write as _;
     let track = p.tracks.get(ti).ok_or("track out of range")?;
     let region = track.regions.get(ri).ok_or("region out of range")?;
     let part = region.aria.as_ref();
+    let map = p.tempo_map();
+    let origin = p.region_start_beats(region);
+    let seconds = |beat: f64| map.seconds_at(origin + beat) - map.seconds_at(origin);
+    let tempos = local_tempos(p, region);
     let mut out = String::new();
     let _ = writeln!(out, "[#SETTING]");
-    let _ = writeln!(out, "Tempo={:.2}", p.tempo);
+    let _ = writeln!(out, "Tempo={:.2}", tempos[0].1);
     let _ = writeln!(out, "Tracks=1");
     let _ = writeln!(out, "ProjectName={}", region.name);
     let mut notes = region.notes.clone();
@@ -597,6 +626,12 @@ pub fn export_ust(p: &crate::model::Project, ti: usize, ri: usize) -> Result<Str
         };
         let _ = writeln!(out, "Lyric={lyric}");
         let _ = writeln!(out, "NoteNum={}", note.pitch.min(127));
+        if let Some((_, bpm)) = tempos
+            .iter()
+            .find(|(beat, _)| (f64::from(note.start) - beat).abs() < 1.0 / 960.0)
+        {
+            let _ = writeln!(out, "Tempo={bpm:.2}");
+        }
         let data = note
             .aria_id
             .and_then(|id| part.and_then(|pt| pt.note_data.get(&id)));
@@ -611,7 +646,9 @@ pub fn export_ust(p: &crate::model::Project, ti: usize, ri: usize) -> Result<Str
         if let Some(d) = data {
             let pitch = d.points(Parameter::PitchBend);
             if !pitch.is_empty() {
-                let dur_ms = f64::from(note.len) * 60_000.0 / f64::from(p.tempo.max(20.0));
+                let dur_ms = (seconds(f64::from(note.start + note.len))
+                    - seconds(f64::from(note.start)))
+                    * 1000.0;
                 let pbs_x = f64::from(pitch[0].at) * dur_ms;
                 let pbs_y = pitch[0].value * 0.1;
                 let _ = writeln!(out, "PBS={pbs_x:.1};{pbs_y:.1}");
@@ -657,13 +694,19 @@ pub fn export_ustx(p: &crate::model::Project, ti: usize, ri: usize) -> Result<St
         Phonemizer::Auto => "DefaultPhonemizer",
     };
     let mut out = String::new();
+    let map = p.tempo_map();
+    let origin = p.region_start_beats(region);
+    let seconds = |beat: f64| map.seconds_at(origin + beat) - map.seconds_at(origin);
+    let tempos = local_tempos(p, region);
     let _ = writeln!(out, "name: {}", region.name);
     let _ = writeln!(out, "ustx_version: '0.6'");
     let _ = writeln!(out, "resolution: 480");
-    let _ = writeln!(out, "bpm: {:.2}", p.tempo);
+    let _ = writeln!(out, "bpm: {:.2}", tempos[0].1);
     let _ = writeln!(out, "tempos:");
-    let _ = writeln!(out, "- position: 0");
-    let _ = writeln!(out, "  bpm: {:.2}", p.tempo);
+    for (beat, bpm) in &tempos {
+        let _ = writeln!(out, "- position: {}", (beat * 480.0).round() as i64);
+        let _ = writeln!(out, "  bpm: {bpm:.2}");
+    }
     let _ = writeln!(out, "time_signatures:");
     let _ = writeln!(out, "- bar_position: 0");
     let _ = writeln!(out, "  beat_per_bar: {}", p.sig.0);
@@ -700,9 +743,14 @@ pub fn export_ustx(p: &crate::model::Project, ti: usize, ri: usize) -> Result<St
             .aria_id
             .and_then(|id| part.and_then(|pt| pt.note_data.get(&id)))
         {
+            if d.tuning != 0.0 {
+                let _ = writeln!(out, "    tuning: {:.1}", d.tuning);
+            }
             let pitch = d.points(Parameter::PitchBend);
             if !pitch.is_empty() {
-                let dur_ms = f64::from(note.len) * 60_000.0 / f64::from(p.tempo.max(20.0));
+                let dur_ms = (seconds(f64::from(note.start + note.len))
+                    - seconds(f64::from(note.start)))
+                    * 1000.0;
                 let _ = writeln!(out, "    pitch:");
                 let _ = writeln!(out, "      data:");
                 for pt in pitch {
@@ -730,6 +778,31 @@ pub fn export_ustx(p: &crate::model::Project, ti: usize, ri: usize) -> Result<St
                 let _ = writeln!(out, "      out: {:.1}", v.fade_out);
                 let _ = writeln!(out, "      shift: {:.1}", v.phase);
                 let _ = writeln!(out, "      drift: {:.1}", v.drift);
+            }
+        }
+        let expressions: Vec<(&str, f32)> = note
+            .aria_id
+            .and_then(|id| part.and_then(|pt| pt.note_data.get(&id)))
+            .map(|d| {
+                [
+                    ("vel", d.consonant_velocity),
+                    ("mod", d.modulation),
+                    ("pre", d.preutterance),
+                    ("ovl", d.overlap),
+                    ("exp", d.expressions[0]),
+                    ("air", d.expressions[1]),
+                    ("cha", d.expressions[2]),
+                    ("atk", d.expressions[3]),
+                ]
+                .into_iter()
+                .filter_map(|(abbr, value)| value.map(|value| (abbr, value)))
+                .collect()
+            })
+            .unwrap_or_default();
+        if !expressions.is_empty() {
+            let _ = writeln!(out, "    phoneme_expressions:");
+            for (abbr, value) in expressions {
+                let _ = writeln!(out, "    - {{index: 0, abbr: {abbr}, value: {value:.2}}}");
             }
         }
     }
@@ -825,5 +898,83 @@ voice_parts:
         assert_eq!(seq_ustx.notes.len(), 1);
         assert_eq!(seq_ustx.notes[0].lyric, "か");
         assert_eq!(seq_ustx.notes[0].data.vibrato.length, 55.0);
+    }
+
+    #[test]
+    fn sequence_exports_keep_tempo_changes_and_timing_overrides() {
+        let mut p = crate::model::Project::empty();
+        p.tempo = 90.0;
+        p.tempo_changes.push(crate::model::TempoPoint {
+            beat: 3.0,
+            bpm: 150.0,
+            ramp: false,
+        });
+        let ti = p.add_track(crate::model::TrackKind::Aria);
+        let mut data = NoteData {
+            preutterance: Some(28.0),
+            overlap: Some(6.0),
+            consonant_velocity: Some(80.0),
+            ..NoteData::default()
+        };
+        data.expressions[1] = Some(35.0);
+        let mut part = crate::aria_voice::AriaPart::default();
+        let id = part.insert_data(std::sync::Arc::new(data));
+        p.tracks[ti].regions.push(crate::model::Region {
+            name: "Chorus".into(),
+            start_bar: 1.0,
+            len_bars: 2.0,
+            notes: vec![
+                crate::model::Note {
+                    start: 0.0,
+                    len: 1.5,
+                    pitch: 60,
+                    vel: 100,
+                    lyric: crate::lyrics::Lyric::new("a"),
+                    aria_id: Some(id),
+                    expression: Default::default(),
+                    ..Default::default()
+                },
+                crate::model::Note {
+                    start: 3.0,
+                    len: 1.0,
+                    pitch: 62,
+                    vel: 100,
+                    lyric: crate::lyrics::Lyric::new("i"),
+                    expression: Default::default(),
+                    ..Default::default()
+                },
+            ],
+            aria: Some(part),
+            controls: Vec::new(),
+            folder: None,
+            generated: None,
+            audio: None,
+            missing: None,
+            params: crate::model::RegionParams::default(),
+        });
+
+        let seq = ust(&export_ust(&p, ti, 0).unwrap()).unwrap();
+        assert_eq!(seq.tempos[0].bpm, 90.0);
+        assert!(seq.tempos.iter().any(|t| t.beat == 3.0 && t.bpm == 150.0));
+        let sung = seq
+            .notes
+            .iter()
+            .find(|n| n.lyric == "a")
+            .expect("the sung note survives");
+        assert_eq!(sung.data.preutterance, Some(28.0));
+        assert_eq!(sung.data.overlap, Some(6.0));
+        assert_eq!(sung.data.consonant_velocity, Some(80.0));
+
+        let seq = ustx(&export_ustx(&p, ti, 0).unwrap()).unwrap();
+        assert!(seq.tempos.iter().any(|t| t.beat == 3.0 && t.bpm == 150.0));
+        let sung = seq
+            .notes
+            .iter()
+            .find(|n| n.lyric == "a")
+            .expect("the sung note survives");
+        assert_eq!(sung.data.preutterance, Some(28.0));
+        assert_eq!(sung.data.overlap, Some(6.0));
+        assert_eq!(sung.data.consonant_velocity, Some(80.0));
+        assert_eq!(sung.data.expressions[1], Some(35.0));
     }
 }

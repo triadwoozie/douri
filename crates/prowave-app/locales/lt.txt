@@ -1799,3 +1799,7 @@ Dōri (Crimson) - Default = Dōri (Raudona) – numatytoji
 Cobalt Dark (Blue) = Cobalt Dark (Mėlyna)
 Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record arm and the level meters keep their own colours. = Dōri raudonas akcentas arba ankstesnis Cobalt Dark mėlynas. Solo, nutildymas, įrašymo paruošimas ir lygio matuokliai išlaiko savo spalvas.
 {} matches = {} atitikmenų
+Cons = Kons
+Vibrato Length: {}% ({} ms of the note) = Vibrato trukmė: {} % ({} ms natos)
+Vibrato Depth: {} cents = Vibrato gylis: {} centų
+Vibrato Period: {} ms = Vibrato periodas: {} ms
