@@ -651,7 +651,7 @@ fn curve(ui: &mut egui::Ui, m: &Matched) {
     let y_of = |db: f64| {
         zero - (db.clamp(-CURVE_DB, CURVE_DB) / CURVE_DB) as f32 * (r.height() / 2.0 - 4.0)
     };
-    for (eq, colour) in [(&m.mid, theme::ACCENT_BLUE), (&m.side, theme::ORANGE)] {
+    for (eq, colour) in [(&m.mid, theme::accent()), (&m.side, theme::ORANGE)] {
         let points: Vec<_> = eq
             .smoothed
             .iter()

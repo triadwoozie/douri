@@ -311,7 +311,7 @@ impl Controls<'_> {
 
 fn graph(ui: &mut Ui, params: &[f32; MAX_FX_PARAMS], hist: &PitchHistory) {
     let input = theme::TEXT_MUTED;
-    let output = theme::ACCENT_BLUE.lerp_to_gamma(theme::TEXT_MUTED, 0.24);
+    let output = theme::accent().lerp_to_gamma(theme::TEXT_MUTED, 0.24);
     let latest = (0..HISTORY)
         .map(|k| hist.slots[(hist.newest() + HISTORY - k) % HISTORY])
         .find(|r| r[0].is_finite() && r[2].is_finite());
@@ -485,7 +485,7 @@ fn keyboard(ui: &mut Ui, params: &[f32; MAX_FX_PARAMS], edits: &mut Vec<Edit>) {
             (true, false) => (theme::CHROME_BG, theme::TEXT_MUTED),
         };
         let fill = if response.hovered() {
-            fill.lerp_to_gamma(theme::ACCENT_BLUE, 0.2)
+            fill.lerp_to_gamma(theme::accent(), 0.2)
         } else {
             fill
         };

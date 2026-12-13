@@ -12,9 +12,7 @@
 //! [`channel_strip`] is also used by the Inspector's two strips.
 use crate::i18n::{tr, trf};
 use crate::model::{AutoMode, AutoTarget, Insert, Project, SendSlot, TrackKind, MAX_SENDS};
-use crate::widgets::{
-    back_chevron, menu_title, popup_button, stroke, todo_item, BLUE, TEXT, TEXT_DIM,
-};
+use crate::widgets::{back_chevron, menu_title, popup_button, stroke, todo_item, TEXT, TEXT_DIM};
 use crate::{theme, UiState};
 use egui::{
     pos2, vec2, Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke,
@@ -43,7 +41,6 @@ const STRIP_BG: Color32 = Color32::from_rgb(0x21, 0x21, 0x23);
 const STRIP_SEL: Color32 = Color32::from_rgb(0x2b, 0x2b, 0x2e);
 const SLOT_EMPTY: Color32 = Color32::from_rgb(0x2b, 0x2b, 0x2e);
 const SLOT_GRAY: Color32 = Color32::from_rgb(0x2b, 0x2b, 0x2e);
-const PLUGIN_BLUE: Color32 = crate::theme::ACCENT_ACTIVE;
 /// A plug-in in a project that is not installed here: its slot keeps its name and passes the
 /// sound through, and the orange says so.
 pub const PLUGIN_NOT_FOUND: Color32 = Color32::from_rgb(0xe0, 0x8a, 0x1c);
@@ -926,7 +923,11 @@ fn send_slot(
         g,
         slot_r,
         &trf("Bus {}", &[&bus]),
-        if inactive { PLUGIN_OFF } else { PLUGIN_BLUE },
+        if inactive {
+            PLUGIN_OFF
+        } else {
+            crate::theme::accent()
+        },
         if inactive { TEXT_DIM } else { Color32::WHITE },
     );
     if send.pre {
@@ -1002,7 +1003,7 @@ fn send_slot(
             .collect();
         g.add(Shape::line(
             active_pts,
-            Stroke::new(1.4, Color32::from_rgb(0x36, 0x6f, 0xd2)),
+            Stroke::new(1.4, crate::theme::accent()),
         ));
     }
 
@@ -1083,7 +1084,7 @@ fn insert_fill(off: bool, missing: bool) -> Color32 {
     } else if missing {
         PLUGIN_NOT_FOUND
     } else {
-        PLUGIN_BLUE
+        crate::theme::accent()
     }
 }
 
@@ -1597,7 +1598,7 @@ fn surround_panner(ui: &Ui, rect: Rect, id: egui::Id, p: &mut Project, track: Op
     let color = if layout == Surround::Stereo {
         theme::TEXT_MUTED
     } else {
-        theme::ACCENT_CYAN
+        theme::accent()
     };
     ui.painter().rect_filled(
         rect,
@@ -1660,7 +1661,7 @@ fn surround_panner(ui: &Ui, rect: Rect, id: egui::Id, p: &mut Project, track: Op
                     &mut y,
                     tr("Pan"),
                     tr("Depth"),
-                    theme::ACCENT_CYAN,
+                    theme::accent(),
                 );
                 let reset = ui.button(tr("Reset")).clicked();
                 if changed || reset {
@@ -1699,7 +1700,7 @@ pub fn channel_strip(
     let (plug, plug_text) = if inactive {
         (PLUGIN_OFF, TEXT_DIM)
     } else {
-        (PLUGIN_BLUE, Color32::WHITE)
+        (crate::theme::accent(), Color32::WHITE)
     };
     // Whole-strip click selects (registered first so the controls on top win).
     if let StripKey::Track(i) = key {
@@ -3211,9 +3212,9 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
             if on {
                 crate::theme::accent()
             } else if resp.hovered() {
-                Color32::from_rgb(0x30, 0x30, 0x35)
+                crate::theme::CARD_HOVER
             } else {
-                Color32::from_rgb(0x26, 0x26, 0x2a)
+                crate::theme::CARD_BG
             },
         );
         g.rect_stroke(
@@ -3222,9 +3223,9 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
             Stroke::new(
                 1.0,
                 if on {
-                    crate::theme::accent()
+                    crate::theme::highlight()
                 } else {
-                    Color32::from_rgb(0x34, 0x34, 0x39)
+                    crate::theme::BORDER
                 },
             ),
             StrokeKind::Inside,
@@ -3905,7 +3906,7 @@ mod tests {
 
     #[test]
     fn a_plug_in_that_is_not_installed_is_orange_unless_it_is_silent() {
-        assert_eq!(insert_fill(false, false), PLUGIN_BLUE);
+        assert_eq!(insert_fill(false, false), crate::theme::accent());
         assert_eq!(insert_fill(false, true), PLUGIN_NOT_FOUND);
         assert_eq!(
             (

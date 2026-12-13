@@ -72,7 +72,7 @@ fn family(kind: FxKind) -> (Family, &'static str, Color32) {
     match kind {
         // A plug-in has its own window (a LADSPA one `plugin_rack`, a hosted one `plugin_window`).
         FxKind::Plugin => (Family::Filter, "Plug-in", FILTER_TEAL),
-        FxKind::ChannelEq => (Family::Eq, "EQ", theme::ACCENT_BLUE),
+        FxKind::ChannelEq => (Family::Eq, "EQ", theme::accent()),
         FxKind::MultiEq | FxKind::PultEq | FxKind::KestrelEq => (Family::Eq, "EQ", EQ_BLUE),
         FxKind::Compressor
         | FxKind::MultiComp
@@ -85,7 +85,7 @@ fn family(kind: FxKind) -> (Family, &'static str, Color32) {
         | FxKind::VortexPulse => (Family::Dynamics, "Dynamics", DYN_AMBER),
         FxKind::MasteringAssistant => (Family::Dynamics, tr("Dynamics"), theme::ACCENT_CYAN),
         FxKind::Reverb | FxKind::LemonReverb => (Family::Space, "Space", SPACE_VIOLET),
-        FxKind::Delay => (Family::Time, "Time", theme::ACCENT_BLUE),
+        FxKind::Delay => (Family::Time, "Time", theme::accent()),
         FxKind::Chorus | FxKind::Phaser | FxKind::LemonDelay => (Family::Time, "Time", TIME_BLUE),
         FxKind::Overdrive | FxKind::LemonDist | FxKind::Decimator | FxKind::LoFi => {
             (Family::Drive, "Drive", DRIVE_RUST)
@@ -113,7 +113,7 @@ fn family(kind: FxKind) -> (Family, &'static str, Color32) {
         FxKind::Filter | FxKind::FreqShifter | FxKind::AutoPan | FxKind::PitchCorrection => {
             (Family::Filter, "Pitch / Mod", FILTER_TEAL)
         }
-        FxKind::Plumbline => (Family::Pitch, tr("Pitch"), theme::ACCENT_BLUE),
+        FxKind::Plumbline => (Family::Pitch, tr("Pitch"), theme::accent()),
     }
 }
 
@@ -411,8 +411,10 @@ fn native_window(
     }
 }
 
-/// Logic's blue of a plug-in that is on (its power button, its slot in the Mixer).
-const POWER_BLUE: Color32 = Color32::from_rgb(0x36, 0x6f, 0xd2);
+/// The colour of a plug-in that is on (its power button, its slot in the Mixer).
+fn power_blue() -> Color32 {
+    crate::theme::accent()
+}
 
 /// The power button at the left of a plug-in window's header (Logic: Bypass): blue while the
 /// plug-in is on, grey while it is bypassed. Returns whether it was clicked.
@@ -420,7 +422,7 @@ fn power_button(ui: &mut Ui, on: bool) -> bool {
     let (rect, response) = ui.allocate_exact_size(vec2(22.0, 20.0), Sense::click());
     let painter = ui.painter();
     let fill = if on {
-        POWER_BLUE
+        power_blue()
     } else {
         Color32::from_gray(0x2f)
     };
@@ -672,9 +674,9 @@ fn plugin_window(
                                     egui::Button::new(
                                         RichText::new(format!("A/B: {ab_label}")).size(10.5).color(
                                             if active_b {
-                                                theme::ACCENT_CYAN
+                                                theme::highlight()
                                             } else {
-                                                theme::ACCENT_BLUE
+                                                theme::accent()
                                             },
                                         ),
                                     )
@@ -1795,7 +1797,7 @@ impl RigFace<'_> {
                     self.value(param),
                     !self.editable(param),
                     automated,
-                    theme::ACCENT_CYAN,
+                    theme::accent(),
                     self.insert.kind,
                     None,
                 )
@@ -1903,7 +1905,7 @@ fn amp_faceplate(ui: &mut Ui, face: &mut RigFace<'_>) {
                                 &mut y,
                                 tr("Mic"),
                                 tr("Mic Distance"),
-                                theme::ACCENT_CYAN,
+                                theme::accent(),
                             )
                         })
                         .inner
@@ -2728,7 +2730,7 @@ pub(crate) fn render_channel_eq_editor(
                 insert.params[param],
                 track.is_some_and(|t| !automation::editable(t, target)),
                 track.is_some_and(|t| !t.auto.lane(target).is_empty()),
-                theme::ACCENT_BLUE,
+                theme::accent(),
                 FxKind::ChannelEq,
                 None,
             ) {
@@ -2931,7 +2933,7 @@ pub(crate) fn render_channel_eq_editor(
                     pos2(x - 2.0, plot_rect.bottom() - h),
                     pos2(x + 2.0, plot_rect.bottom()),
                 );
-                g.rect_filled(bar_rect, 1.0, theme::ACCENT_BLUE.gamma_multiply(0.16));
+                g.rect_filled(bar_rect, 1.0, theme::accent().gamma_multiply(0.16));
             }
         }
 
@@ -2955,7 +2957,7 @@ pub(crate) fn render_channel_eq_editor(
             let fill_col = if insert.bypass {
                 theme::TEXT_MUTED.gamma_multiply(0.07)
             } else {
-                theme::ACCENT_BLUE.gamma_multiply(0.18)
+                theme::accent().gamma_multiply(0.18)
             };
             g.add(Shape::convex_polygon(shape, fill_col, Stroke::NONE));
         }
@@ -2964,7 +2966,7 @@ pub(crate) fn render_channel_eq_editor(
         let curve_stroke_col = if insert.bypass {
             theme::TEXT_MUTED
         } else {
-            theme::ACCENT_BLUE
+            theme::accent()
         };
         g.add(Shape::line(pts, Stroke::new(2.0, curve_stroke_col)));
 

@@ -253,7 +253,7 @@ pub(crate) fn draw_with_readout(
         current_val,
         None,
         DawKnobFinish::StudioMatte,
-        Some(crate::theme::ACCENT_BLUE),
+        Some(crate::theme::accent()),
         true,
         Some(&value_text),
     )

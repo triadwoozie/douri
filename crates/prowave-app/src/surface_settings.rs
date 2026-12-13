@@ -276,7 +276,7 @@ fn learn(ui: &mut Ui, project: &mut Project, osc: &mut osc::State, target: &mut 
         status(
             ui,
             tr("Move an OSC control to learn its address."),
-            theme::ACCENT_CYAN,
+            theme::accent(),
         );
     }
     if let Some(notice) = osc.learn_notice {

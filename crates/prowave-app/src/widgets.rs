@@ -8,7 +8,6 @@ use egui::{
 pub const TEXT: Color32 = Color32::from_rgb(0xe6, 0xe6, 0xeb);
 pub const TEXT_DIM: Color32 = Color32::from_rgb(0x8e, 0x8e, 0x93);
 pub const BTN_BG: Color32 = Color32::from_rgb(0x26, 0x26, 0x2a);
-pub const BLUE: Color32 = crate::theme::ACCENT_BLUE;
 
 pub fn stroke(c: Color32) -> Stroke {
     Stroke::new(1.3, c)

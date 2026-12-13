@@ -200,7 +200,7 @@ fn tab(ui: &Ui, label: &str, rect: Rect, selected: bool) -> bool {
             rect,
             4,
             if selected {
-                theme::ACCENT_BLUE
+                theme::accent()
             } else {
                 theme::CARD_HOVER
             },
@@ -596,7 +596,7 @@ fn toolbar(
                             rect,
                             4,
                             if dock.tool == tool {
-                                theme::ACCENT_BLUE
+                                theme::accent()
                             } else {
                                 theme::CARD_HOVER
                             },
@@ -625,7 +625,7 @@ fn toolbar(
                         rect,
                         4,
                         if dock.linked {
-                            theme::ACCENT_BLUE
+                            theme::accent()
                         } else {
                             theme::CARD_HOVER
                         },
@@ -1415,7 +1415,7 @@ fn paint_notes(
         let fill = if note.mute {
             theme::CARD_BG
         } else if selected {
-            theme::ACCENT_BLUE.lerp_to_gamma(theme::CANVAS_BG, 0.26)
+            theme::accent().lerp_to_gamma(theme::CANVAS_BG, 0.26)
         } else {
             theme::ACCENT_VIOLET.lerp_to_gamma(theme::CANVAS_BG, 0.42)
         };
@@ -1740,7 +1740,7 @@ fn expression_lane(
             continue;
         }
         let color = if dock.selected.contains(&i) {
-            theme::ACCENT_BLUE
+            theme::accent()
         } else {
             theme::TEXT_MUTED
         };
@@ -1826,7 +1826,7 @@ fn paint_grid(
             Rect::from_min_max(pos2(keys.left(), top), pos2(right, bottom - 1.0)),
             1,
             if is_focused {
-                theme::ACCENT_BLUE
+                theme::accent()
             } else if black {
                 theme::CARD_BG
             } else {
@@ -1942,7 +1942,7 @@ fn paint_timing(
         let overlap_x = grid.x(grid.beat_at_seconds(onset - pre + overlap));
         let is_focused = focus == Some(i);
         let col = if is_focused {
-            theme::ACCENT_BLUE
+            theme::accent()
         } else {
             theme::TEXT_MUTED
         };

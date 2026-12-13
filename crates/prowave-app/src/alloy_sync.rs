@@ -923,7 +923,7 @@ fn apply_markers(project: &mut crate::model::Project, markers: Vec<SyncMarker>) 
                         .map(|p| p.color)
                 })
                 .unwrap_or_else(|| match marker.kind {
-                    MarkerKind::Cue => crate::theme::ACCENT_BLUE,
+                    MarkerKind::Cue => crate::theme::accent(),
                     MarkerKind::Cut => crate::theme::ACCENT_CYAN,
                 });
             crate::model::Marker {

@@ -18,7 +18,7 @@ use crate::pattern::{
     DEFAULT_VELOCITY, MAX_ROWS,
 };
 use crate::piano_roll::{velocity_color, Audition};
-use crate::widgets::{context_menu, BLUE, TEXT, TEXT_DIM};
+use crate::widgets::{context_menu, TEXT, TEXT_DIM};
 use crate::UiState;
 use egui::{
     pos2, vec2, Align, Align2, Color32, CornerRadius, FontId, Layout, Rect, RichText, Sense,
@@ -1986,7 +1986,7 @@ fn xy_pad(
         pad.left() + pad.width() * d.complexity.min(100) as f32 / 100.0,
         pad.bottom() - pad.height() * d.loudness.min(100) as f32 / 100.0,
     );
-    g.circle_filled(dot, 7.0, BLUE);
+    g.circle_filled(dot, 7.0, crate::theme::accent());
     g.circle_stroke(dot, 7.0, Stroke::new(1.5, Color32::WHITE));
     changed
 }

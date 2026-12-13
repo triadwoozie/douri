@@ -98,7 +98,7 @@ pub(super) fn thumbnail(p: &Painter, rect: Rect, page: Page) {
             }
             for (y, hue) in [
                 (0.08, theme::ACCENT_CYAN),
-                (0.42, theme::ACCENT_BLUE),
+                (0.42, theme::accent()),
                 (0.76, theme::ACCENT_VIOLET),
             ] {
                 block(0.0, y, 0.12, 0.16, hue);
@@ -133,7 +133,7 @@ pub(super) fn thumbnail(p: &Painter, rect: Rect, page: Page) {
                 (0.77, 0.36, 0.19),
                 (0.77, 0.70, 0.14),
             ] {
-                block(x, y, w, 0.105, theme::ACCENT_BLUE);
+                block(x, y, w, 0.105, theme::accent());
             }
         }
         Page::Aria => {

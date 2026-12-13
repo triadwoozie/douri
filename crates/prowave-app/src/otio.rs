@@ -199,27 +199,31 @@ impl OtioMarker {
             .and_then(|v| serde_json::from_value::<[u8; 4]>(v.clone()).ok())
             .map(|[r, g, b, a]| Color32::from_rgba_unmultiplied(r, g, b, a))
             .unwrap_or_else(|| {
-                MARKER_COLORS
+                marker_colors()
                     .iter()
                     .find(|(name, _)| name.eq_ignore_ascii_case(&self.color))
-                    .map_or(theme::ACCENT_BLUE, |(_, color)| *color)
+                    .map_or_else(theme::accent, |(_, color)| *color)
             })
     }
 }
 
-const MARKER_COLORS: &[(&str, Color32)] = &[
-    ("BLUE", theme::ACCENT_BLUE),
-    ("RED", theme::ACCENT_CRIMSON),
-    ("GREEN", theme::ACCENT_EMERALD),
-    ("YELLOW", theme::ACCENT_AMBER),
-    ("CYAN", theme::ACCENT_CYAN),
-    ("PURPLE", theme::ACCENT_VIOLET),
-    ("ORANGE", crate::model::MARKER_COLORS[3]),
-    ("MAGENTA", crate::model::MARKER_COLORS[5]),
-    ("PINK", crate::model::MARKER_COLORS[6]),
-    ("WHITE", theme::TEXT),
-    ("BLACK", theme::CANVAS_BG),
-];
+/// The marker colour names the exchange uses. `BLUE` follows the selected preset like the rest
+/// of the interface's accent.
+fn marker_colors() -> [(&'static str, Color32); 11] {
+    [
+        ("BLUE", theme::accent()),
+        ("RED", theme::ACCENT_CRIMSON),
+        ("GREEN", theme::ACCENT_EMERALD),
+        ("YELLOW", theme::ACCENT_AMBER),
+        ("CYAN", theme::ACCENT_CYAN),
+        ("PURPLE", theme::ACCENT_VIOLET),
+        ("ORANGE", crate::model::MARKER_COLORS[3]),
+        ("MAGENTA", crate::model::MARKER_COLORS[5]),
+        ("PINK", crate::model::MARKER_COLORS[6]),
+        ("WHITE", theme::TEXT),
+        ("BLACK", theme::CANVAS_BG),
+    ]
+}
 
 fn standard_color(color: Color32) -> &'static str {
     let distance = |candidate: Color32| {
@@ -231,7 +235,7 @@ fn standard_color(color: Color32) -> &'static str {
             .map(|(a, b)| (i32::from(a) - i32::from(b)).pow(2))
             .sum::<i32>()
     };
-    MARKER_COLORS
+    marker_colors()
         .iter()
         .min_by_key(|(_, c)| distance(*c))
         .map_or("BLUE", |(name, _)| *name)

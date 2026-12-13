@@ -420,7 +420,7 @@ fn row_widget(ui: &Ui, rect: Rect, i: usize, row: &Row, selected: bool) -> Respo
         egui::WidgetInfo::selected(egui::Role::ListItem, true, selected, &row.name)
     });
     let fill = if selected {
-        theme::ACCENT_BLUE.gamma_multiply(0.28)
+        theme::accent().gamma_multiply(0.28)
     } else if response.hovered() {
         theme::CARD_HOVER
     } else if i % 2 == 0 {
@@ -434,7 +434,7 @@ fn row_widget(ui: &Ui, rect: Rect, i: usize, row: &Row, selected: bool) -> Respo
         g.rect_filled(
             Rect::from_min_size(rect.min, vec2(2.0, rect.height())),
             0.0,
-            theme::ACCENT_BLUE,
+            theme::accent(),
         );
     }
     response
@@ -508,7 +508,7 @@ fn paint_cell(ui: &Ui, rect: Rect, row: &Row, col: Column, loops: bool, selected
     let text = match col {
         Column::Name => {
             let (glyph, tint) = match row.kind {
-                Kind::Folder => (icons::regular::FOLDER_SIMPLE, theme::ACCENT_BLUE),
+                Kind::Folder => (icons::regular::FOLDER_SIMPLE, theme::accent()),
                 Kind::Audio => (icons::WAVEFORM, theme::ACCENT_CYAN),
                 Kind::Midi => (icons::MUSIC_NOTES, theme::ACCENT_EMERALD),
                 Kind::Project => (icons::regular::FILE, theme::TEXT),

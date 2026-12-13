@@ -138,7 +138,7 @@ fn import_with_library(
         bundle_id: 0,
         name,
         kind: TrackKind::Audio,
-        color: crate::theme::ACCENT_BLUE,
+        color: crate::theme::accent(),
         mute: false,
         solo: false,
         rec: false,

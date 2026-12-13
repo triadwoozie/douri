@@ -5,7 +5,7 @@
 use crate::daw_knob::{self, DawKnobConfig, DawKnobStyle};
 use crate::i18n::tr;
 use crate::model::{AutoTarget, Insert, Project, SendSlot, Track, TrackKind};
-use crate::widgets::{BLUE, TEXT, TEXT_DIM};
+use crate::widgets::{TEXT, TEXT_DIM};
 use crate::UiState;
 use egui::{
     pos2, vec2, Align2, Color32, CornerRadius, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke,
@@ -15,7 +15,6 @@ use prowave_engine::{eq_idx, FxKind};
 
 const BAR_BG: Color32 = Color32::from_rgb(0x1c, 0x1c, 0x1e);
 const BAR_BORDER: Color32 = Color32::from_rgb(0x2c, 0x2c, 0x2e);
-const PILL_ACTIVE: Color32 = crate::theme::ACCENT_ACTIVE;
 const PILL_INACTIVE: Color32 = Color32::from_rgb(0x28, 0x28, 0x2b);
 fn card_border() -> Color32 {
     Color32::from_rgba_unmultiplied(255, 255, 255, 45)
@@ -1178,7 +1177,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, floating: bool) {
     let map_btn = bar_ui.add(
         egui::Button::new(RichText::new("Mapping").size(11.0).color(TEXT))
             .fill(if s.macro_controls.show_mapping {
-                PILL_ACTIVE
+                crate::theme::accent()
             } else {
                 PILL_INACTIVE
             })
@@ -1191,7 +1190,11 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, floating: bool) {
     // Track | Master segmented pill
     let track_btn = bar_ui.add(
         egui::Button::new(RichText::new(tr("Track")).size(11.0).color(TEXT))
-            .fill(if !master { PILL_ACTIVE } else { PILL_INACTIVE })
+            .fill(if !master {
+                crate::theme::accent()
+            } else {
+                PILL_INACTIVE
+            })
             .corner_radius(CornerRadius {
                 nw: 4,
                 sw: 4,
@@ -1201,7 +1204,11 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, floating: bool) {
     );
     let master_btn = bar_ui.add(
         egui::Button::new(RichText::new(tr("Master")).size(11.0).color(TEXT))
-            .fill(if master { PILL_ACTIVE } else { PILL_INACTIVE })
+            .fill(if master {
+                crate::theme::accent()
+            } else {
+                PILL_INACTIVE
+            })
             .corner_radius(CornerRadius {
                 nw: 0,
                 sw: 0,
@@ -1274,7 +1281,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, floating: bool) {
     let cmp_btn = bar_ui.add(
         egui::Button::new(RichText::new(tr("Compare")).size(11.0).color(TEXT))
             .fill(if s.macro_controls.compare_active {
-                PILL_ACTIVE
+                crate::theme::accent()
             } else {
                 PILL_INACTIVE
             })
@@ -1299,7 +1306,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, floating: bool) {
         vec2(half_w, 22.0),
         egui::Button::new(RichText::new(tr("Controls")).size(11.0).color(TEXT))
             .fill(if !s.macro_controls.eq_tab {
-                PILL_ACTIVE
+                crate::theme::accent()
             } else {
                 PILL_INACTIVE
             })
@@ -1314,7 +1321,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, floating: bool) {
         vec2(half_w, 22.0),
         egui::Button::new(RichText::new("EQ").size(11.0).color(TEXT))
             .fill(if s.macro_controls.eq_tab {
-                PILL_ACTIVE
+                crate::theme::accent()
             } else {
                 PILL_INACTIVE
             })
@@ -1358,7 +1365,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, floating: bool) {
     let util_btn = right_ui.add(
         egui::Button::new(RichText::new(util_label).size(11.0).color(TEXT))
             .fill(if s.macro_controls.show_utility {
-                PILL_ACTIVE
+                crate::theme::accent()
             } else {
                 PILL_INACTIVE
             })
@@ -1371,7 +1378,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, floating: bool) {
     let mod_btn = right_ui.add(
         egui::Button::new(RichText::new(tr("Modulation")).size(11.0).color(TEXT))
             .fill(if s.modulation_drawer.open {
-                PILL_ACTIVE
+                crate::theme::accent()
             } else {
                 PILL_INACTIVE
             })

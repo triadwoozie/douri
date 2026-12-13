@@ -28,7 +28,6 @@ const ROW_DIVIDER: Color32 = Color32::from_rgb(0x24, 0x24, 0x27);
 const ROW_BG_EVEN: Color32 = Color32::from_rgb(0x17, 0x17, 0x19);
 const ROW_BG_ODD: Color32 = Color32::from_rgb(0x1c, 0x1c, 0x1e);
 
-const PILL_ACTIVE_BG: Color32 = crate::theme::ACCENT_ACTIVE;
 const PILL_ACTIVE_TEXT: Color32 = Color32::WHITE;
 const PILL_INACTIVE_BG: Color32 = Color32::from_rgb(0x22, 0x22, 0x25);
 const PILL_INACTIVE_TEXT: Color32 = Color32::from_rgb(0x9a, 0x9c, 0xa2);
@@ -486,7 +485,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         catch,
         3.0,
         if s.lists.follow {
-            PILL_ACTIVE_BG
+            crate::theme::accent()
         } else {
             PILL_INACTIVE_BG
         },
@@ -630,7 +629,7 @@ fn show_event_tab(
             }
 
             let bg_color = if *is_on {
-                PILL_ACTIVE_BG
+                crate::theme::accent()
             } else if resp.hovered() {
                 Color32::from_rgb(0x28, 0x2b, 0x31)
             } else {

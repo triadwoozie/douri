@@ -796,12 +796,12 @@ fn render_top_toolbar(ui: &mut egui::Ui, current_tab: &mut SettingsTab) {
             ui.painter().rect_filled(
                 tile_rect,
                 egui::CornerRadius::same(6),
-                egui::Color32::from_rgb(0x35, 0x35, 0x3a),
+                crate::theme::preset().tint(),
             );
             ui.painter().rect_stroke(
                 tile_rect,
                 egui::CornerRadius::same(6),
-                egui::Stroke::new(1.0, egui::Color32::from_rgb(0x48, 0x48, 0x4f)),
+                egui::Stroke::new(1.0, crate::theme::highlight()),
                 egui::StrokeKind::Inside,
             );
         } else if resp.hovered() {
@@ -813,7 +813,7 @@ fn render_top_toolbar(ui: &mut egui::Ui, current_tab: &mut SettingsTab) {
         }
 
         let icon_color = if active {
-            egui::Color32::from_rgb(0x2e, 0x8c, 0xff)
+            crate::theme::accent()
         } else {
             egui::Color32::from_rgb(0x9e, 0x9e, 0xa6)
         };
@@ -893,12 +893,12 @@ fn straddling_subtabs(
             painter.rect_filled(
                 seg_rect,
                 egui::CornerRadius::same(5),
-                egui::Color32::from_rgb(0x46, 0x46, 0x4d),
+                crate::theme::preset().tint(),
             );
             painter.rect_stroke(
                 seg_rect,
                 egui::CornerRadius::same(5),
-                egui::Stroke::new(1.0, egui::Color32::from_rgb(0x5c, 0x5c, 0x64)),
+                egui::Stroke::new(1.0, crate::theme::highlight()),
                 egui::StrokeKind::Inside,
             );
         } else if resp.hovered() {

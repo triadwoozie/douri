@@ -12,7 +12,7 @@ use crate::ruler_marks::{ruler_marks, BarLayout, MarkLevel, BAR_FONT, BEAT_FONT,
 use crate::theme;
 use crate::track_icons::{draw_icon_tinted, track_icon};
 use crate::widgets::{
-    context_click, context_menu, menu_title, popup_button, stroke, todo_item, BLUE, BTN_BG, TEXT,
+    context_click, context_menu, menu_title, popup_button, stroke, todo_item, BTN_BG, TEXT,
     TEXT_DIM,
 };
 use crate::{Bottom, UiState};
@@ -829,11 +829,11 @@ fn icon_button(
 ) -> egui::Response {
     let resp = ui.interact(rect, id(("icon", key)), Sense::click());
     if on {
-        g.rect_filled(rect, 5.0, BLUE);
+        g.rect_filled(rect, 5.0, crate::theme::accent());
         g.rect_stroke(
             rect,
             5.0,
-            Stroke::new(1.0, Color32::from_rgb(0x00, 0xd2, 0xff)),
+            Stroke::new(1.0, crate::theme::highlight()),
             StrokeKind::Inside,
         );
     } else {
@@ -4497,7 +4497,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
                 Rect::from_min_max(pos2(x - 1.5, y + 1.0), pos2(x + 1.5, y + base_h - 1.0));
             if bar_rect.intersects(lanes) {
                 let p = ui.painter_at(lanes);
-                p.rect_filled(bar_rect.intersect(lanes), 1.0, crate::theme::ACCENT_BLUE);
+                p.rect_filled(bar_rect.intersect(lanes), 1.0, crate::theme::accent());
                 p.line_segment(
                     [pos2(x, y + 1.0), pos2(x, y + base_h - 1.0)],
                     Stroke::new(1.0, Color32::WHITE),
@@ -4514,7 +4514,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
                 Rect::from_min_max(pos2(x - 1.5, y + 1.0), pos2(x + 1.5, y + base_h - 1.0));
             if bar_rect.intersects(lanes) {
                 let p = ui.painter_at(lanes);
-                p.rect_filled(bar_rect.intersect(lanes), 1.0, crate::theme::ACCENT_BLUE);
+                p.rect_filled(bar_rect.intersect(lanes), 1.0, crate::theme::accent());
                 p.line_segment(
                     [pos2(x, y + 1.0), pos2(x, y + base_h - 1.0)],
                     Stroke::new(1.0, Color32::WHITE),
@@ -4548,7 +4548,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
             hl.rect_stroke(
                 headers,
                 4.0,
-                Stroke::new(2.0, crate::theme::ACCENT_BLUE),
+                Stroke::new(2.0, crate::theme::highlight()),
                 egui::StrokeKind::Inside,
             );
             hl.text(

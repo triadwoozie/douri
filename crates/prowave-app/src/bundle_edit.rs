@@ -501,7 +501,7 @@ fn import(
         .map(|m| Marker {
             beat: beats(m.0),
             name: m.1.clone(),
-            color: crate::theme::ACCENT_BLUE,
+            color: crate::theme::accent(),
         })
         .collect();
     let mut docs = Vec::new();

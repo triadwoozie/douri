@@ -115,7 +115,7 @@ pub fn show(
         )
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("⌘").color(Color32::from_rgb(0x6b, 0xa8, 0xff)).strong());
+                ui.label(RichText::new("⌘").color(crate::theme::accent()).strong());
                 let resp = ui.add(
                     egui::TextEdit::singleline(&mut state.query)
                         .hint_text("Type a command (Ctrl+K / :) — active & roadmap menu entries...")

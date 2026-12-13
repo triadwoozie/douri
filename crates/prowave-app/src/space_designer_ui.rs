@@ -24,7 +24,6 @@ const BAR: Color32 = Color32::from_rgb(0x2a, 0x2a, 0x2a);
 const TAB_OFF: Color32 = Color32::from_rgb(0xc0, 0xc0, 0xc0);
 const ORANGE: Color32 = Color32::from_rgb(0xff, 0x6a, 0x30);
 const ORANGE_LIGHT: Color32 = Color32::from_rgb(0xff, 0x8a, 0x50);
-const BLUE: Color32 = crate::theme::ACCENT_ACTIVE;
 const WAVE: Color32 = Color32::from_rgb(0x4a, 0x6a, 0x8a);
 const CURVE: Color32 = Color32::from_rgb(0x7a, 0xc0, 0xe0);
 const INK: Color32 = Color32::from_rgb(0x30, 0x30, 0x30);
@@ -292,7 +291,7 @@ fn body(
         if edited.bypass {
             Color32::from_gray(0x55)
         } else {
-            BLUE
+            crate::theme::accent()
         },
     );
     g.circle_stroke(
@@ -307,7 +306,7 @@ fn body(
         ],
         Stroke::new(
             2.0 * k,
-            BLUE.gamma_multiply(if edited.bypass { 0.0 } else { 1.0 }),
+            crate::theme::accent().gamma_multiply(if edited.bypass { 0.0 } else { 1.0 }),
         ),
     );
     g.line_segment(

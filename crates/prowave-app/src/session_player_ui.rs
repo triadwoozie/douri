@@ -27,7 +27,6 @@ const BORDER: Color32 = Color32::from_rgb(0x2c, 0x2e, 0x35);
 const ACCENT_YELLOW: Color32 = Color32::from_rgb(0xf5, 0xc5, 0x18);
 const REGION_HEADER_BG: Color32 = Color32::from_rgb(0xeb, 0xe3, 0xbd);
 const REGION_BODY_BG: Color32 = Color32::from_rgb(0xb5, 0x99, 0x34);
-const BLUE_ACTIVE: Color32 = crate::theme::ACCENT_ACTIVE;
 const TEXT_MAIN: Color32 = Color32::from_rgb(0xea, 0xec, 0xf0);
 const TEXT_DIM: Color32 = Color32::from_rgb(0x9a, 0x9f, 0xaa);
 
@@ -493,7 +492,11 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                             .size(11.0)
                             .color(if catch_on { Color32::WHITE } else { TEXT_DIM }),
                     )
-                    .fill(if catch_on { BLUE_ACTIVE } else { PILL_BG })
+                    .fill(if catch_on {
+                        crate::theme::accent()
+                    } else {
+                        PILL_BG
+                    })
                     .corner_radius(CornerRadius::same(4))
                     .min_size(vec2(24.0, 20.0));
                     if ui.add(catch_btn).on_hover_text("Catch Playhead").clicked() {
@@ -538,7 +541,11 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                             .size(11.0)
                             .color(if snap_on { Color32::WHITE } else { TEXT_DIM }),
                     )
-                    .fill(if snap_on { BLUE_ACTIVE } else { PILL_BG })
+                    .fill(if snap_on {
+                        crate::theme::accent()
+                    } else {
+                        PILL_BG
+                    })
                     .corner_radius(CornerRadius::same(4))
                     .min_size(vec2(22.0, 20.0));
                     if ui.add(snap_btn).on_hover_text("Toggle Snap").clicked() {

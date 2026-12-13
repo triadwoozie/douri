@@ -124,9 +124,9 @@ pub fn popup_style(style: &mut egui::Style) {
     style.visuals.panel_fill = theme::CARD_BG;
     style.visuals.window_stroke = theme::BORDER_STROKE;
     style.visuals.window_corner_radius = egui::CornerRadius::same(6);
-    style.visuals.selection.bg_fill = theme::ACCENT_BLUE;
-    style.visuals.widgets.hovered.bg_fill = theme::ACCENT_BLUE;
-    style.visuals.widgets.active.bg_fill = theme::ACCENT_BLUE;
+    style.visuals.selection.bg_fill = theme::selection();
+    style.visuals.widgets.hovered.bg_fill = theme::preset().hover();
+    style.visuals.widgets.active.bg_fill = theme::accent();
     style.spacing.menu_margin = egui::Margin::same(4);
     style.spacing.item_spacing = egui::vec2(0.0, 1.0);
     // Overlap submenu by 2px so diagonal pointer movement never hits a dead gap.

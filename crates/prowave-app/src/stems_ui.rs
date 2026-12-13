@@ -812,7 +812,7 @@ fn apply_stem_split_output(
         region.params.mute = true;
     }
     let colors = [
-        crate::theme::ACCENT_BLUE,
+        crate::theme::accent(),
         crate::theme::ACCENT_AMBER,
         crate::theme::ACCENT_VIOLET,
         crate::theme::ACCENT_EMERALD,

@@ -23,14 +23,10 @@ pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(0xF5, 0xF5, 0xF7);
 pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(0x8E, 0x8E, 0x93);
 pub const TEXT_MUTED: Color32 = Color32::from_rgb(0x63, 0x63, 0x66);
 
-pub const PRIMARY_BTN_BG: Color32 = crate::theme::ACCENT_ACTIVE;
-pub const PRIMARY_BTN_HOVER: Color32 = crate::theme::ACCENT_HOVER;
 pub const CANCEL_BTN_BG: Color32 = Color32::from_rgb(0x3A, 0x3B, 0x3F);
 pub const CANCEL_BTN_HOVER: Color32 = Color32::from_rgb(0x48, 0x49, 0x4E);
 
 pub const ACCENT_GREEN: Color32 = Color32::from_rgb(0x30, 0xD1, 0x58);
-pub const ACCENT_BLUE: Color32 = crate::theme::ACCENT_HIGHLIGHT;
-pub const ACCENT_CYAN: Color32 = Color32::from_rgb(0x64, 0xD2, 0xFF);
 pub const ACCENT_AMBER: Color32 = Color32::from_rgb(0xFF, 0x9F, 0x0A);
 pub const ACCENT_PURPLE: Color32 = Color32::from_rgb(0xBF, 0x5A, 0xF2);
 
@@ -158,15 +154,15 @@ pub fn track_type_card(
     resp
 }
 
-/// Primary confirmation button (Logic Pro deep blue, soft rounded capsule).
+/// Primary confirmation button (the preset accent, soft rounded capsule).
 pub fn primary_button(ui: &mut Ui, label: &str) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(86.0, 26.0), Sense::click());
     let bg = if resp.is_pointer_button_down_on() {
-        PRIMARY_BTN_BG.gamma_multiply(0.8)
+        crate::theme::accent().gamma_multiply(0.8)
     } else if resp.hovered() {
-        PRIMARY_BTN_HOVER
+        crate::theme::preset().hover()
     } else {
-        PRIMARY_BTN_BG
+        crate::theme::accent()
     };
 
     ui.painter().rect(

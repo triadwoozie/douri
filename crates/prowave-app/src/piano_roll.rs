@@ -14,7 +14,7 @@ use crate::note_edit::{self, NoteHitZone, GRIDS, MODES, ROOTS};
 use crate::snap_grid::{self, NoteGrid};
 use crate::tracks_area::Snap;
 use crate::widgets::{
-    back_chevron, menu_title, popup_button, slider_h, todo_item, BLUE, BTN_BG, TEXT, TEXT_DIM,
+    back_chevron, menu_title, popup_button, slider_h, todo_item, BTN_BG, TEXT, TEXT_DIM,
 };
 use crate::{theme, UiState};
 use egui::{
@@ -1883,10 +1883,11 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
             }
         }
         if v.held == Some(pitch as u8) {
+            let held = theme::selection();
             gk.rect_filled(
                 row,
                 0.0,
-                Color32::from_rgba_unmultiplied(0x2f, 0x6f, 0xd8, 200),
+                Color32::from_rgba_unmultiplied(held.r(), held.g(), held.b(), 200),
             );
         }
         if pitch % 12 == 0 || s.app_settings.piano_key_names {

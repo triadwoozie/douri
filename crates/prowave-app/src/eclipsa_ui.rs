@@ -19,10 +19,8 @@ fn grid_line() -> Color32 {
     Color32::from_rgba_unmultiplied(0x88, 0xa2, 0xbc, 38)
 }
 const ACCENT_GREEN: Color32 = Color32::from_rgb(0x7c, 0xc8, 0x8e);
-const ACCENT_BLUE: Color32 = crate::theme::ACCENT_HIGHLIGHT;
 const TEXT_MAIN: Color32 = Color32::from_rgb(0xe8, 0xee, 0xf5);
 const TEXT_DIM: Color32 = Color32::from_rgb(0x8a, 0x9b, 0xad);
-const PILL_ACTIVE: Color32 = crate::theme::ACCENT_ACTIVE;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CameraPreset {
@@ -94,7 +92,7 @@ fn show_renderer(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
             // Top bar: Power button + Monitoring Format
             ui.horizontal(|ui| {
                 let pwr_col = if p.eclipsa_master.enabled {
-                    PILL_ACTIVE
+                    crate::theme::accent()
                 } else {
                     Color32::from_rgb(0x2b, 0x35, 0x42)
                 };
@@ -347,7 +345,11 @@ fn show_track_panner(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
                             } else {
                                 TEXT_DIM
                             }))
-                            .fill(if active { PILL_ACTIVE } else { PANEL_NAVY })
+                            .fill(if active {
+                                crate::theme::accent()
+                            } else {
+                                PANEL_NAVY
+                            })
                             .corner_radius(CornerRadius::same(4)),
                         )
                         .clicked()
@@ -478,7 +480,7 @@ fn draw_3d_object_panner(ui: &mut Ui, cfg: &mut EclipsaTrackConfig) {
     g.circle_filled(
         pos2((px - spread_px).clamp(grid.left(), grid.right()), py),
         7.0,
-        ACCENT_BLUE,
+        crate::theme::preset().highlight(),
     );
     g.circle_filled(
         pos2((px + spread_px).clamp(grid.left(), grid.right()), py),
@@ -602,7 +604,15 @@ fn draw_surround_panner(ui: &mut Ui, cfg: &mut EclipsaTrackConfig) {
             center.y - a.cos() * (radius + 14.0),
         );
         let active = gains[i] > 0.25;
-        g.circle_filled(pt, 4.5, if active { ACCENT_GREEN } else { ACCENT_BLUE });
+        g.circle_filled(
+            pt,
+            4.5,
+            if active {
+                ACCENT_GREEN
+            } else {
+                crate::theme::preset().highlight()
+            },
+        );
     }
 
     // Active arc + draggable puck
@@ -700,7 +710,7 @@ fn draw_3d_room(ui: &Ui, rect: Rect, yaw: f32, pitch: f32, p: &Project) {
         let col = if p.selected_track == *ti {
             ACCENT_GREEN
         } else {
-            ACCENT_BLUE
+            crate::theme::preset().highlight()
         };
         g.add(Shape::circle_filled(pt, 5.5, col));
         g.circle_stroke(pt, 5.5, Stroke::new(1.0, Color32::WHITE));

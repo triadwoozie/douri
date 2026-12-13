@@ -568,7 +568,6 @@ const BG: Color32 = crate::theme::CANVAS_BG;
 const SURFACE: Color32 = crate::theme::CHROME_BG;
 const CARD: Color32 = crate::theme::CARD_BG;
 const BORDER: Color32 = crate::theme::BORDER;
-const ACCENT: Color32 = crate::theme::ACCENT_ACTIVE;
 const TEXT: Color32 = crate::theme::TEXT;
 const DIM: Color32 = crate::theme::TEXT_MUTED;
 const INSPECTOR_W: f32 = 236.0;
@@ -596,7 +595,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         top_rect,
         0.0,
         if resize_resp.hovered() || resize_resp.dragged() {
-            ACCENT
+            crate::theme::accent()
         } else {
             BORDER
         },
@@ -648,7 +647,11 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                             .size(11.5)
                             .color(if flex_on { Color32::WHITE } else { DIM }),
                     )
-                    .fill(if flex_on { ACCENT } else { CARD }),
+                    .fill(if flex_on {
+                        crate::theme::accent()
+                    } else {
+                        CARD
+                    }),
                 );
                 if flex_btn.clicked() {
                     p.tracks[t].params.flex_enabled = !flex_on;
@@ -682,7 +685,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                             },
                         ))
                         .fill(if v.catch_playhead {
-                            ACCENT
+                            crate::theme::accent()
                         } else {
                             CARD
                         }),
@@ -840,7 +843,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                                             .size(11.5)
                                             .color(Color32::WHITE),
                                     )
-                                    .fill(ACCENT),
+                                    .fill(crate::theme::accent()),
                                 )
                                 .clicked()
                             {
@@ -1070,7 +1073,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         let x = x_of(sec);
         g.line_segment(
             [pos2(x, plot.top()), pos2(x, plot.bottom())],
-            Stroke::new(1.5, ACCENT),
+            Stroke::new(1.5, crate::theme::accent()),
         );
     }
 

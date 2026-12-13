@@ -343,7 +343,7 @@ fn canvas(
             Sense::click_and_drag(),
         );
         let shade = 0.5 + 0.5 * n.level.clamp(0.0, 1.0);
-        let colour = crate::theme::ACCENT_BLUE.gamma_multiply(shade);
+        let colour = crate::theme::accent().gamma_multiply(shade);
         g.rect_filled(
             r,
             2.0,

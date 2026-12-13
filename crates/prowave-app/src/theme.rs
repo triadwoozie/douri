@@ -39,9 +39,6 @@ pub const ACCENT_HOVER: Color32 = Color32::from_rgb(0xd4, 0x46, 0x5a); // #D4465
 pub const ACCENT_PRESSED: Color32 = Color32::from_rgb(0x9e, 0x28, 0x38); // #9E2838 pressed
 pub const ACCENT_HIGHLIGHT: Color32 = Color32::from_rgb(0xe0, 0x5a, 0x6d); // #E05A6D active border / focus
 pub const ACCENT_TINT: Color32 = Color32::from_rgb(0x4a, 0x19, 0x22); // #4A1922 translucent fill on dark wells
-/// The selection accent. Named for its long-standing role as the app's active colour; its
-/// value comes from the preset.
-pub const ACCENT_BLUE: Color32 = ACCENT_ACTIVE;
 pub const ACCENT_EMERALD: Color32 = Color32::from_rgb(0x30, 0xd1, 0x58); // #30D158 play & audio level meters
 /// Mute has its own semantic colour (a cool slate blue) so it stays distinct from Solo's amber
 /// and Record Arm's red whatever the preset.

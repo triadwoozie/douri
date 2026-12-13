@@ -747,11 +747,7 @@ fn waveform(ui: &mut Ui, v: &mut BrowserView, events: &mut Vec<Audition>, width:
             );
         }
         let x = egui::lerp(inner.x_range(), progress);
-        painter.vline(
-            x,
-            inner.y_range(),
-            egui::Stroke::new(1.0, theme::ACCENT_CYAN),
-        );
+        painter.vline(x, inner.y_range(), egui::Stroke::new(1.0, theme::accent()));
         response
             .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
             .on_hover_text(tr("Scrub Preview"));
@@ -974,7 +970,7 @@ pub(super) fn drag_badge(ctx: &egui::Context, name: &str) {
             .fixed_pos(pos + vec2(14.0, 14.0))
             .show(ctx, |ui| {
                 chrome(theme::CARD_BG)
-                    .stroke(egui::Stroke::new(1.0, theme::ACCENT_BLUE))
+                    .stroke(egui::Stroke::new(1.0, theme::highlight()))
                     .corner_radius(5)
                     .show(ui, |ui| {
                         ui.set_max_width(240.0);

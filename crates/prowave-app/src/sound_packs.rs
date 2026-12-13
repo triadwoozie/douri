@@ -590,7 +590,7 @@ pub fn show(ctx: &egui::Context, panel: &mut Panel) {
                     tr("Installing recordings…")
                 };
                 let progress = if total == 0 { 0.0 } else { done as f32 / total as f32 };
-                ui.add(egui::ProgressBar::new(progress).text(phase).fill(theme::ACCENT_CYAN));
+                ui.add(egui::ProgressBar::new(progress).text(phase).fill(theme::accent()));
                 if ui.button(tr("Cancel")).clicked() {
                     job.work.cancelled.store(true, Relaxed);
                 }

@@ -9,7 +9,7 @@
 use crate::i18n::tr;
 use crate::model::{Project, TrackKind};
 use crate::theme::{
-    self, ACCENT_BLUE, ACCENT_CYAN, ACCENT_EMERALD as ACCENT_GREEN, ORANGE_DK as ACCENT_AMBER,
+    self, ACCENT_CYAN, ACCENT_EMERALD as ACCENT_GREEN, ORANGE_DK as ACCENT_AMBER,
     TRACK_INDIGO as ACCENT_INDIGO,
 };
 use crate::UiState;
@@ -56,7 +56,7 @@ impl CardChoice {
     pub fn accent(self) -> Color32 {
         match self {
             Self::SoftwareInstrument => ACCENT_GREEN,
-            Self::Audio => ACCENT_BLUE,
+            Self::Audio => theme::accent(),
             Self::Pattern => ACCENT_INDIGO,
             Self::SessionPlayer => ACCENT_AMBER,
         }
@@ -210,7 +210,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
                 let cancel_resp = ui.add(
                     egui::Button::new(
                         egui::RichText::new("Cancel")
-                            .color(theme::ACCENT_BLUE)
+                            .color(theme::accent())
                             .size(13.5),
                     )
                     .frame(false),
@@ -436,7 +436,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
                             Align2::CENTER_CENTER,
                             phosphor_egui::regular::DOTS_THREE,
                             FontId::proportional(14.0),
-                            theme::ACCENT_BLUE,
+                            theme::accent(),
                         );
 
                         if dots_resp.clicked() {
@@ -859,7 +859,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
                     AudioSub::MicLine => {
                         let at = p.add_track(TrackKind::Audio);
                         p.tracks[at].name = "Audio 1".to_string();
-                        p.tracks[at].color = ACCENT_BLUE;
+                        p.tracks[at].color = theme::accent();
                     }
                     AudioSub::GuitarBass => {
                         let at = p.add_track(TrackKind::Audio);

@@ -501,7 +501,6 @@ impl MusicalTyping {
 
 const WHITE: Color32 = Color32::from_rgb(0xf4, 0xf4, 0xf4);
 const BLACK: Color32 = Color32::from_rgb(0x12, 0x12, 0x12);
-const LIT: Color32 = Color32::from_rgb(0x4d, 0x9f, 0xff);
 const KEY_W: f32 = 46.0;
 const KEY_H: f32 = 118.0;
 const PAD: f32 = 14.0;
@@ -835,7 +834,7 @@ fn piano_key(ui: &mut Ui, typing: &mut MusicalTyping, rect: Rect, key: Key, semi
     let in_range = note >= i32::from(typing.key_limit.0) && note <= i32::from(typing.key_limit.1);
     let g = ui.painter_at(rect.expand(1.0));
     let base_fill = if lit {
-        LIT
+        crate::theme::accent()
     } else if black {
         BLACK
     } else {

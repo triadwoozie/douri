@@ -661,7 +661,7 @@ fn performance_section(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
     let pad_width = ((ui.available_width() - gap) / 2.0).clamp(74.0, 230.0);
     let pad_height = if compact(ui) { 74.0 } else { 104.0 };
     ui.horizontal(|ui| {
-        for (i, color) in [theme::ACCENT_CYAN, theme::ACCENT_VIOLET]
+        for (i, color) in [theme::accent(), theme::ACCENT_VIOLET]
             .into_iter()
             .enumerate()
         {
@@ -899,7 +899,7 @@ fn modeled(ui: &mut Ui, doc: &mut StudioInstrumentDoc, kind: Kind) {
                 kind,
                 10,
                 9,
-                theme::ACCENT_CYAN,
+                theme::accent(),
                 vec2(pad_width, pad_height),
                 [tr("Stiffness"), tr("Inner Loss")],
             );

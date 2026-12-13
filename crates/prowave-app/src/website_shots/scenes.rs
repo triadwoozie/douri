@@ -419,7 +419,7 @@ fn stems(p: &mut Project, s: &mut UiState, dir: &Path) -> Result<(), String> {
         p,
         dir,
         "Breakwater Study",
-        theme::ACCENT_BLUE,
+        theme::accent(),
         0.0,
         8.0,
         Part::Mix,
