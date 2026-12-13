@@ -46,7 +46,7 @@ Select one or more regions in the Tracks Area. Most edits use the Pointer Tool; 
 | Split | Select a region, put the playhead inside it, and choose **Edit > Split at Playhead** (`Ctrl+T`). For a cut at the pointer instead, use the **Scissors Tool**. |
 | Repeat a region | Drag its upper-right loop handle to set how far it repeats. **Edit > Loop On/Off** (`L`) toggles looping, and **Edit > Repeat…** (`Ctrl+R`) makes separate copies you can edit. |
 | Reverse audio | Right-click an audio region and choose **Reverse Region**. |
-| Change colors | With regions selected, open **View > Show Colors** and choose a swatch. To make regions match their tracks, use **Edit > Color Regions by Track Color**. |
+| Change colors | With regions selected, open **View > Show Colors** and choose one of the 24 swatches (three rows of eight). To make regions match their tracks, use **Edit > Color Regions by Track Color**. Without a region selected, a swatch colours the selected track; new tracks take their colour from the same palette. |
 | Solo a part | Turn on `S` on a track to hear that track on its own. To listen to only one region while editing, choose the **Solo Tool**, then click and hold the region. Release to end the audition. |
 | Fade an audio region | In the Region Inspector, set **Fade In** and **Fade Out**. With the **Fade Tool**, drag from an edge into the region instead. Use a short fade to soften an edit or a longer fade to bring a sound in or out. |
 

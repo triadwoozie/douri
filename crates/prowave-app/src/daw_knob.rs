@@ -273,6 +273,11 @@ pub(crate) fn caption_width(painter: &Painter, label: &str) -> f32 {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// The value a knob's tooltip shows: the current one, clamped to the knob's range.
+fn val_for_tip(v: f32, min: f32, max: f32) -> f32 {
+    v.clamp(min, max)
+}
+
 fn draw_impl(
     ui: &mut Ui,
     g: &Painter,
@@ -291,6 +296,21 @@ fn draw_impl(
 
     let resp = ui.interact(hit_rect, cfg.id, Sense::click_and_drag());
     crate::quick_help::hover(ui.ctx(), &resp, cfg.help_id);
+    // Every instrument and effect knob gets a plain tooltip too: what it changes and its
+    // value in the parameter's own units, whether or not Quick Help is on.
+    let tip = if cfg.label.is_empty() {
+        format!(
+            "{}",
+            format_value(cfg.unit, val_for_tip(current_val, cfg.min, cfg.max))
+        )
+    } else {
+        format!(
+            "{}: {}",
+            cfg.label,
+            format_value(cfg.unit, val_for_tip(current_val, cfg.min, cfg.max))
+        )
+    };
+    resp.clone().on_hover_text(tip);
 
     if resp.hovered() || resp.dragged() {
         ui.ctx().set_cursor_icon(if resp.dragged() {

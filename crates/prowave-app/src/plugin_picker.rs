@@ -86,15 +86,23 @@ pub fn category(kind: FxKind) -> &'static str {
     }
 }
 
-/// Whether `kind` matches a search: its name, ignoring case and surrounding spaces. An empty
-/// search matches everything.
+/// Whether `kind` matches a search. Every space-separated word has to appear in the effect's
+/// name, its shown name or its category, so "comp marb" finds the Marbble Compressor and
+/// "time delay" finds the delays. Case and surrounding spaces are ignored; an empty search
+/// matches everything.
 pub fn matches(kind: FxKind, query: &str) -> bool {
     let query = query.trim().to_lowercase();
-    query.is_empty()
-        || kind.name().to_lowercase().contains(&query)
-        || crate::fx_ui::effect_name(kind)
-            .to_lowercase()
-            .contains(&query)
+    if query.is_empty() {
+        return true;
+    }
+    let haystack = format!(
+        "{} {} {}",
+        kind.name(),
+        crate::fx_ui::effect_name(kind),
+        category(kind)
+    )
+    .to_lowercase();
+    query.split_whitespace().all(|word| haystack.contains(word))
 }
 
 /// The tallest a list in a menu may be: about as tall as the main menu (the categories), and
@@ -192,12 +200,14 @@ pub fn show(ui: &mut Ui, search: &mut String, master: bool) -> Option<Pick> {
         let ratings = crate::plugin_ratings::ratings();
         // Every match is listed, in a list that scrolls: a bundle of hundreds of plug-ins
         // must not hide the ones past the first few.
+        let mut shown = 0usize;
         scrolled(ui, |ui| {
             for kind in kinds {
                 if !hidden.hides(&crate::plugins::builtin_fx_id(kind), "Dori")
                     && matches(kind, search)
                 {
                     any = true;
+                    shown += 1;
                     if ui.button(crate::fx_ui::effect_name(kind)).clicked() {
                         picked = Some(Pick::Effect(kind));
                     }
@@ -213,6 +223,7 @@ pub fn show(ui: &mut Ui, search: &mut String, master: bool) -> Option<Pick> {
                     )
             }) {
                 any = true;
+                shown += 1;
                 let rated = ratings.of(&info.id, None);
                 let (shown_name, _) = crate::plugin_ratings::shown(&info.name, &info.vendor, rated);
                 let label = format!("{shown_name} ({})", info.format.name());
@@ -225,7 +236,10 @@ pub fn show(ui: &mut Ui, search: &mut String, master: bool) -> Option<Pick> {
                 }
             }
         });
-        if !any {
+        if any {
+            ui.add_space(2.0);
+            ui.weak(crate::i18n::trf("{} matches", &[&shown]));
+        } else {
             ui.weak(tr("No plug-ins match"));
         }
     }
@@ -346,6 +360,16 @@ mod tests {
         assert!(matches(FxKind::MultiComp, "band"));
         assert!(!matches(FxKind::Delay, "reverb"));
         assert!(matches(FxKind::Delay, ""), "an empty search shows all");
+    }
+
+    #[test]
+    fn search_words_match_in_any_order_and_include_the_category() {
+        // Both words, in either order, and from the name and the category.
+        assert!(matches(FxKind::MarbbleCompressor, "marb comp"));
+        assert!(matches(FxKind::MarbbleCompressor, "comp marb"));
+        assert!(matches(FxKind::MarbbleDelay, "delay marb"));
+        assert!(matches(FxKind::MarbbleReverb, "reverb marb"));
+        assert!(!matches(FxKind::MarbbleCompressor, "marb reverb"));
     }
 
     #[test]

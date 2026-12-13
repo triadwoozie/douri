@@ -1798,3 +1798,4 @@ Theme: = Тема:
 Dōri (Crimson) - Default = Dōri (Багряний) – типово
 Cobalt Dark (Blue) = Cobalt Dark (Синій)
 Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record arm and the level meters keep their own colours. = Багряний акцент Dōri або попередній синій Cobalt Dark. Solo, вимкнення звуку, підготовка до запису та індикатори рівня зберігають власні кольори.
+{} matches = {} збігів

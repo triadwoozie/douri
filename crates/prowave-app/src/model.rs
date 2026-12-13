@@ -1304,15 +1304,15 @@ impl Track {
     /// the Sampler, and every kind its own colour.
     pub fn new(name: impl Into<String>, kind: TrackKind) -> Self {
         let (color, instrument) = match kind {
-            TrackKind::Instrument => (Color32::from_rgb(0x4e, 0xb0, 0x4a), Some("Sampler")),
-            TrackKind::Drummer => (Color32::from_rgb(0xd9, 0xaa, 0x2a), Some("Drum Kit")),
-            TrackKind::Audio => (Color32::from_rgb(0x3f, 0x5f, 0xc0), None),
-            TrackKind::Aux => (Color32::from_rgb(0x2a, 0xa8, 0xa8), None),
+            TrackKind::Instrument => (crate::theme::TRACK_PALETTE[6], Some("Sampler")),
+            TrackKind::Drummer => (crate::theme::TRACK_PALETTE[9], Some("Drum Kit")),
+            TrackKind::Audio => (crate::theme::TRACK_PALETTE[2], None),
+            TrackKind::Aux => (crate::theme::TRACK_PALETTE[0], None),
             TrackKind::Folder => (Color32::from_rgb(0x88, 0x8c, 0x98), None),
-            TrackKind::Vca => (Color32::from_rgb(0x9a, 0x6c, 0xd0), None),
-            TrackKind::ExternalMidi => (Color32::from_rgb(0xd0, 0x84, 0x3c), None),
+            TrackKind::Vca => (crate::theme::TRACK_PALETTE[15], None),
+            TrackKind::ExternalMidi => (crate::theme::TRACK_PALETTE[13], None),
             TrackKind::Aria => (crate::theme::TRACK_ROSE, None),
-            TrackKind::Bus | TrackKind::Output => (Color32::from_rgb(0x7a, 0x4f, 0xc0), None),
+            TrackKind::Bus | TrackKind::Output => (crate::theme::TRACK_PALETTE[11], None),
         };
         Self {
             bundle_id: 0,

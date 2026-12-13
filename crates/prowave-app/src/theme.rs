@@ -286,14 +286,18 @@ pub const ORANGE_DK: Color32 = Color32::from_rgb(0xd9, 0x77, 0x06);
 pub const LED_OFF: Color32 = Color32::from_rgb(0x3a, 0x3a, 0x3c);
 pub const METER_WELL: Color32 = Color32::from_rgb(0x18, 0x18, 0x1a);
 
-pub const TRACK_PALETTE: [Color32; 16] = [
+/// The track colour palette: 24 hues in three rows of eight, as the Colors window shows them.
+/// The first 16 entries keep their old order, so a saved project or a zone that names an index
+/// still gets the colour it did before; the eight after them widen the range.
+pub const TRACK_PALETTE: [Color32; 24] = [
+    // Row 1: the original sixteen, in their original order.
     TRACK_TEAL,
     TRACK_COBALT,
     TRACK_INDIGO,
     TRACK_VIOLET,
     TRACK_ROSE,
     TRACK_SAGE,
-    ACCENT_BLUE,
+    ACCENT_ACTIVE,
     ACCENT_EMERALD,
     ACCENT_CRIMSON,
     ACCENT_AMBER,
@@ -303,6 +307,15 @@ pub const TRACK_PALETTE: [Color32; 16] = [
     Color32::from_rgb(0xe6, 0x7e, 0x22),
     Color32::from_rgb(0x1a, 0xbc, 0x9c),
     Color32::from_rgb(0x9b, 0x59, 0xb6),
+    // Row 3: eight more hues: lime, ocean, slate blue, copper, magenta, sky, olive, wine.
+    Color32::from_rgb(0xa3, 0xd1, 0x4e),
+    Color32::from_rgb(0x2f, 0x86, 0x9a),
+    Color32::from_rgb(0x5b, 0x74, 0xc9),
+    Color32::from_rgb(0xc9, 0x6a, 0x3d),
+    Color32::from_rgb(0xd4, 0x54, 0x8a),
+    Color32::from_rgb(0x5f, 0xb0, 0xe6),
+    Color32::from_rgb(0x8a, 0x93, 0x3f),
+    Color32::from_rgb(0x9c, 0x3d, 0x52),
 ];
 
 #[derive(Clone, Copy, Debug)]

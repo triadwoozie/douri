@@ -21,7 +21,7 @@ The checkbox at the left of each row controls **Show in plug-in menus**. Clear i
 | To load… | Where to click |
 | --- | --- |
 | A synth or sampler | Select a Software Instrument track and open the track **Inspector**. Use the instrument slot's menu and select the plugin under **VST3 Instruments** or **CLAP Instruments**. Then play in a new part or use an existing MIDI region to hear it. |
-| An audio effect | Open the Mixer and click an empty **Audio FX** slot. In the Plugin Picker, search for the plugin by name and choose the result with the format you installed. |
+| An audio effect | Open the Mixer and click an empty **Audio FX** slot. In the Plugin Picker, search for the plugin by name and choose the result with the format you installed. The search matches every word you type against the name, the shown name and the category, in any order, so `marb comp` finds the Marbble Compressor; the number of matches is shown under the list. |
 
 To replace an effect, open the filled slot's menu using its arrow at the right. To hear the track without that effect while keeping its settings, use the slot's power button or **Bypass**.
 

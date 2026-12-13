@@ -23,6 +23,12 @@ To continue an existing song instead, select it under **Recent** on the Start Sc
 
 Use a starter **Project Template** when you want an instrument and routing setup instead of an empty session. Pick a template in **New Project**, audition the instruments, then save it under your own project name. The electronic starter includes a reverb return with a send already routed to it.
 
+## Choose the look
+
+Dōri opens in its own crimson theme, **Dōri (Crimson)**. Every active control — toolbar toggles, tabs, snap and follow keys, the Mixer's **Tracks** switch — takes its colour from the theme, while Solo stays amber, Mute slate blue, Record Arm red and the meters green so they never read as "selected".
+
+For the earlier blue look, open **Dōri > Settings > Appearance**, select **General**, and choose **Cobalt Dark (Blue)** under **Theme**. The choice is saved and applies the next time you open Dōri.
+
 ## Tour the workspace
 
 | Where | What you'll use it for |

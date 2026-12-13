@@ -1798,3 +1798,4 @@ Theme: = Tema:
 Dōri (Crimson) - Default = Dōri (Carmesim) - Padrão
 Cobalt Dark (Blue) = Cobalt Dark (Azul)
 Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record arm and the level meters keep their own colours. = O acento carmesim do Dōri ou o azul anterior do Cobalt Dark. Solo, mudo, armar gravação e medidores mantêm suas próprias cores.
+{} matches = {} correspondências

@@ -1798,3 +1798,4 @@ Theme: = थीम:
 Dōri (Crimson) - Default = Dōri (क्रिमसन) - डिफ़ॉल्ट
 Cobalt Dark (Blue) = Cobalt Dark (नीला)
 Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record arm and the level meters keep their own colours. = Dōri का क्रिमसन एक्सेंट या पुराना Cobalt Dark नीला। सोलो, म्यूट, रिकॉर्ड आर्म और लेवल मीटर अपने रंग बनाए रखते हैं।
+{} matches = {} मेल
