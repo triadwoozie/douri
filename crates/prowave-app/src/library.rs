@@ -465,6 +465,42 @@ pub enum SoundBadge {
     Audio,
 }
 
+/// Whether a search query matches a category by its name or by the instrument it loads.
+/// Instrument names carry common alternate spellings so a search reaches the same sounds
+/// whichever one the user types: "Alchemy" finds Alchemist's patches, "Rhodes" finds the
+/// vintage electric piano, and so on.
+fn category_search_matches(c: &Category, query: &str) -> bool {
+    if query.is_empty() {
+        return false;
+    }
+    let name = c.name.to_lowercase();
+    if name.contains(query) {
+        return true;
+    }
+    let Some(instrument) = c.instrument else {
+        return false;
+    };
+    let inst = instrument.to_lowercase();
+    if inst.contains(query) {
+        return true;
+    }
+    // Alternate names for the same instrument, matched against this category's instrument.
+    const ALIASES: &[(&str, &[&str])] = &[
+        ("alchemist", &["alchemy"]),
+        (
+            "e-piano",
+            &["rhodes", "electric piano", "vintage electric piano"],
+        ),
+        ("vintage b3", &["organ", "b3", "tonewheel"]),
+        ("vintage clav", &["clavinet", "clav", "vintage clav"]),
+        ("drum machine", &["drum machine designer", "drum designer"]),
+        ("sampler", &["quick sampler", "one shot", "slice"]),
+    ];
+    ALIASES.iter().any(|(canonical, aliases)| {
+        inst.contains(canonical) && aliases.iter().any(|alias| alias.contains(query))
+    })
+}
+
 pub fn badge_for_patch(patch_name: &str, cat_name: &str) -> SoundBadge {
     let lower_cat = cat_name.to_lowercase();
     let lower_p = patch_name.to_lowercase();
@@ -1172,17 +1208,23 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     );
 
     let query = v.search.trim().to_lowercase();
+    // Searching an instrument's name should reach its patches: "Alchemist" and "Alchemy"
+    // both reach the Synthesizer category, and the same holds for every other category.
+    let instrument_hits = |c: &Category| category_search_matches(c, &query);
     let reg = crate::sound_library::get_cached_registry();
     if !query.is_empty() {
+        let q = query.clone();
         let hits: Vec<(usize, usize)> = CATEGORIES
             .iter()
             .enumerate()
             .filter(|(_ci, c)| category_matches_filter(c.name, v.pack_filter, &reg))
             .flat_map(|(ci, c)| {
+                let by_instrument = instrument_hits(c);
+                let q = q.clone();
                 c.patches
                     .iter()
                     .enumerate()
-                    .filter(|(_, n)| n.to_lowercase().contains(&query))
+                    .filter(move |(_, n)| by_instrument || n.to_lowercase().contains(&q))
                     .map(move |(pi, _)| (ci, pi))
             })
             .collect();
@@ -1584,6 +1626,29 @@ mod tests {
             .iter()
             .position(|c| c.name == name)
             .unwrap_or(usize::MAX)
+    }
+
+    #[test]
+    fn search_reaches_patches_by_instrument_name_and_alias() {
+        let synth = &CATEGORIES[category("Synthesizer")];
+        assert_eq!(synth.instrument, Some("Alchemist"));
+        // The instrument's own name, its alternate spelling, and the category name all reach it.
+        for query in ["alchemist", "alchemy", "synthesizer"] {
+            assert!(
+                category_search_matches(synth, query),
+                "{query} should reach the Synthesizer category"
+            );
+        }
+        // The vintage piano answers to "Rhodes" as well as its own names.
+        let ep = &CATEGORIES[category("Vintage Electric Piano")];
+        for query in ["rhodes", "electric piano", "e-piano"] {
+            assert!(category_search_matches(ep, query), "{query}");
+        }
+        // A different category is not dragged in by an unrelated instrument alias.
+        let drums = &CATEGORIES[category("Drum Kit")];
+        assert!(!category_search_matches(drums, "alchemy"));
+        assert!(category_search_matches(drums, "drum"));
+        assert!(!category_search_matches(drums, ""));
     }
 
     #[test]

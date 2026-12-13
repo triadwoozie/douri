@@ -722,9 +722,11 @@ pub fn rows(top: f32, fx_rows: usize, send_rows: usize) -> Rows {
 
 pub fn rows_with_slots(top: f32, fx_rows: usize, send_rows: usize, show_slots: bool) -> Rows {
     if !show_slots {
+        // Compact stack (routing slots hidden): Pan, its dB readout, then the fader. The gaps
+        // leave room for the Pan's numeric readout pill and keep the stack tight.
         let pan = top + 8.0;
-        let db = pan + 36.0;
-        let fader_top = db + 22.0;
+        let db = pan + 32.0;
+        let fader_top = db + 20.0;
         return Rows {
             setting: top,
             gain_red: top,
@@ -2342,13 +2344,15 @@ pub fn channel_strip(
 
     let vol_text = format!("{vol_db:.1}");
     let font_mono = FontId::monospace(9.5);
-    g.rect_filled(
-        vol_r,
-        CornerRadius::same(2),
-        Color32::from_rgb(0x18, 0x18, 0x1a),
-    );
+    // Draw a readout pill only when there is text to put in it: an empty pill reads as a
+    // dead box under the Pan knob.
     let vol_col = Color32::from_rgb(0xea, 0xee, 0xf4);
     if v.show_fader_db {
+        g.rect_filled(
+            vol_r,
+            CornerRadius::same(2),
+            Color32::from_rgb(0x18, 0x18, 0x1a),
+        );
         g.text(
             vol_r.center(),
             Align2::CENTER_CENTER,
@@ -2359,28 +2363,30 @@ pub fn channel_strip(
     }
 
     let hold_db = lin_to_db(*hold);
-    let pk_text = if *hold <= 1e-5 {
-        String::new()
+    let (pk_text, pk_col) = if *hold <= 1e-5 {
+        (String::new(), READ_GREEN)
     } else {
-        format!("{hold_db:.1}")
+        let col = if hold_db > 0.0 {
+            Color32::from_rgb(0xe0, 0x48, 0x48)
+        } else {
+            READ_GREEN
+        };
+        (format!("{hold_db:.1}"), col)
     };
-    let pk_col = if hold_db > 0.0 {
-        Color32::from_rgb(0xe0, 0x48, 0x48)
-    } else {
-        READ_GREEN
-    };
-    g.rect_filled(
-        pk_r,
-        CornerRadius::same(2),
-        Color32::from_rgb(0x18, 0x18, 0x1a),
-    );
-    g.text(
-        pk_r.center(),
-        Align2::CENTER_CENTER,
-        &pk_text,
-        font_mono,
-        pk_col,
-    );
+    if !pk_text.is_empty() {
+        g.rect_filled(
+            pk_r,
+            CornerRadius::same(2),
+            Color32::from_rgb(0x18, 0x18, 0x1a),
+        );
+        g.text(
+            pk_r.center(),
+            Align2::CENTER_CENTER,
+            &pk_text,
+            font_mono,
+            pk_col,
+        );
+    }
     let pk_resp = ui.interact(pk_r, id(ns, (key, "peak")), Sense::click());
     if pk_resp.clicked() {
         *hold = 0.0;
@@ -3387,15 +3393,19 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
         v.show_slots,
     );
 
-    // Row labels.
+    // Row labels. Right-aligned to the column's inner edge and elided to its width so a wide
+    // translation ("Gain Reduction", "Automation") cannot spill past the left edge and clip.
     let gl = ui.painter_at(labels);
     let lx = labels.right() - 6.0;
+    let label_font = FontId::proportional(10.5);
+    let label_max_w = (labels.width() - 10.0).max(0.0);
     let label_at = |y: f32, h: f32, t: &str| {
+        let shown = elide(&gl, t, &label_font, label_max_w);
         gl.text(
             pos2(lx, y + h / 2.0),
             Align2::RIGHT_CENTER,
-            t,
-            FontId::proportional(10.5),
+            shown,
+            label_font.clone(),
             TEXT_DIM,
         );
     };

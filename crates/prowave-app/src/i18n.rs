@@ -588,7 +588,6 @@ pub(crate) mod tests {
         for t in crate::plumbline_ui::text_keys() {
             add(t);
         }
-        add(crate::marbble_panel_host::OPEN_WEBVIEW_PREVIEW);
         add(crate::philosophers_stone_app::NAME);
         add(prowave_engine::FxKind::Amp.name());
         for param in &prowave_engine::FxKind::MultiComp.params()

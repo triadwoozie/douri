@@ -250,15 +250,6 @@ fn native_window(
         finish(p, s, ti, slot, insert, out.edited, out.edits, out.open);
         return;
     }
-    if insert.kind == FxKind::VortexPulse {
-        // Vortex Pulse is a pedal: its window is the pedal's face.
-        #[allow(deprecated)]
-        let id = egui::Id::new(("vortex_window", ti, slot));
-        let out =
-            crate::vortex_ui::window(ctx, &insert, track, slot, p.position_beats, id, reduction);
-        finish(p, s, ti, slot, insert, out.edited, out.edits, out.open);
-        return;
-    }
     let plumbline = (insert.kind == FxKind::Plumbline).then(|| {
         #[allow(deprecated)]
         let id = egui::Id::new(("plumbline_window", ti, slot));
@@ -1077,25 +1068,6 @@ fn header(ui: &mut Ui, edited: &mut Insert, family_name: &str, accent: Color32) 
                     }
                     if plumbline {
                         crate::plumbline_ui::preset(ui, edited);
-                    }
-                    if let Some(mid) = edited.kind.marbble_id() {
-                        crate::marbble_panel_host::drain_effect_webview(mid, &mut edited.params);
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new(tr("WebView")).size(10.5).color(theme::TEXT),
-                                )
-                                .min_size(vec2(58.0, 20.0)),
-                            )
-                            .clicked()
-                        {
-                            crate::marbble_panel_host::open_effect_webview(
-                                ui.ctx(),
-                                mid,
-                                &edited.label(),
-                                &edited.params,
-                            );
-                        }
                     }
                 });
             });

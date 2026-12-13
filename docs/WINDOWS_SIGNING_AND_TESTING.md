@@ -48,7 +48,7 @@ Now embedded on both `douri.exe` (`crates/prowave-app/build.rs`) and the install
 | `FileDescription` | `Dōri Digital Audio Workstation`, `Dōri Setup` |
 | `OriginalFilename` | `douri.exe`, `Dori-Setup.exe` |
 | `InternalName` | `douri`, `Dori-Setup` |
-| `FileVersion` / `ProductVersion` | the crate version (`0.1.0-alpha.11`) |
+| `FileVersion` / `ProductVersion` | the crate version (`0.1.0-alpha.N`) |
 | `FILEVERSION` / `PRODUCTVERSION` | the same, packed as four `u16`s |
 | `FILEFLAGS` | `VS_FF_PRERELEASE` while the version has an `-alpha` suffix |
 | `LegalCopyright` | `Copyright (C) 2026 triadwoozie. License GPL-3.0-or-later.` |

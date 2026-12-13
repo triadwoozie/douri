@@ -1899,10 +1899,6 @@ impl App {
 }
 
 impl eframe::App for App {
-    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
-        marbble_panel_host::close_webview();
-    }
-
     fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
         if self.ui.chooser.is_some() {
             [0.0, 0.0, 0.0, 0.0]
@@ -1971,9 +1967,7 @@ impl eframe::App for App {
         ui_scale::apply(&ctx, self.ui.ui_scale);
         key_commands::begin_frame(&ctx);
         key_commands::set_active_prefs(self.ui.keymap_prefs.clone());
-        if !marbble_panel_host::read_webview_keys(&mut self.ui.typing) {
-            self.ui.typing.read_keys(&ctx);
-        }
+        self.ui.typing.read_keys(&ctx);
         tracks_area::poll_normalize(&ctx, &mut self.project, &mut self.ui);
         smart_tempo::poll(&ctx, &mut self.project, &mut self.ui);
         flex_edit::poll(&ctx, &mut self.project, &mut self.ui);
