@@ -99,6 +99,16 @@ Choose **File > Export > Project as AAF…** for an audio edit. Dōri renders cl
 
 Choose **File > Export > Score as MusicXML…** to share editable notation. Use [the Score Editor](midi-and-instruments.md#inspect-midi-events-or-read-a-score) to check the notes before exporting.
 
+**File > Export > Score as LilyPond…** writes a `.ly` file with one staff per track, the tempo and time signature, and a MIDI block so LilyPond can engrave and play the score. **File > Export > Guitar Tab (ASCII)…** writes a plain-text tab for standard tuning; notes above fret 16 are left out.
+
+### Exchange a session with DAWproject
+
+**File > Export > Project as DAWproject…** writes a `.dawproject` ZIP with `project.xml`: tracks, MIDI clips and notes, audio clip file references, volume and pan automation, tempo, time signature and mixer levels. **File > Import > DAWproject…** reads the same material into a new project. Instruments, effects and sends have no portable description in this exchange and are not transferred. Keep referenced audio files in place (or beside the `.dawproject`) so imported audio clips can open.
+
+### Keep project notes
+
+Choose **View > Show Project Notes** to open the Note Pad. The text is saved with the project. It accepts Markdown headings, lists, quotes, rules, emphasis and inline code, and renders bracket tokens such as `[Cmaj7]` or `[D7sus4/G]` as chord chips in **Preview**. **Export ODT…** writes an OpenDocument Text file, and **Import ODT…** reads one back; both exchange the pad's plain text.
+
 ## Set up external controllers
 
 Open **Settings > Synchronization**. OSC and MIDI controllers have separate **Apply** buttons. For note input from a performance keyboard, use [Settings > MIDI](recording-and-arrangement.md#record-midi) instead of the controller panel.

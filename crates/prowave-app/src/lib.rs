@@ -40,6 +40,7 @@ mod crash_log;
 mod crest;
 pub mod cycle_area;
 mod daw_knob;
+mod dawproject;
 mod deepwater_ui;
 pub mod diagnostics;
 mod drag_modes;
@@ -107,6 +108,7 @@ mod musical_typing;
 mod native_menu;
 mod new_track_dialog;
 mod note_edit;
+mod notepad;
 mod osc;
 mod otio;
 mod patches;
@@ -354,6 +356,16 @@ pub struct UiState {
     pub midi_cmd: Option<midi_file::MidiCmd>,
     /// File > Export > Score as MusicXML… picked this frame.
     pub export_xml_cmd: bool,
+    /// File > Export > Score as LilyPond… and Guitar Tab (ASCII)… picked this frame.
+    pub export_lilypond_cmd: bool,
+    pub export_tab_cmd: bool,
+    /// File > Import > DAWproject… and Export > Project as DAWproject… picked this frame.
+    pub import_dawproject_cmd: bool,
+    pub export_dawproject_cmd: bool,
+    /// The Note Pad shows its Markdown preview instead of the text editor.
+    pub notes_preview: bool,
+    /// The Note Pad's Import ODT… / Export ODT… buttons.
+    pub notes_cmd: Option<crate::notepad::NoteCmd>,
     pub(crate) export_aaf_cmd: bool,
     pub(crate) aaf_export: Option<aaf_export::Job>,
     pub(crate) otio_file: otio::FileIo,
@@ -633,6 +645,12 @@ impl UiState {
             groove: groove::GrooveState::default(),
             midi_cmd: None,
             export_xml_cmd: false,
+            export_lilypond_cmd: false,
+            export_tab_cmd: false,
+            import_dawproject_cmd: false,
+            export_dawproject_cmd: false,
+            notes_preview: false,
+            notes_cmd: None,
             export_aaf_cmd: false,
             aaf_export: None,
             otio_file: otio::FileIo::default(),
@@ -1047,6 +1065,113 @@ impl App {
             Ok(notes) => i18n::trf("exported {} notes to {}", &[&notes, &path.display()]),
             Err(e) => e,
         });
+    }
+
+    /// File > Export > Project as DAWproject…: writes a ZIP with the project's tracks, clips,
+    /// notes, automation, tempo and mixer levels.
+    fn export_dawproject(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("DAWproject", &["dawproject"])
+            .set_file_name(format!("{}.dawproject", self.project.name))
+            .save_file()
+        else {
+            return;
+        };
+        self.ui.status = Some(match dawproject::export(&self.project, &path) {
+            Ok(tracks) => i18n::trf("exported {} tracks to {}", &[&tracks, &path.display()]),
+            Err(e) => e,
+        });
+    }
+
+    /// File > Import > DAWproject…: reads a `.dawproject` into a new project.
+    fn import_dawproject(&mut self, ctx: &egui::Context) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("DAWproject", &["dawproject"])
+            .pick_file()
+        else {
+            return;
+        };
+        match dawproject::import(&path, ctx) {
+            Ok(p) => {
+                let tracks = p.tracks.len();
+                self.replace(p, None);
+                self.ui.status = Some(i18n::trf(
+                    "imported {} tracks from {}",
+                    &[&tracks, &path.display()],
+                ));
+            }
+            Err(e) => {
+                self.ui.status = Some(i18n::trf("cannot import {}: {}", &[&path.display(), &e]))
+            }
+        }
+    }
+
+    /// File > Export > Score as LilyPond…: a staff per track, with a MIDI block.
+    fn export_lilypond(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("LilyPond", &["ly"])
+            .set_file_name(format!("{}.ly", self.project.name))
+            .save_file()
+        else {
+            return;
+        };
+        self.ui.status = Some(match score_export::export_lilypond(&self.project, &path) {
+            Ok(notes) => i18n::trf("exported {} notes to {}", &[&notes, &path.display()]),
+            Err(e) => e,
+        });
+    }
+
+    /// File > Export > Guitar Tab (ASCII)…: the notes on six strings, in plain text.
+    fn export_tab(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("Text", &["txt"])
+            .set_file_name(format!("{}.txt", self.project.name))
+            .save_file()
+        else {
+            return;
+        };
+        self.ui.status = Some(match score_export::export_tab(&self.project, &path) {
+            Ok(notes) => i18n::trf("exported {} notes to {}", &[&notes, &path.display()]),
+            Err(e) => e,
+        });
+    }
+
+    /// The Note Pad's Import ODT… / Export ODT… buttons.
+    fn notepad_cmd(&mut self, cmd: notepad::NoteCmd) {
+        match cmd {
+            notepad::NoteCmd::ImportOdt => {
+                let Some(path) = rfd::FileDialog::new()
+                    .add_filter("OpenDocument", &["odt"])
+                    .pick_file()
+                else {
+                    return;
+                };
+                match notepad::import_odt(&path) {
+                    Ok(text) => {
+                        self.project.notes = text.chars().take(side_panes::MAX_NOTES).collect();
+                        self.history.record(&self.project);
+                        self.ui.status = Some(i18n::trf("read {}", &[&path.display()]));
+                    }
+                    Err(e) => {
+                        self.ui.status =
+                            Some(i18n::trf("cannot read {}: {}", &[&path.display(), &e]))
+                    }
+                }
+            }
+            notepad::NoteCmd::ExportOdt => {
+                let Some(path) = rfd::FileDialog::new()
+                    .add_filter("OpenDocument", &["odt"])
+                    .set_file_name(format!("{}.odt", self.project.name))
+                    .save_file()
+                else {
+                    return;
+                };
+                self.ui.status = Some(match notepad::export_odt(&self.project.notes, &path) {
+                    Ok(()) => i18n::trf("wrote {}", &[&path.display()]),
+                    Err(e) => e,
+                });
+            }
+        }
     }
 
     /// File > Import entries handled by the format-specific readers.
@@ -2257,7 +2382,7 @@ impl eframe::App for App {
             egui::Panel::right("notes")
                 .exact_size(side_panes::NOTES_WIDTH)
                 .frame(opaque_panel_frame)
-                .show(ui, |ui| side_panes::note_pad(ui, p));
+                .show(ui, |ui| side_panes::note_pad(ui, p, s));
         }
         if s.bottom != Bottom::Score {
             if let Some((pitch, _)) = s.score_heard.take() {
@@ -2701,6 +2826,21 @@ impl eframe::App for App {
         }
         if std::mem::take(&mut self.ui.export_xml_cmd) {
             self.export_score();
+        }
+        if std::mem::take(&mut self.ui.export_lilypond_cmd) {
+            self.export_lilypond();
+        }
+        if std::mem::take(&mut self.ui.export_tab_cmd) {
+            self.export_tab();
+        }
+        if std::mem::take(&mut self.ui.export_dawproject_cmd) {
+            self.export_dawproject();
+        }
+        if std::mem::take(&mut self.ui.import_dawproject_cmd) {
+            self.import_dawproject(&ctx);
+        }
+        if let Some(cmd) = self.ui.notes_cmd.take() {
+            self.notepad_cmd(cmd);
         }
         if std::mem::take(&mut self.ui.export_aaf_cmd) && self.ui.aaf_export.is_none() {
             if let Some(path) = rfd::FileDialog::new()

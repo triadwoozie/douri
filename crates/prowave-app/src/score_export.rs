@@ -283,6 +283,210 @@ fn xml_text(text: &str) -> String {
         .replace('\'', "&apos;")
 }
 
+/// Writes the score as a LilyPond file (File > Export > Score as LilyPond…). Every track with
+/// notes becomes a staff; the file also holds a MIDI block so LilyPond can play it. Returns the
+/// number of notes written.
+pub fn export_lilypond(p: &Project, path: &Path) -> Result<usize, String> {
+    let (ly, notes) = lilypond(p)?;
+    std::fs::write(path, ly).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(notes)
+}
+
+/// The LilyPond document for `p`, and how many notes it holds.
+pub fn lilypond(p: &Project) -> Result<(String, usize), String> {
+    let tracks = tracks_with_notes(p);
+    let parts: Vec<Vec<(i64, i64, u8)>> = tracks.iter().map(|t| ticks(t, p)).collect();
+    let notes: usize = parts.iter().map(|n| n.len()).sum();
+    if notes == 0 {
+        return Err("there are no notes to export".to_string());
+    }
+    let mut out = String::new();
+    out.push_str("\\version \"2.24.0\"\n");
+    out.push_str("\\header {\n");
+    let _ = writeln!(out, "  title = \"{}\"", ly_text(&p.name));
+    let _ = writeln!(out, "  tagline = \"Dōri\"");
+    out.push_str("}\n");
+    out.push_str("\\score {\n  <<\n");
+    for (i, notes) in parts.iter().enumerate() {
+        let _ = writeln!(
+            out,
+            "    \\new Staff \\with {{ instrumentName = \"{}\" }} {{",
+            ly_text(&tracks[i].name)
+        );
+        let _ = writeln!(out, "      \\clef treble");
+        let _ = writeln!(out, "      \\time {}/{}", p.sig.0.max(1), p.sig.1.max(1));
+        let _ = writeln!(out, "      \\tempo 4 = {:.0}", p.tempo_at(0.0));
+        ly_notes(&mut out, notes);
+        out.push_str("    }\n");
+    }
+    out.push_str("  >>\n  \\layout { }\n  \\midi { }\n}\n");
+    Ok((out, notes))
+}
+
+fn ly_text(text: &str) -> String {
+    text.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+/// A staff's notes: rests fill the gaps, notes that start together become a chord.
+fn ly_notes(out: &mut String, notes: &[(i64, i64, u8)]) {
+    let mut at = 0i64;
+    let mut k = 0usize;
+    while k < notes.len() {
+        let onset = notes[k].0;
+        let mut group = Vec::new();
+        while k < notes.len() && notes[k].0 == onset {
+            group.push(notes[k]);
+            k += 1;
+        }
+        if onset < at {
+            continue;
+        }
+        if onset > at {
+            let _ = writeln!(out, "      r{}", ly_duration(onset - at));
+            at = onset;
+        }
+        let length = group.iter().map(|n| n.1).max().unwrap_or(onset) - onset;
+        let length = length.max(1);
+        let duration = ly_duration(length);
+        if group.len() == 1 {
+            let _ = writeln!(out, "      {}{}", ly_pitch(group[0].2), duration);
+        } else {
+            out.push_str("      <");
+            for (i, note) in group.iter().enumerate() {
+                if i > 0 {
+                    out.push(' ');
+                }
+                out.push_str(&ly_pitch(note.2));
+            }
+            let _ = writeln!(out, ">{duration}");
+        }
+        at += length;
+    }
+    // LilyPond wants the staff to end on a full bar; a bar check is enough for this export.
+    let _ = writeln!(out, "      \\bar \"|.\"");
+}
+
+/// A duration token for `ticks`, rounded to the nearest note value LilyPond writes plainly.
+fn ly_duration(ticks: i64) -> &'static str {
+    const VALUES: [(i64, &str); 8] = [
+        (1920, "1"),
+        (960, "2"),
+        (480, "4"),
+        (240, "8"),
+        (120, "16"),
+        (60, "32"),
+        (30, "64"),
+        (15, "128"),
+    ];
+    VALUES
+        .iter()
+        .min_by_key(|(value, _)| (value - ticks).abs())
+        .map_or("4", |(_, name)| *name)
+}
+
+/// A MIDI pitch in LilyPond's note names: `c'` is middle C.
+fn ly_pitch(pitch: u8) -> String {
+    const NAMES: [&str; 12] = [
+        "c", "cis", "d", "dis", "e", "f", "fis", "g", "gis", "a", "ais", "b",
+    ];
+    let pc = usize::from(pitch % 12);
+    // LilyPond's unmarked `c` is C3, so middle C (C4) is `c'`.
+    let octave = i32::from(pitch / 12) - 1;
+    let mut out = NAMES[pc].to_string();
+    let shifts = octave - 3;
+    if shifts > 0 {
+        out.push_str(&"'".repeat(shifts as usize));
+    } else {
+        out.push_str(&",".repeat((-shifts) as usize));
+    }
+    out
+}
+
+/// Writes an ASCII guitar tab (File > Export > Guitar Tab (ASCII)…): one line per string,
+/// standard tuning, notes placed by pitch. The text opens in tab readers and editors.
+pub fn export_tab(p: &Project, path: &Path) -> Result<usize, String> {
+    let (tab, notes) = ascii_tab(p)?;
+    std::fs::write(path, tab).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(notes)
+}
+
+/// The ASCII tab for `p` and how many notes it holds.
+pub fn ascii_tab(p: &Project) -> Result<(String, usize), String> {
+    let tracks = tracks_with_notes(p);
+    if tracks.is_empty() {
+        return Err("there are no notes to export".to_string());
+    }
+    let mut out = String::new();
+    out.push_str(&format!("{} - {}\n", p.name, "guitar tab"));
+    out.push_str("Tuning: E A D G B E\n\n");
+    let mut total = 0usize;
+    // Highest string first, as tab is written.
+    const OPEN: [u8; 6] = [64, 59, 55, 50, 45, 40];
+    const NAMES: [&str; 6] = ["e", "B", "G", "D", "A", "E"];
+    for track in tracks {
+        let notes = ticks(track, p);
+        if notes.is_empty() {
+            continue;
+        }
+        total += notes.len();
+        let _ = writeln!(out, "Track: {}", track.name);
+        let end = notes.iter().map(|n| n.1).max().unwrap_or(0);
+        let step = (DIVISIONS / 4).max(1);
+        let columns = ((end + step - 1) / step).max(1) as usize;
+        let mut rows = vec![String::new(); 6];
+        for row in &mut rows {
+            row.push_str("|");
+        }
+        for column in 0..columns {
+            let from = column as i64 * step;
+            let to = from + step;
+            let mut cell = [None; 6];
+            for &(start, _, pitch) in &notes {
+                if start < from || start >= to {
+                    continue;
+                }
+                if let Some((string, fret)) = tab_position(pitch, &OPEN) {
+                    if cell[string].is_none() {
+                        cell[string] = Some(fret);
+                    }
+                }
+            }
+            for (row, fret) in rows.iter_mut().zip(cell) {
+                match fret {
+                    Some(fret) => row.push_str(&format!("{fret:>2}-")),
+                    None => row.push_str("---"),
+                }
+            }
+        }
+        for row in &mut rows {
+            row.push('|');
+        }
+        for (name, row) in NAMES.iter().zip(rows) {
+            let _ = writeln!(out, "{name}{row}");
+        }
+        out.push('\n');
+    }
+    Ok((out, total))
+}
+
+/// The string (0 is the high E) and fret for `pitch`, if it fits the neck.
+fn tab_position(pitch: u8, open: &[u8; 6]) -> Option<(usize, u8)> {
+    let mut best: Option<(usize, u8)> = None;
+    for (string, &open_pitch) in open.iter().enumerate() {
+        if pitch < open_pitch {
+            continue;
+        }
+        let fret = pitch - open_pitch;
+        if fret > 16 {
+            continue;
+        }
+        if best.is_none_or(|(_, f)| fret < f) {
+            best = Some((string, fret));
+        }
+    }
+    best
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -362,6 +566,40 @@ mod tests {
         assert!(xml.contains("<fifths>-6</fifths>"), "{xml}");
         assert!(xml.contains("<alter>1</alter>"), "C sharp: {xml}");
         assert!(score_xml(&Project::empty()).is_err());
+    }
+
+    #[test]
+    fn lilypond_names_the_notes_with_their_octaves_and_the_tempo() {
+        let mut project = with_notes(vec![
+            note(0.0, 1.0, 60),
+            note(1.0, 1.0, 64),
+            note(2.0, 1.0, 67),
+        ]);
+        project.tempo = 120.0;
+        let (ly, n) = lilypond(&project).unwrap();
+        assert_eq!(n, 3);
+        assert!(ly.contains("\\version \"2.24.0\""), "{ly}");
+        assert!(ly.contains("\\time 4/4"), "{ly}");
+        assert!(ly.contains("\\tempo 4 = 120"), "{ly}");
+        assert!(ly.contains("c'4"), "{ly}");
+        assert!(ly.contains("e'4"), "{ly}");
+        assert!(ly.contains("g'4"), "{ly}");
+        assert!(lilypond(&Project::empty()).is_err());
+    }
+
+    #[test]
+    fn ascii_tab_places_the_notes_on_the_six_strings() {
+        let project = with_notes(vec![note(0.0, 1.0, 64), note(1.0, 1.0, 45)]);
+        let (tab, n) = ascii_tab(&project).unwrap();
+        assert_eq!(n, 2);
+        assert!(tab.contains("Tuning: E A D G B E"), "{tab}");
+        // Open high E on the first string, open A on the fifth.
+        assert!(
+            tab.starts_with("Test Song - guitar tab\nTuning: E A D G B E\n\nTrack: Piano\ne|"),
+            "{tab}"
+        );
+        assert!(tab.contains(" 0-"), "{tab}");
+        assert!(ascii_tab(&Project::empty()).is_err());
     }
 
     #[test]

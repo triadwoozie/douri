@@ -6,6 +6,9 @@ What changed in each Dōri release.
 
 - **Electric Piano, ported from OpenWurli:** the reed voice is now the GPL-3.0 OpenWurli 200A model, rewritten for the allocation-free engine with attribution. Each reed has seven cantilever modes with tip-mass eigenvalues, hammer dwell filtering and a raised-cosine onset; progressive dampers fall faster on the upper modes and leave the top octave undamped. The electrostatic pickup follows field-solved capacitance laws for four keyboard sections through a trapezoidal plate node, and the speaker has its own cabinet, tremolo-driven preamp and thermal compression. New **Hammer** (felt hardness), **Mic** and **Mic Distance** dials join Tremolo, Tremolo Rate, Bark, Tone, Decay and Level, all saved with the project.
 - **Amp Designer virtual microphone:** the amp editor now shows an XY pad for the speaker cone. Drag the puck from the cone's edge to its centre and from close to far; it drives the **Mic** and **Mic Distance** parameters (and follows their automation) with no allocation on the audio thread.
+- **DAWproject interchange:** **File > Export > Project as DAWproject…** writes a ZIP with `project.xml` for tracks, MIDI clips and notes, audio clip references, volume/pan automation, tempo, time signature and mixer levels; **File > Import > DAWproject…** reads it into a new project.
+- **Project notes:** the Note Pad gains a Markdown **Preview** that draws `[Chord]` tokens as chips, plus **Export ODT…** and **Import ODT…** for OpenDocument text.
+- **Notation exports:** **File > Export > Score as LilyPond…** writes a `.ly` score with a MIDI block, and **Guitar Tab (ASCII)…** writes standard-tuning tab as plain text.
 
 ## [0.1.0-alpha.16] - 2026-12-12
 

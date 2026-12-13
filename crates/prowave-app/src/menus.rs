@@ -117,6 +117,7 @@ const SUBMENUS: &[(&str, &[&str])] = &[
             "Paint Image to Audio…",
             "MIDI File…",
             "MusicXML Score…",
+            "DAWproject…",
             "Guitar Pro…",
             "Hydrogen Song…",
             "REX Loop…",
@@ -131,6 +132,9 @@ const SUBMENUS: &[(&str, &[&str])] = &[
             "Track as Audio File…",
             "All Tracks as Audio Files…",
             "Score as MusicXML…",
+            "Score as LilyPond…",
+            "Guitar Tab (ASCII)…",
+            "Project as DAWproject…",
             "Project as AAF…",
             crate::otio::EXPORT,
         ],
@@ -951,10 +955,11 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
         | "Pitch Editor" => true,
         "Record / Record Repeat" | "Record Toggle" | "Record Project Settings" => true,
         "Record Enable" => p.tracks.get(p.selected_track).is_some(),
-        "Score as MusicXML…" => p
+        "Score as MusicXML…" | "Score as LilyPond…" | "Guitar Tab (ASCII)…" => p
             .tracks
             .iter()
             .any(|t| t.regions.iter().any(|r| !r.notes.is_empty())),
+        "DAWproject…" | "Project as DAWproject…" => true,
         "Project as AAF…" => s.aaf_export.is_none() && crate::aaf_export::available(p),
         crate::otio::IMPORT_MARKERS | crate::otio::IMPORT_AUDIO | crate::otio::EXPORT => {
             !s.otio_file.busy()
@@ -1790,6 +1795,7 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
         crate::otio::EXPORT => s.otio_file.queued = Some(crate::otio::FileCommand::Export),
         "Paint Image to Audio…" => s.inkwave.pick = true,
         "MusicXML Score…" => s.import_cmd = Some(crate::score_import::ImportCmd::MusicXml),
+        "DAWproject…" => s.import_dawproject_cmd = true,
         "Guitar Pro…" => s.import_cmd = Some(crate::score_import::ImportCmd::GuitarPro),
         "Hydrogen Song…" => s.import_cmd = Some(crate::score_import::ImportCmd::Hydrogen),
         "REX Loop…" => s.import_cmd = Some(crate::score_import::ImportCmd::Rex),
@@ -1799,6 +1805,9 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
         "Other Projects…" => s.open_band_cmd = true,
         "Selection as MIDI File…" => s.midi_cmd = Some(crate::midi_file::MidiCmd::Export),
         "Score as MusicXML…" => s.export_xml_cmd = true,
+        "Score as LilyPond…" => s.export_lilypond_cmd = true,
+        "Guitar Tab (ASCII)…" => s.export_tab_cmd = true,
+        "Project as DAWproject…" => s.export_dawproject_cmd = true,
         "Project as AAF…" => s.export_aaf_cmd = true,
         "Project or Section…" => s.bounce_cmd = true,
         "Track as Audio File…" => s.export_track_cmd = true,
@@ -2523,6 +2532,12 @@ mod tests {
                         s.import_cmd,
                         s.inkwave.pick,
                         s.otio_file.queued,
+                    ),
+                    (
+                        s.export_lilypond_cmd,
+                        s.export_tab_cmd,
+                        s.export_dawproject_cmd,
+                        s.import_dawproject_cmd,
                     ),
                 ),
                 (

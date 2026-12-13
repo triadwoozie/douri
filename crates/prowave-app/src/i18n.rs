@@ -567,6 +567,14 @@ pub(crate) mod tests {
         for (t, _) in crate::inspector::QUANTIZE {
             add(t);
         }
+        for (_, name, _, _) in crate::inspector::PIANO_ROWS {
+            add(name);
+        }
+        for palette in crate::project_settings::ThemePalette::ALL {
+            add(palette.label());
+        }
+        add(crate::project_settings::THEME_LABEL);
+        add(crate::project_settings::THEME_HELP);
         for (t, _) in crate::inspector::FADE_CURVES {
             add(t);
         }

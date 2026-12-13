@@ -62,7 +62,7 @@ Counted directly from source (`menus::enabled` and `ROADMAP.md`). Run `cargo xta
 
 - **Lock-Free Audio Engine:** Allocation-free callbacks checked with `assert_no_alloc`, a 64-bit summing bus, sample-accurate PDC, PipeWire/JACK diagnostics, Windows ASIO and WASAPI, and loopback latency calibration.
 - **Arranging & Editing:** Multi-track arranger (Audio, Instrument, Drummer, Pattern, Aux, VCA, Folder, External MIDI), Marquee selection, gap-free snap grid, Option/Alt-drag duplication, Take Folders with audio take comping, Global Chord Track with Session Players, Per-Note PSOLA Pitch Editor, and autosave crash recovery.
-- **MIDI & Scoring:** Piano Roll (swing/scale quantize, velocity/CC lanes, per-note pitch glide and slide expression), Step Sequencer, Event List, MIDI FX chain (including sandboxed Rhai **Scripter**), and Score Editor with MusicXML export.
+- **MIDI & Scoring:** Piano Roll (swing/scale quantize, velocity/CC lanes, per-note pitch glide and slide expression), Step Sequencer, Event List, MIDI FX chain (including sandboxed Rhai **Scripter**), and Score Editor with MusicXML, LilyPond and ASCII guitar-tab export.
 - **Built-In Instruments:** Transient-Slicing Sampler (`Pads` / `Slices` / `Instrument` with interactive ADSR), Alchemist (`Philosopher's Stone` standalone and CLAP/VST3 editions), Sculptor, Retro Synth, studio synths with optional sound packs, Modal Voice, TripleOscillator (`TriOsc`), WaveDraw wavetable synth, 808 Bass, Subtractive Synth, Electric Piano, Tonewheel Organ, velocity-metered Drum Machine, and `.exs`/`.sfz`/`.sf2` playback.
 - **Multisample Import:** `.sf2` SoundFonts, E-Mu banks in supported SoundFont layouts, Akai `.akp`/`.pgm`/`.xpm` programs, and PCM `.gig` keygroups import into the Sampler with loop and key/velocity splits preserved on bundle save.
 - **DSP Effects, Stem Splitter & Spatial Audio:** Multi-model Compressor with a four-band mode, Pult EQ, 8-Band Channel EQ with vintage and passive curves and dynamic bands with bus sidechain, Convolution Reverb, Lemon Studio Dynamics, Bode Frequency Shifter, Auto-Pan, local AI **Stem Splitter** (background ONNX four-stem separation), **Eclipsa Audio (7.1.2 / 7.1.4 IAMF)** Spatial Renderer, 5.1/7.1 surround monitoring with X/Y panning, and **MultiMeter** (ITU-R BS.1770-4 LUFS, K-12/K-14/K-20 scales, 4× True Peak, 45° goniometer, IEC VU/PPM ballistics).
@@ -152,7 +152,7 @@ Dōri is built on the work of the open-source community. Thank you to:
 - **g200kg** and the *webaudio-controls* contributors (Apache-2.0), for the hardware control ergonomics — rotary, slider and keyboard — that inform the knob and fader behaviour.
 - **OpenWurli** (GPL-3.0) for its Wurlitzer electric-piano reed, hammer, pickup and speaker model, which the Electric Piano instrument ports for Dōri's allocation-free engine.
 - **faderframe** (MIT / Apache-2.0) for the virtual-mic XY pad interaction patterns behind the Amp Designer.
-- **Bitwig** — the public `.dawproject` format specification (MIT), which Dōri reads and writes without any of its code.
+- **DAWproject** — the public `.dawproject` exchange-format specification (MIT), which Dōri reads and writes without any of its code.
 - The **community contributors** whose reports and patches shaped the interface, including `Reaper10` and `setanarut`.
 
 See the full attribution list below for the complete inventory.

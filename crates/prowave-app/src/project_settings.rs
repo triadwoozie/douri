@@ -251,6 +251,12 @@ pub enum ThemePalette {
     CobaltDark,
 }
 
+/// The theme row's label and help, kept here so the locale check sees the same text the row
+/// draws.
+pub(crate) const THEME_LABEL: &str = "Theme:";
+pub(crate) const THEME_HELP: &str = "Dōri's crimson accent, or the earlier Cobalt Dark blue. \
+     Solo, mute, record arm and the level meters keep their own colours.";
+
 impl ThemePalette {
     pub const ALL: [ThemePalette; 2] = [Self::Dori, Self::CobaltDark];
 
@@ -2053,12 +2059,9 @@ fn appearance(ui: &mut egui::Ui, s: &mut UiState, subtab: usize) {
                 ui,
                 split_x,
                 "appearance_theme_combo",
-                "Theme:",
+                THEME_LABEL,
                 palette.label(),
-                Some(
-                    "Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record \
-                     arm and the level meters keep their own colours.",
-                ),
+                Some(THEME_HELP),
                 |ui| {
                     for p in ThemePalette::ALL {
                         if ui.selectable_value(&mut palette, p, p.label()).clicked() {

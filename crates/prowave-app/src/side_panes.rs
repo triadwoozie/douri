@@ -45,14 +45,34 @@ pub fn toolbar(ui: &mut egui::Ui, p: &mut Project, s: &mut crate::UiState) {
     });
 }
 
-/// The Note Pad: free text saved with the project (Logic: Project Notes).
-pub fn note_pad(ui: &mut egui::Ui, p: &mut Project) {
+/// The Note Pad: free text saved with the project (Logic: Project Notes). The same text can be
+/// read as a Markdown chart (with `[Chord]` chips) and exchanged as an OpenDocument file.
+pub fn note_pad(ui: &mut egui::Ui, p: &mut Project, s: &mut crate::UiState) {
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         ui.add_space(8.0);
         ui.strong(tr("Notes"));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add_space(8.0);
+            if ui.small_button(tr("Export ODT…")).clicked() {
+                s.notes_cmd = Some(crate::notepad::NoteCmd::ExportOdt);
+            }
+            if ui.small_button(tr("Import ODT…")).clicked() {
+                s.notes_cmd = Some(crate::notepad::NoteCmd::ImportOdt);
+            }
+            if ui
+                .selectable_label(s.notes_preview, tr("Preview"))
+                .clicked()
+            {
+                s.notes_preview = !s.notes_preview;
+            }
+        });
     });
     ui.add_space(4.0);
+    if s.notes_preview {
+        crate::notepad::preview(ui, &p.notes);
+        return;
+    }
     egui::ScrollArea::vertical().show(ui, |ui| {
         ui.add_sized(
             ui.available_size(),
