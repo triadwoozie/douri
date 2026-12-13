@@ -276,7 +276,7 @@ fn show_empty_state(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, bo
         Align2::CENTER_CENTER,
         phosphor_egui::regular::SQUARES_FOUR,
         FontId::proportional(28.0),
-        Color32::from_rgb(0x3a, 0x7b, 0xd5),
+        crate::theme::accent(),
     );
 
     // Title
@@ -310,9 +310,9 @@ fn show_empty_state(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, bo
         Sense::click(),
     );
     if btn_resp.hovered() {
-        g.rect_filled(btn_rect, 6.0, Color32::from_rgb(0x4a, 0x8b, 0xe5));
+        g.rect_filled(btn_rect, 6.0, crate::theme::preset().hover());
     } else {
-        g.rect_filled(btn_rect, 6.0, Color32::from_rgb(0x3a, 0x7b, 0xd5));
+        g.rect_filled(btn_rect, 6.0, crate::theme::accent());
     }
     g.text(
         btn_rect.center(),
@@ -616,7 +616,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
                 .color(if show_insp { Color32::WHITE } else { TEXT_DIM }),
         )
         .fill(if show_insp {
-            Color32::from_rgb(0x12, 0x69, 0xcc)
+            crate::theme::selection()
         } else {
             Color32::from_rgb(0x28, 0x2a, 0x31)
         })
@@ -638,7 +638,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
                 .color(if pat_on { Color32::WHITE } else { TEXT_DIM }),
         )
         .fill(if pat_on {
-            Color32::from_rgb(0x12, 0x69, 0xcc)
+            crate::theme::selection()
         } else {
             Color32::from_rgb(0x28, 0x2a, 0x31)
         })

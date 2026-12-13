@@ -27,7 +27,7 @@ const BORDER: Color32 = Color32::from_rgb(0x2c, 0x2e, 0x35);
 const ACCENT_YELLOW: Color32 = Color32::from_rgb(0xf5, 0xc5, 0x18);
 const REGION_HEADER_BG: Color32 = Color32::from_rgb(0xeb, 0xe3, 0xbd);
 const REGION_BODY_BG: Color32 = Color32::from_rgb(0xb5, 0x99, 0x34);
-const BLUE_ACTIVE: Color32 = Color32::from_rgb(0x12, 0x69, 0xcc);
+const BLUE_ACTIVE: Color32 = crate::theme::ACCENT_ACTIVE;
 const TEXT_MAIN: Color32 = Color32::from_rgb(0xea, 0xec, 0xf0);
 const TEXT_DIM: Color32 = Color32::from_rgb(0x9a, 0x9f, 0xaa);
 

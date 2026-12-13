@@ -1794,3 +1794,7 @@ Rim Shot = Rimshot
 No Loop = Sin bucle
 Vintage = Vintage
 Passive = Pasivo
+Theme: = Tema:
+Dōri (Crimson) - Default = Dōri (Carmesí) - Predeterminado
+Cobalt Dark (Blue) = Cobalt Dark (Azul)
+Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record arm and the level meters keep their own colours. = El acento carmesí de Dōri o el azul anterior de Cobalt Dark. Solo, silencio, armado de grabación y los medidores conservan sus propios colores.

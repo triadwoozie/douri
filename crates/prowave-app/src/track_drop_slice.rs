@@ -187,11 +187,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, modal: &mut TrackDropSliceModa
                                 let hovered = resp.hovered();
                                 if hovered {
                                     modal.selected = Some(mode);
-                                    ui.painter().rect_filled(
-                                        r,
-                                        4.0,
-                                        Color32::from_rgb(0x12, 0x69, 0xcc),
-                                    );
+                                    ui.painter().rect_filled(r, 4.0, crate::theme::selection());
                                 }
                                 ui.painter().text(
                                     egui::pos2(r.left() + 8.0, r.center().y),

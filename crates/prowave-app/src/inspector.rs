@@ -637,14 +637,14 @@ fn color_pill(ui: &Ui, g: &Painter, r: Rect, key: &str, current: Color32) -> Opt
     }
     let mut picked = None;
     egui::Popup::menu(&resp).show(|ui| {
-        const PALETTE: [Color32; 12] = [
+        let palette: [Color32; 12] = [
             Color32::from_rgb(0xd6, 0x18, 0x9e),
             Color32::from_rgb(0xe0, 0x4b, 0x4b),
             Color32::from_rgb(0xe6, 0x8a, 0x2e),
             Color32::from_rgb(0xd9, 0xb8, 0x38),
             Color32::from_rgb(0x4e, 0xb0, 0x4a),
             Color32::from_rgb(0x2b, 0xa8, 0x8f),
-            Color32::from_rgb(0x3a, 0x7b, 0xd5),
+            crate::theme::accent(),
             Color32::from_rgb(0x63, 0x5b, 0xd4),
             Color32::from_rgb(0x9b, 0x4d, 0xca),
             Color32::from_rgb(0x7c, 0x7c, 0x85),
@@ -653,7 +653,7 @@ fn color_pill(ui: &Ui, g: &Painter, r: Rect, key: &str, current: Color32) -> Opt
         ];
         ui.horizontal_wrapped(|ui| {
             ui.set_max_width(148.0);
-            for c in PALETTE {
+            for c in palette {
                 let (rect, sw) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::click());
                 ui.painter().rect_filled(rect, 4.0, c);
                 if c == current {
@@ -684,7 +684,7 @@ fn checkbox(ui: &Ui, g: &Painter, at: Pos2, key: &str, value: bool, enabled: boo
     let bg = if !enabled {
         Color32::from_rgb(0x28, 0x28, 0x2b)
     } else if value {
-        Color32::from_rgb(0x12, 0x69, 0xcc)
+        crate::theme::selection()
     } else {
         Color32::from_rgb(0x32, 0x32, 0x36)
     };
@@ -790,7 +790,7 @@ fn drag_value(
         if resp.dragged() {
             (
                 Color32::from_rgb(0x32, 0x32, 0x36),
-                Color32::from_rgb(0x12, 0x69, 0xcc),
+                crate::theme::selection(),
             )
         } else if resp.hovered() {
             (
@@ -3242,7 +3242,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
         .input(|i| i.pointer.hover_pos())
         .is_some_and(|pt| right_edge.contains(pt));
     let divider_color = if edge_hovered {
-        Color32::from_rgb(0x12, 0x69, 0xcc)
+        crate::theme::selection()
     } else {
         Color32::from_rgb(0x38, 0x38, 0x3c)
     };

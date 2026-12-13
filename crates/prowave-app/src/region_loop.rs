@@ -78,7 +78,7 @@ pub fn show(
         pos2(x_of(end), full.bottom()),
     );
     if end > start + 1e-6 && repeats.intersect(lanes).is_positive() {
-        let ink = theme::ACCENT_BLUE;
+        let ink = theme::accent();
         painter.rect_filled(repeats, 2.0, ink.gamma_multiply(0.18));
         painter.rect_stroke(repeats, 2.0, Stroke::new(1.0, ink), StrokeKind::Inside);
         let first = ((beat_of(lanes.left()) - start) / len).ceil().max(0.0) as usize;

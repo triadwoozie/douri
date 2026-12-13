@@ -369,7 +369,7 @@ fn dropzone(ui: &mut Ui, action: &mut Option<Action>) {
     card()
         .fill(theme::CANVAS_BG)
         .stroke(if hovering {
-            egui::Stroke::new(1.0, theme::ACCENT_BLUE)
+            egui::Stroke::new(1.0, theme::accent())
         } else {
             theme::BORDER_STROKE
         })

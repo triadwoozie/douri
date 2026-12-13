@@ -1794,3 +1794,7 @@ Rim Shot = Rim shot
 No Loop = Tanpa loop
 Vintage = Vintage
 Passive = Pasif
+Theme: = Tema:
+Dōri (Crimson) - Default = Dōri (Merah Tua) - Bawaan
+Cobalt Dark (Blue) = Cobalt Dark (Biru)
+Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record arm and the level meters keep their own colours. = Aksen Merah Tua khas Dōri atau biru Cobalt Dark sebelumnya. Solo, Mute, Record Arm, dan meter level tetap memakai warnanya sendiri.

@@ -216,9 +216,9 @@ pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
             let ok_fill = if !can_run {
                 Color32::from_rgb(0x2c, 0x2c, 0x30)
             } else if ok_resp.hovered() {
-                Color32::from_rgb(0x1c, 0x7a, 0xe0)
+                crate::theme::preset().hover()
             } else {
-                Color32::from_rgb(0x12, 0x69, 0xcc)
+                crate::theme::selection()
             };
             ui.painter().circle_filled(ok_rect.center(), 14.0, ok_fill);
             ui.painter().text(
@@ -370,7 +370,7 @@ pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
                                 ui.painter().circle_filled(
                                     chk_r.center(),
                                     9.0,
-                                    Color32::from_rgb(0x12, 0x69, 0xcc),
+                                    crate::theme::selection(),
                                 );
                                 ui.painter().text(
                                     chk_r.center(),
@@ -400,7 +400,7 @@ pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
                                     sw_r,
                                     CornerRadius::same(9),
                                     if kit_on {
-                                        Color32::from_rgb(0x12, 0x69, 0xcc)
+                                        crate::theme::selection()
                                     } else {
                                         Color32::from_rgb(0x46, 0x46, 0x4c)
                                     },

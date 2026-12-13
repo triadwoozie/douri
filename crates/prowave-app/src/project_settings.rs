@@ -243,26 +243,41 @@ impl MiddleCDisplay {
     }
 }
 
-/// Studio color themes for Dōri (kept for settings file backwards compatibility).
-#[allow(dead_code)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+/// Studio theme presets for Dōri. `Dori` (crimson) is the default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub enum ThemePalette {
-    ObsidianDark,
-    GraphiteStudio,
-    PureMidnight,
+    #[default]
+    Dori,
+    CobaltDark,
 }
 
-#[allow(dead_code)]
 impl ThemePalette {
-    pub const ALL: [ThemePalette; 3] =
-        [Self::ObsidianDark, Self::GraphiteStudio, Self::PureMidnight];
+    pub const ALL: [ThemePalette; 2] = [Self::Dori, Self::CobaltDark];
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::ObsidianDark => "Obsidian Dark (#1A1B1E) - Default",
-            Self::GraphiteStudio => "Graphite Studio (#202226)",
-            Self::PureMidnight => "Pure Midnight (#0F1012)",
+            Self::Dori => "Dōri (Crimson) - Default",
+            Self::CobaltDark => "Cobalt Dark (Blue)",
         }
+    }
+
+    pub fn preset(self) -> crate::theme::Preset {
+        match self {
+            Self::Dori => crate::theme::Preset::Dori,
+            Self::CobaltDark => crate::theme::Preset::CobaltDark,
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ThemePalette {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(match raw.as_str() {
+            "Dori" => Self::Dori,
+            // Anything else - including the retired `ObsidianDark`, `GraphiteStudio` and
+            // `PureMidnight` presets - was the blue accent.
+            _ => Self::CobaltDark,
+        })
     }
 }
 
@@ -491,6 +506,7 @@ pub struct AppSettings {
     pub reset_sustain: bool,
 
     // Appearance / View
+    #[serde(default)]
     pub theme_palette: ThemePalette,
     pub track_colors_palette: TrackColorsPalette,
     pub waveform_display: WaveformDisplay,
@@ -556,7 +572,7 @@ impl Default for AppSettings {
             reset_pitch_bend: true,
             reset_sustain: true,
 
-            theme_palette: ThemePalette::ObsidianDark,
+            theme_palette: ThemePalette::Dori,
             track_colors_palette: TrackColorsPalette::Logic24Colors,
             waveform_display: WaveformDisplay::BipolarStereo,
             grid_lines_on_top: false,
@@ -683,7 +699,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut crate::UiState) {
                 let mut subtab = ui
                     .ctx()
                     .data_mut(|d| d.get_temp::<usize>(subtab_id).unwrap_or(0));
-                let subtab_labels = ["General", "Tracks", "Mixer", "Editors"];
+                let subtab_labels = [tr("General"), tr("Tracks"), tr("Mixer"), "Editors"];
                 straddling_subtabs(ui, group_rect, "appearance", &subtab_labels, &mut subtab);
                 ui.ctx().data_mut(|d| d.insert_temp(subtab_id, subtab));
                 subtab
@@ -954,7 +970,7 @@ fn logic_checkbox(
         ui.painter().rect_filled(
             box_rect,
             egui::CornerRadius::same(4),
-            egui::Color32::from_rgb(0x12, 0x69, 0xcc),
+            crate::theme::selection(),
         );
         let p0 = egui::pos2(box_rect.left() + 3.5, box_rect.center().y + 0.5);
         let p1 = egui::pos2(box_rect.left() + 6.5, box_rect.bottom() - 4.0);
@@ -2031,6 +2047,30 @@ fn appearance(ui: &mut egui::Ui, s: &mut UiState, subtab: usize) {
 
     match subtab {
         0 => {
+            section_heading(ui, "Studio Theme");
+            let mut palette = s.app_settings.theme_palette;
+            logic_combo_row(
+                ui,
+                split_x,
+                "appearance_theme_combo",
+                "Theme:",
+                palette.label(),
+                Some(
+                    "Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record \
+                     arm and the level meters keep their own colours.",
+                ),
+                |ui| {
+                    for p in ThemePalette::ALL {
+                        if ui.selectable_value(&mut palette, p, p.label()).clicked() {
+                            s.app_settings.theme_palette = palette;
+                            crate::theme::apply_preset(ui.ctx(), palette.preset());
+                            changed = true;
+                        }
+                    }
+                },
+            );
+
+            section_divider(ui);
             section_heading(ui, "Displays");
 
             let mut mc = s.app_settings.display_middle_c;

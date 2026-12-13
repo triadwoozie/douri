@@ -16,7 +16,7 @@ const WINDOW_BG: Color32 = Color32::from_rgb(32, 35, 38);
 const PANEL_BG: Color32 = Color32::from_rgb(27, 30, 33);
 const CARD_BORDER: Color32 = Color32::from_rgb(70, 70, 72);
 const CANCEL_BG: Color32 = Color32::from_rgb(84, 86, 90);
-const BLUE: Color32 = Color32::from_rgb(20, 100, 220);
+const BLUE: Color32 = crate::theme::ACCENT_ACTIVE;
 const LIGHT_TEXT: Color32 = Color32::from_rgb(220, 220, 222);
 
 /// The kind of stack the dialog creates.

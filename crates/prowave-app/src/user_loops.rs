@@ -532,7 +532,7 @@ pub fn show_add_modal(
                             Color32::from_rgb(0xb8, 0xb8, 0xc0)
                         }))
                         .fill(if on {
-                            Color32::from_rgb(0x12, 0x69, 0xcc)
+                            crate::theme::selection()
                         } else {
                             Color32::from_rgb(0x28, 0x28, 0x2b)
                         })
@@ -555,7 +555,7 @@ pub fn show_add_modal(
                 if ui
                     .add(
                         egui::Button::new(RichText::new(tr("Create")).color(Color32::WHITE))
-                            .fill(Color32::from_rgb(0x12, 0x69, 0xcc))
+                            .fill(crate::theme::selection())
                             .corner_radius(5)
                             .min_size(vec2(88.0, 26.0)),
                     )

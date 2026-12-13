@@ -378,8 +378,8 @@ fn waveform(ui: &mut Ui, sampler: &mut SamplerUse, s: &mut UiState, play: &mut b
         }
     }
 
-    // The markers: the start and end (blue), and the loop's (yellow).
-    let blue = theme::ACCENT_BLUE;
+    // The markers: the start and end (accent), and the loop's (yellow).
+    let blue = theme::accent();
     let amber = theme::ACCENT_AMBER;
     for (i, (mut f, color)) in [(view.start, blue), (view.end, blue)]
         .into_iter()

@@ -2373,10 +2373,7 @@ fn eq_matrix_scrubber(
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
     }
     let (bg, stroke_col) = if resp.dragged() {
-        (
-            Color32::from_rgb(0x22, 0x24, 0x2a),
-            Color32::from_rgb(0x12, 0x69, 0xcc),
-        )
+        (Color32::from_rgb(0x22, 0x24, 0x2a), theme::selection())
     } else if resp.hovered() {
         (
             Color32::from_rgb(0x26, 0x28, 0x2f),
@@ -2636,7 +2633,7 @@ pub(crate) fn render_channel_eq_editor(
                         DIM
                     }))
                     .fill(if hq_on {
-                        Color32::from_rgb(0x12, 0x69, 0xcc)
+                        theme::selection()
                     } else {
                         Color32::from_rgb(0x25, 0x26, 0x2b)
                     })
@@ -2666,7 +2663,7 @@ pub(crate) fn render_channel_eq_editor(
                         DIM
                     }))
                     .fill(if q_couple_on {
-                        Color32::from_rgb(0x12, 0x69, 0xcc)
+                        theme::selection()
                     } else {
                         Color32::from_rgb(0x25, 0x26, 0x2b)
                     })
@@ -3142,7 +3139,7 @@ pub(crate) fn render_channel_eq_editor(
             cap_rect,
             CornerRadius::same(3),
             if cap_resp.dragged() {
-                Color32::from_rgb(0x12, 0x69, 0xcc)
+                theme::selection()
             } else if cap_resp.hovered() {
                 Color32::from_rgb(0x48, 0x4a, 0x52)
             } else {
@@ -3397,7 +3394,7 @@ fn compressor_panel(
             let active = circuit == idx;
             let (r, resp) = ui.allocate_exact_size(vec2(84.0, 20.0), Sense::click());
             let fill = if active {
-                Color32::from_rgb(0x12, 0x69, 0xcc)
+                theme::selection()
             } else {
                 Color32::from_rgb(0x28, 0x28, 0x2b)
             };
@@ -3425,7 +3422,7 @@ fn compressor_panel(
                 let active = show_graph == is_graph;
                 let (r, resp) = ui.allocate_exact_size(vec2(48.0, 20.0), Sense::click());
                 let fill = if active {
-                    Color32::from_rgb(0x12, 0x69, 0xcc)
+                    theme::selection()
                 } else {
                     Color32::from_rgb(0x28, 0x28, 0x2b)
                 };
@@ -5034,7 +5031,7 @@ fn pitch_correction_window(
                 ui.label(RichText::new(tr("Show Pitch")).size(10.0).color(DIM));
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-                    let active_blue = Color32::from_rgb(0x12, 0x69, 0xcc);
+                    let active_blue = theme::selection();
                     if seg_btn(ui, &tr("Input"), !show_output, active_blue, 58.0) {
                         push_edit(edits, 12, 0.0, true);
                     }
@@ -5054,7 +5051,7 @@ fn pitch_correction_window(
             |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing = vec2(3.0, 0.0);
-                    let active_blue = Color32::from_rgb(0x12, 0x69, 0xcc);
+                    let active_blue = theme::selection();
                     let orange = Color32::from_rgb(0xd9, 0x7b, 0x24);
                     if seg_btn(ui, &tr("Edit Scale"), !bypass_mode, active_blue, 78.0) {
                         bypass_mode = false;
@@ -5349,7 +5346,7 @@ fn pitch_correction_window(
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(120.0);
-                        let active_blue = Color32::from_rgb(0x12, 0x69, 0xcc);
+                        let active_blue = theme::selection();
                         if seg_btn(
                             ui,
                             &tr("Neural Pitch Detection"),
@@ -5410,7 +5407,7 @@ fn pitch_correction_window(
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(86.0);
-                        let active_blue = Color32::from_rgb(0x12, 0x69, 0xcc);
+                        let active_blue = theme::selection();
                         if seg_btn(ui, &tr("Global Tuning"), global_tuning, active_blue, 84.0) {
                             push_edit(edits, 11, if global_tuning { 0.0 } else { 1.0 }, true);
                         }

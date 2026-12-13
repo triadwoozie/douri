@@ -2472,7 +2472,7 @@ impl eframe::App for App {
                                     Some(track_drop_slice::CrossPanelDropTarget::SoundLibrary) => {
                                         egui::Color32::from_rgb(0x51, 0xee, 0xfc)
                                     }
-                                    _ => egui::Color32::from_rgb(0x12, 0x69, 0xcc),
+                                    _ => theme::selection(),
                                 },
                             ))
                             .corner_radius(6)
@@ -3879,6 +3879,9 @@ pub fn run() -> eframe::Result {
             }
             let midi = (!measuring)
                 .then(|| midi_in::MidiIn::new(ui.app_settings.controllers.controller_input()));
+            // The theme preset comes from the saved settings, so the interface opens in the
+            // theme the user picked. This runs before the first frame is drawn.
+            crate::theme::apply_preset(&cc.egui_ctx, ui.app_settings.theme_palette.preset());
             let mut app = App {
                 saved: file_commands::content(&project),
                 history: undo::History::new(&project),

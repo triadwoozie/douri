@@ -8,7 +8,7 @@ use egui::{
 pub const TEXT: Color32 = Color32::from_rgb(0xe6, 0xe6, 0xeb);
 pub const TEXT_DIM: Color32 = Color32::from_rgb(0x8e, 0x8e, 0x93);
 pub const BTN_BG: Color32 = Color32::from_rgb(0x26, 0x26, 0x2a);
-pub const BLUE: Color32 = Color32::from_rgb(0x3a, 0x7b, 0xd5);
+pub const BLUE: Color32 = crate::theme::ACCENT_BLUE;
 
 pub fn stroke(c: Color32) -> Stroke {
     Stroke::new(1.3, c)
@@ -248,7 +248,7 @@ pub fn slider_h(
     if enabled && v > 0.0 {
         let active_rail =
             Rect::from_min_max(pos2(groove.left() + 1.0, cy - 1.5), pos2(knob.x, cy + 1.5));
-        g.rect_filled(active_rail, 1.5, Color32::from_rgb(0x2b, 0x6c, 0xb0));
+        g.rect_filled(active_rail, 1.5, crate::theme::accent());
     }
     let (fill, edge) = if enabled {
         (
@@ -338,7 +338,7 @@ pub fn draw_radial_pan(g: &Painter, c: Pos2, r: f32, value: f32) {
     let val_clamped = value.clamp(-1.0, 1.0);
     if val_clamped.abs() > 0.02 {
         let swept_steps = 12;
-        let arc_col = Color32::from_rgb(0x3a, 0x7b, 0xd5);
+        let arc_col = crate::theme::accent();
         let active_pts: Vec<Pos2> = (0..=swept_steps)
             .map(|i| {
                 let frac = i as f32 / swept_steps as f32;
@@ -560,7 +560,7 @@ pub fn daw_backlit_plate(
     let active_col = if amber {
         Color32::from_rgb(0xe8, 0x9b, 0x20)
     } else {
-        Color32::from_rgb(0x12, 0x69, 0xcc)
+        crate::theme::accent()
     };
     g.rect_filled(
         rect,
@@ -724,7 +724,7 @@ pub fn daw_xyz_sliders(
         g.rect_filled(track, 2.0, Color32::from_rgb(0x18, 0x18, 0x1a));
         let fill_h = track.height() * *v;
         let fill = Rect::from_min_max(pos2(track.left(), track.bottom() - fill_h), track.max);
-        g.rect_filled(fill, 2.0, Color32::from_rgb(0x12, 0x69, 0xcc));
+        g.rect_filled(fill, 2.0, crate::theme::accent());
         let thumb_y = track.bottom() - fill_h;
         g.rect_filled(
             Rect::from_center_size(pos2(track.center().x, thumb_y), vec2(14.0, 6.0)),

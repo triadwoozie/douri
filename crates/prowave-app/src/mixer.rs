@@ -43,7 +43,7 @@ const STRIP_BG: Color32 = Color32::from_rgb(0x21, 0x21, 0x23);
 const STRIP_SEL: Color32 = Color32::from_rgb(0x2b, 0x2b, 0x2e);
 const SLOT_EMPTY: Color32 = Color32::from_rgb(0x2b, 0x2b, 0x2e);
 const SLOT_GRAY: Color32 = Color32::from_rgb(0x2b, 0x2b, 0x2e);
-const PLUGIN_BLUE: Color32 = Color32::from_rgb(0x12, 0x69, 0xcc);
+const PLUGIN_BLUE: Color32 = crate::theme::ACCENT_ACTIVE;
 /// A plug-in in a project that is not installed here: its slot keeps its name and passes the
 /// sound through, and the orange says so.
 pub const PLUGIN_NOT_FOUND: Color32 = Color32::from_rgb(0xe0, 0x8a, 0x1c);
@@ -52,7 +52,7 @@ pub const PLUGIN_NOT_FOUND: Color32 = Color32::from_rgb(0xe0, 0x8a, 0x1c);
 const PLUGIN_OFF: Color32 = Color32::from_rgb(0x25, 0x25, 0x27);
 const METER_OFF: Color32 = Color32::from_rgb(0x40, 0x40, 0x44);
 const READ_GREEN: Color32 = Color32::from_rgb(0x2e, 0xbd, 0x6b);
-const MUTE_ON: Color32 = Color32::from_rgb(0x3a, 0x7b, 0xd5);
+const MUTE_ON: Color32 = crate::theme::MUTE_ON;
 const SOLO_ON: Color32 = Color32::from_rgb(0xe5, 0xa9, 0x3b);
 const OUT_PURPLE: Color32 = Color32::from_rgb(0x8a, 0x3f, 0xc8);
 const MASTER_PINK: Color32 = Color32::from_rgb(0xb0, 0x3c, 0x9a);
@@ -1147,7 +1147,7 @@ fn insert_slot(
                     if copy {
                         Color32::from_rgb(0x51, 0xee, 0xfc)
                     } else {
-                        Color32::from_rgb(0x12, 0x69, 0xcc)
+                        crate::theme::selection()
                     },
                 ),
                 StrokeKind::Inside,
@@ -1283,7 +1283,7 @@ fn insert_slot(
                 if copy {
                     Color32::from_rgb(0x51, 0xee, 0xfc)
                 } else {
-                    Color32::from_rgb(0x12, 0x69, 0xcc)
+                    crate::theme::selection()
                 },
             ),
             StrokeKind::Inside,
@@ -3075,7 +3075,7 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
     let r_slots = Rect::from_min_size(pos2(rx - slots_w, cy - 10.0), vec2(slots_w, 20.0));
     let resp_slots = ui.interact(r_slots, id(NS, "toggle_slots"), Sense::click());
     if v.show_slots {
-        g.rect_filled(r_slots, 4.0, Color32::from_rgb(0x3a, 0x7b, 0xd5));
+        g.rect_filled(r_slots, 4.0, crate::theme::accent());
     } else {
         g.rect_filled(
             r_slots,
@@ -3129,7 +3129,7 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
                 r,
                 4.0,
                 if active {
-                    Color32::from_rgb(0x3a, 0x7b, 0xd5)
+                    crate::theme::accent()
                 } else if resp.hovered() {
                     Color32::from_rgb(0x30, 0x30, 0x35)
                 } else {
@@ -3142,7 +3142,7 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
                 Stroke::new(
                     1.0,
                     if active {
-                        Color32::from_rgb(0x3a, 0x7b, 0xd5)
+                        crate::theme::accent()
                     } else {
                         Color32::from_rgb(0x34, 0x34, 0x39)
                     },
@@ -3209,7 +3209,7 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
             r,
             4.0,
             if on {
-                Color32::from_rgb(0x3a, 0x7b, 0xd5)
+                crate::theme::accent()
             } else if resp.hovered() {
                 Color32::from_rgb(0x30, 0x30, 0x35)
             } else {
@@ -3222,7 +3222,7 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
             Stroke::new(
                 1.0,
                 if on {
-                    Color32::from_rgb(0x3a, 0x7b, 0xd5)
+                    crate::theme::accent()
                 } else {
                     Color32::from_rgb(0x34, 0x34, 0x39)
                 },

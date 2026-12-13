@@ -472,7 +472,7 @@ fn paint_daw_knob(
     } else if accent {
         Color32::from_rgb(0x51, 0xee, 0xfc)
     } else {
-        Color32::from_rgb(0x12, 0x69, 0xcc)
+        crate::theme::accent()
     };
     let track_r = r + 3.0;
     let start_deg = -135.0_f32;

@@ -15,7 +15,7 @@ use prowave_engine::{eq_idx, FxKind};
 
 const BAR_BG: Color32 = Color32::from_rgb(0x1c, 0x1c, 0x1e);
 const BAR_BORDER: Color32 = Color32::from_rgb(0x2c, 0x2c, 0x2e);
-const PILL_ACTIVE: Color32 = Color32::from_rgb(0x12, 0x69, 0xcc);
+const PILL_ACTIVE: Color32 = crate::theme::ACCENT_ACTIVE;
 const PILL_INACTIVE: Color32 = Color32::from_rgb(0x28, 0x28, 0x2b);
 fn card_border() -> Color32 {
     Color32::from_rgba_unmultiplied(255, 255, 255, 45)

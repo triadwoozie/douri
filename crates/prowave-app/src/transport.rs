@@ -99,7 +99,6 @@ impl LcdColors {
 
 const REC_RED: Color32 = Color32::from_rgb(0xff, 0x45, 0x3a);
 const CYCLE_YELLOW: Color32 = Color32::from_rgb(0xff, 0xd6, 0x0a);
-const PURPLE: Color32 = Color32::from_rgb(0x3a, 0x7b, 0xd5);
 
 fn stroke(c: Color32) -> Stroke {
     Stroke::new(1.4, c)
@@ -899,7 +898,7 @@ fn lcd(
                     let col = if s.hd_load > 0.85 {
                         Color32::from_rgb(0xff, 0x45, 0x3a)
                     } else {
-                        Color32::from_rgb(0x0a, 0x84, 0xff)
+                        crate::theme::highlight()
                     };
                     g.rect_filled(
                         Rect::from_min_size(hd_bar_r.min, vec2(hd_fill_w, 5.0)),

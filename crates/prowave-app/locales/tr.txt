@@ -1781,3 +1781,7 @@ Rim Shot = Kasnak vuruşu
 No Loop = Döngü yok
 Vintage = Vintage
 Passive = Pasif
+Theme: = Tema:
+Dōri (Crimson) - Default = Dōri (Kızıl) - Varsayılan
+Cobalt Dark (Blue) = Cobalt Dark (Mavi)
+Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record arm and the level meters keep their own colours. = Dōri'nin kızıl vurgusu veya önceki Cobalt Dark mavisi. Solo, Sustur, Kayıt Hazırlığı ve seviye ölçerleri kendi renklerini korur.

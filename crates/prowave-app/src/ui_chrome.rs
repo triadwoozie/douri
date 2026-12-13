@@ -23,13 +23,13 @@ pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(0xF5, 0xF5, 0xF7);
 pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(0x8E, 0x8E, 0x93);
 pub const TEXT_MUTED: Color32 = Color32::from_rgb(0x63, 0x63, 0x66);
 
-pub const PRIMARY_BTN_BG: Color32 = Color32::from_rgb(0x2E, 0x6B, 0xB8);
-pub const PRIMARY_BTN_HOVER: Color32 = Color32::from_rgb(0x3B, 0x7A, 0xCC);
+pub const PRIMARY_BTN_BG: Color32 = crate::theme::ACCENT_ACTIVE;
+pub const PRIMARY_BTN_HOVER: Color32 = crate::theme::ACCENT_HOVER;
 pub const CANCEL_BTN_BG: Color32 = Color32::from_rgb(0x3A, 0x3B, 0x3F);
 pub const CANCEL_BTN_HOVER: Color32 = Color32::from_rgb(0x48, 0x49, 0x4E);
 
 pub const ACCENT_GREEN: Color32 = Color32::from_rgb(0x30, 0xD1, 0x58);
-pub const ACCENT_BLUE: Color32 = Color32::from_rgb(0x0A, 0x84, 0xFF);
+pub const ACCENT_BLUE: Color32 = crate::theme::ACCENT_HIGHLIGHT;
 pub const ACCENT_CYAN: Color32 = Color32::from_rgb(0x64, 0xD2, 0xFF);
 pub const ACCENT_AMBER: Color32 = Color32::from_rgb(0xFF, 0x9F, 0x0A);
 pub const ACCENT_PURPLE: Color32 = Color32::from_rgb(0xBF, 0x5A, 0xF2);
@@ -337,7 +337,7 @@ pub fn menu_row(
     }
 
     let bg = if selected {
-        Color32::from_rgb(0x2E, 0x6B, 0xB8)
+        crate::theme::accent()
     } else if resp.hovered() {
         Color32::from_rgba_premultiplied(255, 255, 255, 24)
     } else {

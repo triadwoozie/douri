@@ -19,10 +19,10 @@ fn grid_line() -> Color32 {
     Color32::from_rgba_unmultiplied(0x88, 0xa2, 0xbc, 38)
 }
 const ACCENT_GREEN: Color32 = Color32::from_rgb(0x7c, 0xc8, 0x8e);
-const ACCENT_BLUE: Color32 = Color32::from_rgb(0x5b, 0x9c, 0xd6);
+const ACCENT_BLUE: Color32 = crate::theme::ACCENT_HIGHLIGHT;
 const TEXT_MAIN: Color32 = Color32::from_rgb(0xe8, 0xee, 0xf5);
 const TEXT_DIM: Color32 = Color32::from_rgb(0x8a, 0x9b, 0xad);
-const PILL_ACTIVE: Color32 = Color32::from_rgb(0x12, 0x69, 0xcc);
+const PILL_ACTIVE: Color32 = crate::theme::ACCENT_ACTIVE;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CameraPreset {

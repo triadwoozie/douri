@@ -14,8 +14,8 @@ use crate::engine_sync::EngineSync;
 use crate::i18n::tr;
 use crate::mixer::Meters;
 use crate::theme::{
-    ACCENT_AMBER, ACCENT_BLUE, ACCENT_CRIMSON, ACCENT_EMERALD, BORDER, CANVAS_BG, CARD_BG,
-    CHROME_BG, TEXT, TEXT_MUTED,
+    accent, ACCENT_AMBER, ACCENT_CRIMSON, ACCENT_EMERALD, BORDER, CANVAS_BG, CARD_BG, CHROME_BG,
+    TEXT, TEXT_MUTED,
 };
 use crate::widgets::{daw_goniometer, linear_to_db, PpmBallistics, VuBallistics, METER_FLOOR_DB};
 
@@ -109,12 +109,7 @@ fn render_content(ui: &mut Ui, meters: &Meters, sync: &mut Option<EngineSync>) {
             } else {
                 format!("{lufs_i:.1} LUFS")
             };
-            ui.label(
-                RichText::new(lufs_text)
-                    .size(20.0)
-                    .strong()
-                    .color(ACCENT_BLUE),
-            );
+            ui.label(RichText::new(lufs_text).size(20.0).strong().color(accent()));
             ui.label(
                 RichText::new(tr("Target: -14 (stream) · -23 (EBU)"))
                     .size(10.0)
@@ -225,7 +220,7 @@ fn meter_bar(ui: &mut Ui, label: &str, lufs: f32, target: f32) {
     let target_x = rect.left() + rect.width() * target_norm;
     g.line_segment(
         [pos2(target_x, rect.top()), pos2(target_x, rect.bottom())],
-        Stroke::new(1.5, ACCENT_BLUE),
+        Stroke::new(1.5, accent()),
     );
 }
 
@@ -297,7 +292,7 @@ fn render_stereo_and_ballistics(ui: &mut Ui, meters: &Meters, scale: Option<u8>)
                 "PPM L (5 ms)",
                 state.ppm_l.db(),
                 state.ppm_l.norm(),
-                ACCENT_BLUE,
+                accent(),
             );
             ui.add_space(4.0);
             ballistic_bar(
@@ -305,7 +300,7 @@ fn render_stereo_and_ballistics(ui: &mut Ui, meters: &Meters, scale: Option<u8>)
                 "PPM R (5 ms)",
                 state.ppm_r.db(),
                 state.ppm_r.norm(),
-                ACCENT_BLUE,
+                accent(),
             );
         });
     });

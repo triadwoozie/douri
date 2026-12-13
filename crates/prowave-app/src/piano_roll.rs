@@ -399,7 +399,7 @@ fn tabs(ui: &Ui, g: &Painter, bar: Rect, active: usize, switch: bool) -> Option<
             }
         }
         if i == active {
-            g.rect_filled(r, 4.0, Color32::from_rgb(0x3a, 0x7b, 0xd5));
+            g.rect_filled(r, 4.0, theme::accent());
             g.text(
                 r.center(),
                 Align2::CENTER_CENTER,
@@ -575,7 +575,7 @@ fn toolbar(
         );
         let on = v.tool == tool;
         if on {
-            g.rect_filled(r, 4.0, Color32::from_rgb(0x3a, 0x7b, 0xd5));
+            g.rect_filled(r, 4.0, theme::accent());
         } else if resp.hovered() {
             g.rect_filled(r, 4.0, Color32::from_white_alpha(14));
         }
@@ -596,7 +596,7 @@ fn toolbar(
         catch_r,
         4.0,
         if v.catch_playhead {
-            Color32::from_rgb(0x12, 0x69, 0xcc)
+            theme::selection()
         } else if catch_resp.hovered() {
             Color32::from_rgb(0x3a, 0x3b, 0x42)
         } else {
@@ -1798,7 +1798,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         gi.circle_stroke(power.center(), 5.0, Stroke::new(1.3, Color32::WHITE));
         let region_btn =
             Rect::from_min_size(pos2(ix + 28.0, ay + 18.0), vec2(iw - 28.0 - 34.0, 20.0));
-        gi.rect_filled(region_btn, 0.0, BLUE);
+        gi.rect_filled(region_btn, 0.0, theme::accent());
         gi.text(
             region_btn.center(),
             Align2::CENTER_CENTER,

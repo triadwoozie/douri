@@ -37,7 +37,7 @@ const LANE_SEL: Color32 = Color32::from_rgb(0x23, 0x23, 0x27);
 const STACK_BAND: Color32 = Color32::from_rgb(0x3a, 0x38, 0x42);
 const RULER_BG: Color32 = Color32::from_rgb(0x18, 0x18, 0x1a);
 const CYCLE: Color32 = Color32::from_rgb(0xe5, 0xa9, 0x3b);
-const MUTE_ON: Color32 = Color32::from_rgb(0x3a, 0x7b, 0xd5);
+const MUTE_ON: Color32 = crate::theme::MUTE_ON;
 const SOLO_ON: Color32 = Color32::from_rgb(0xe5, 0xa9, 0x3b);
 const REC_ON: Color32 = Color32::from_rgb(0xe0, 0x48, 0x48);
 const MON_ON: Color32 = Color32::from_rgb(0xe5, 0xa9, 0x3b);
@@ -877,7 +877,7 @@ fn mini_slider(ui: &Ui, g: &Painter, rect: Rect, key: &str, value: f32) -> f32 {
             trough.min,
             pos2(trough.left() + trough.width() * v, trough.bottom()),
         );
-        g.rect_filled(fill, 2.0, Color32::from_rgb(0x2b, 0x6c, 0xb0));
+        g.rect_filled(fill, 2.0, crate::theme::accent());
     }
     let thumb_c = pos2(rect.left() + rect.width() * v, cy);
     g.circle_filled(thumb_c, 5.5, Color32::from_rgb(0xd0, 0xd4, 0xdc));

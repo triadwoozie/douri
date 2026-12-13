@@ -143,6 +143,20 @@ Use `cargo xtask website-shots --help` for shot IDs. `--scale 1` halves the pixe
 | [`crates/douri-installer`](crates/douri-installer) | Guided desktop installer packaging |
 | [`xtask`](xtask) | `cargo xtask check`, `rt-check`, `status`, `website-shots`, `package-installers`, `package-rpm`, `package-philosophers-stone` |
 
+## Credits & Acknowledgments
+
+Dōri is built on the work of the open-source community. Thank you to:
+
+- **Pro Wave** and its contributors, for the upstream DAW architecture this project grew from.
+- **Dicky Jiang** — *DAW UI Design* (CC BY 4.0), the flat-bevel rotary knob styling used across Dōri's hardware-inspired controls.
+- **g200kg** and the *webaudio-controls* contributors (Apache-2.0), for the hardware control ergonomics — rotary, slider and keyboard — that inform the knob and fader behaviour.
+- **OpenWurli** (GPL-3.0) for its Wurlitzer electric-piano reed model, which inspired the Electric Piano reed voice.
+- **faderframe** (MIT / Apache-2.0) for the virtual-mic XY pad interaction patterns behind the Amp Designer.
+- **Bitwig** — the public `.dawproject` format specification (MIT), which Dōri reads and writes without any of its code.
+- The **community contributors** whose reports and patches shaped the interface, including `Reaper10` and `setanarut`.
+
+See the full attribution list below for the complete inventory.
+
 ## Credits & License
 
 Copyright (C) 2026 Dōri contributors. Original work Copyright (C) 2026 Pro-Wave contributors.

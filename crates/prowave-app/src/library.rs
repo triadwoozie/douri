@@ -975,7 +975,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         visuals.panel_fill = Color32::from_rgb(0x25, 0x25, 0x27);
         visuals.window_fill = Color32::from_rgb(0x25, 0x25, 0x27);
         visuals.window_stroke = Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c));
-        visuals.selection.bg_fill = Color32::from_rgb(0x12, 0x69, 0xcc);
+        visuals.selection.bg_fill = crate::theme::selection();
         visuals.selection.stroke = Stroke::NONE;
         visuals.override_text_color = Some(Color32::from_rgb(0xe5, 0xe5, 0xea));
         ui.set_visuals(visuals);
@@ -1062,7 +1062,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         filters_r,
         4.0,
         if v.show_filters_popover {
-            Color32::from_rgb(0x3a, 0x7b, 0xd5)
+            crate::theme::accent()
         } else if filters_resp.hovered() {
             Color32::from_rgb(0x30, 0x30, 0x35)
         } else {
@@ -1515,7 +1515,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         auto_r,
         4.0,
         if v.audition_auto {
-            Color32::from_rgb(0x3a, 0x7b, 0xd5)
+            crate::theme::accent()
         } else if auto_resp.hovered() {
             Color32::from_rgb(0x30, 0x30, 0x35)
         } else {

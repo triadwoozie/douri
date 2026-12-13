@@ -955,7 +955,7 @@ fn render_left_column(
                                     ("-", Color32::from_rgb(0xff, 0x45, 0x3a))
                                 }
                                 MusicalChange::RegionModified { .. } => {
-                                    ("~", Color32::from_rgb(0x3a, 0x7b, 0xd5))
+                                    ("~", crate::theme::accent())
                                 }
                                 MusicalChange::TempoChanged { .. } => {
                                     ("~", Color32::from_rgb(0xff, 0xd6, 0x0a))
@@ -1109,7 +1109,7 @@ fn render_right_column(
                                     RichText::new(&commit.short_hash)
                                         .monospace()
                                         .size(10.5)
-                                        .color(Color32::from_rgb(0x3a, 0x7b, 0xd5)),
+                                        .color(crate::theme::accent()),
                                 );
                                 ui.label(
                                     RichText::new(format_relative_time(commit.timestamp))

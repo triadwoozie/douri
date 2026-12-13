@@ -749,7 +749,7 @@ fn panel(ui: &mut egui::Ui, f: &mut FreePlugins) -> Option<Action> {
                     },
                 ))
                 .fill(if any {
-                    Color32::from_rgb(0x12, 0x69, 0xcc)
+                    crate::theme::selection()
                 } else {
                     Color32::from_rgb(0x2c, 0x2c, 0x2e)
                 })
@@ -950,7 +950,7 @@ fn plugin_row(
             kr,
             4.0,
             if checked {
-                Color32::from_rgb(0x12, 0x69, 0xcc)
+                crate::theme::selection()
             } else {
                 Color32::from_rgb(0x2c, 0x2c, 0x30)
             },
@@ -1037,7 +1037,7 @@ fn plugin_row(
         let (dot_col, status_txt) = match state {
             RowState::Working => (
                 if blink {
-                    Color32::from_rgb(0x3a, 0x7b, 0xd5)
+                    crate::theme::accent()
                 } else {
                     Color32::from_rgb(0x24, 0x3b, 0x5c)
                 },

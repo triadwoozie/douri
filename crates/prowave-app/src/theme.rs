@@ -1,4 +1,6 @@
 //! Dōri's Obsidian palette.
+use std::sync::atomic::{AtomicU8, Ordering};
+
 use egui::{Color32, CornerRadius, Stroke};
 
 // Primary neutral graphite/charcoal surfaces
@@ -27,8 +29,23 @@ pub const TEXT: Color32 = Color32::from_rgb(0xe6, 0xe6, 0xeb);
 pub const TEXT_MUTED: Color32 = Color32::from_rgb(0x8e, 0x8e, 0x93);
 
 // Functional studio accents.
-pub const ACCENT_BLUE: Color32 = Color32::from_rgb(0x3a, 0x7b, 0xd5); // #3A7BD5 selection
+//
+// The active/selection accent follows the chosen preset (see [`Preset`]): Dōri's signature
+// crimson by default, or the Cobalt Dark blue. Every control that shows "on", "selected" or
+// "active" draws from these four tokens, so a preset switch moves all of them together.
+// Solo, mute, record arm and the level meters keep their own semantic colours.
+pub const ACCENT_ACTIVE: Color32 = Color32::from_rgb(0xbe, 0x35, 0x48); // #BE3548 active fill
+pub const ACCENT_HOVER: Color32 = Color32::from_rgb(0xd4, 0x46, 0x5a); // #D4465A hover
+pub const ACCENT_PRESSED: Color32 = Color32::from_rgb(0x9e, 0x28, 0x38); // #9E2838 pressed
+pub const ACCENT_HIGHLIGHT: Color32 = Color32::from_rgb(0xe0, 0x5a, 0x6d); // #E05A6D active border / focus
+pub const ACCENT_TINT: Color32 = Color32::from_rgb(0x4a, 0x19, 0x22); // #4A1922 translucent fill on dark wells
+/// The selection accent. Named for its long-standing role as the app's active colour; its
+/// value comes from the preset.
+pub const ACCENT_BLUE: Color32 = ACCENT_ACTIVE;
 pub const ACCENT_EMERALD: Color32 = Color32::from_rgb(0x30, 0xd1, 0x58); // #30D158 play & audio level meters
+/// Mute has its own semantic colour (a cool slate blue) so it stays distinct from Solo's amber
+/// and Record Arm's red whatever the preset.
+pub const MUTE_ON: Color32 = Color32::from_rgb(0x3a, 0x7b, 0xd5); // #3A7BD5 mute engaged
 pub const ACCENT_CRIMSON: Color32 = Color32::from_rgb(0xff, 0x45, 0x3a); // #FF453A record active
 pub const ACCENT_AMBER: Color32 = Color32::from_rgb(0xff, 0xd6, 0x0a); // #FFD60A cycle loop
 pub const ACCENT_VIOLET: Color32 = Color32::from_rgb(0x8b, 0x5c, 0xf6); // #8B5CF6 synth tags / signature
@@ -49,7 +66,115 @@ pub const TRACK_SAGE: Color32 = Color32::from_rgb(0x58, 0x81, 0x57);
 pub const REGION: Color32 = Color32::from_rgb(0x1f, 0x1e, 0x1c);
 pub const REGION_AUDIO: Color32 = Color32::from_rgb(0xa8, 0xa2, 0x95);
 
+/// A studio theme preset. `Dori` (crimson) is the default; `CobaltDark` restores the earlier
+/// blue accent over the same graphite surfaces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum Preset {
+    #[default]
+    Dori,
+    CobaltDark,
+}
+
+impl Preset {
+    pub const ALL: [Preset; 2] = [Self::Dori, Self::CobaltDark];
+
+    /// The name shown in Project Settings > Appearance.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Dori => "Dōri (Crimson)",
+            Self::CobaltDark => "Cobalt Dark (Blue)",
+        }
+    }
+
+    /// Active fill: the colour of a pressed/selected pill, tab or key.
+    pub fn active(self) -> Color32 {
+        match self {
+            Self::Dori => ACCENT_ACTIVE,
+            Self::CobaltDark => Color32::from_rgb(0x3a, 0x7b, 0xd5),
+        }
+    }
+
+    /// Hover state of an active-coloured control.
+    pub fn hover(self) -> Color32 {
+        match self {
+            Self::Dori => ACCENT_HOVER,
+            Self::CobaltDark => Color32::from_rgb(0x4a, 0x8b, 0xe5),
+        }
+    }
+
+    /// Pressed state, a shade under the active fill.
+    pub fn pressed(self) -> Color32 {
+        match self {
+            Self::Dori => ACCENT_PRESSED,
+            Self::CobaltDark => Color32::from_rgb(0x2c, 0x5e, 0xa8),
+        }
+    }
+
+    /// Active borders, focus rings and selected outlines.
+    pub fn highlight(self) -> Color32 {
+        match self {
+            Self::Dori => ACCENT_HIGHLIGHT,
+            Self::CobaltDark => Color32::from_rgb(0x5b, 0x9c, 0xd6),
+        }
+    }
+
+    /// The deeper fill used for selection backgrounds and slider trailing fills.
+    pub fn selection(self) -> Color32 {
+        match self {
+            Self::Dori => Color32::from_rgb(0xc8, 0x3e, 0x51),
+            Self::CobaltDark => Color32::from_rgb(0x12, 0x69, 0xcc),
+        }
+    }
+
+    /// A dim wash of the accent for selected rows behind dark wells.
+    pub fn tint(self) -> Color32 {
+        match self {
+            Self::Dori => ACCENT_TINT,
+            Self::CobaltDark => Color32::from_rgb(0x1c, 0x30, 0x50),
+        }
+    }
+}
+
+static ACTIVE_PRESET: AtomicU8 = AtomicU8::new(0);
+
+/// The preset in force. The interface draws from it every frame; [`apply`] also writes it into
+/// the egui visuals.
+pub fn preset() -> Preset {
+    match ACTIVE_PRESET.load(Ordering::Relaxed) {
+        1 => Preset::CobaltDark,
+        _ => Preset::Dori,
+    }
+}
+
+/// Switches the preset and restyles the interface.
+pub fn apply_preset(ctx: &egui::Context, preset: Preset) {
+    ACTIVE_PRESET.store(
+        match preset {
+            Preset::Dori => 0,
+            Preset::CobaltDark => 1,
+        },
+        Ordering::Relaxed,
+    );
+    apply(ctx);
+}
+
+/// The active fill for the current preset.
+pub fn accent() -> Color32 {
+    preset().active()
+}
+
+/// The active border / focus colour for the current preset.
+pub fn highlight() -> Color32 {
+    preset().highlight()
+}
+
+/// The selection fill for the current preset.
+pub fn selection() -> Color32 {
+    preset().selection()
+}
+
 pub fn apply(ctx: &egui::Context) {
+    let p = preset();
     let mut v = egui::Visuals::dark();
     v.panel_fill = Color32::from_rgb(28, 28, 30);
     v.window_fill = Color32::from_rgb(28, 28, 30);
@@ -81,17 +206,17 @@ pub fn apply(ctx: &egui::Context) {
     v.widgets.hovered.bg_stroke = Stroke::new(1.0, Color32::from_rgb(0x42, 0x42, 0x48));
     v.widgets.hovered.fg_stroke = Stroke::new(1.0, Color32::WHITE);
 
-    // Active states: soft translucent neutral highlight (rgba(255, 255, 255, 0.14))
-    v.widgets.active.bg_fill = Color32::from_rgba_unmultiplied(255, 255, 255, 36);
-    v.widgets.active.weak_bg_fill = Color32::from_rgba_unmultiplied(255, 255, 255, 36);
-    v.widgets.active.bg_stroke =
-        Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 20));
+    // Active states: a translucent wash of the preset accent, so active keys read as "on"
+    // without shouting the full fill colour.
+    v.widgets.active.bg_fill = p.active().gamma_multiply(0.75);
+    v.widgets.active.weak_bg_fill = p.active().gamma_multiply(0.75);
+    v.widgets.active.bg_stroke = Stroke::new(1.0, p.highlight());
     v.widgets.active.fg_stroke = Stroke::new(1.0, Color32::from_rgb(0xf5, 0xf5, 0xf7));
 
     // Selection & slider fill
     v.slider_trailing_fill = true;
-    v.selection.bg_fill = Color32::from_rgb(0x12, 0x69, 0xcc);
-    v.selection.stroke = Stroke::new(1.0, ACCENT_BLUE);
+    v.selection.bg_fill = p.selection();
+    v.selection.stroke = Stroke::new(1.0, p.active());
 
     // Corner radius
     let r = CornerRadius::same(6);
@@ -190,21 +315,45 @@ pub struct RegionLook {
 }
 
 pub fn region_look(track: Color32, _audio: bool, selected: bool, muted: bool) -> RegionLook {
+    let sel = accent();
     if muted {
         return RegionLook {
             header: Color32::from_rgb(0x2a, 0x2a, 0x2e),
             header_ink: TEXT_MUTED,
             body: Color32::from_rgb(0x1e, 0x1e, 0x21),
             print: TEXT_MUTED,
-            outline: if selected { ACCENT_BLUE } else { BORDER },
+            outline: if selected { sel } else { BORDER },
         };
     }
-    let header = if selected { ACCENT_BLUE } else { track };
+    let header = if selected { sel } else { track };
     RegionLook {
         header,
         header_ink: Color32::WHITE,
         body: CARD_BG,
         print: TEXT,
-        outline: if selected { ACCENT_BLUE } else { BORDER },
+        outline: if selected { sel } else { BORDER },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn presets_have_distinct_accents() {
+        assert_ne!(Preset::Dori.active(), Preset::CobaltDark.active());
+        assert_ne!(Preset::Dori.selection(), Preset::CobaltDark.selection());
+        // The default is the crimson Dōri preset.
+        assert_eq!(Preset::default(), Preset::Dori);
+        assert_eq!(Preset::Dori.active(), ACCENT_ACTIVE);
+    }
+
+    #[test]
+    fn switching_preset_moves_the_accent() {
+        let before = accent();
+        ACTIVE_PRESET.store(1, Ordering::Relaxed);
+        assert_eq!(accent(), Preset::CobaltDark.active());
+        ACTIVE_PRESET.store(0, Ordering::Relaxed);
+        assert_eq!(accent(), before);
     }
 }
