@@ -276,6 +276,19 @@ pub(crate) const PIANO_ROWS: [PianoRow; prowave_engine::epiano::PARAMS] = [
         2.0,
         (-24, 12),
     ),
+    (
+        prowave_engine::epiano::dial::HAMMER,
+        "Hammer:",
+        100.0,
+        (0, 100),
+    ),
+    (prowave_engine::epiano::dial::MIC, "Mic:", 100.0, (0, 100)),
+    (
+        prowave_engine::epiano::dial::MIC_DISTANCE,
+        "Mic Distance:",
+        100.0,
+        (0, 100),
+    ),
 ];
 
 /// The text of an Electric Piano dial at `steps` (see [`PIANO_ROWS`]).

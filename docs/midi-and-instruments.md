@@ -40,6 +40,10 @@ Choose **Alchemist** in the instrument slot and click the filled slot to open it
 
 For keys, try **Vintage Electric Keys**, **Pickup Clav**, **Tonewheel Organ**, or **Tape Keys**. **Studio Piano**, **Studio Strings**, **Studio Horns**, and **Studio Bass** can play multisampled SFZ recordings. Install the optional recordings from the [Sound Library Manager](file-browser-and-export.md#import-sample-packs) if you want the recorded instruments; the built-in sounds work without the download.
 
+### Electric Piano
+
+Choose **SoundFont > Electric Piano** in the instrument slot, then click the filled slot to open its controls. Each note is a struck steel reed with seven bending modes, a hammer, an electrostatic pickup, and a speaker. **Hammer** sets the felt from soft to hard: a hard felt rebounds sooner and leaves the reed swinging further into the pickup's field, so the strike is brighter and has more bite; a soft felt is rounder. **Bark** drives the preamp into distortion. **Tone** opens the speaker cabinet from dark to bright, and **Tremolo** and **Tremolo Rate** move the preamp's gain so the volume and the timbre breathe together. **Mic** and **Mic Distance** place a virtual microphone across the speaker cone, from its edge to its centre and from close to far. **Decay** sets how long the reeds ring, and **Level** trims the output. The dials can be moved while notes ring and are saved with the project.
+
 Philosopher's Stone is the standalone and plug-in edition of Alchemist. Run `cargo xtask package-philosophers-stone` to build `douri-philosophers-stone` and the CLAP and VST3 bundles in `target/philosophers-stone/`. The standalone app plays from Musical Typing or a MIDI input. The plug-ins expose their controls through the host's parameter interface.
 
 ## Write and edit notes in the Piano Roll

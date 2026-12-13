@@ -150,7 +150,7 @@ Dōri is built on the work of the open-source community. Thank you to:
 - **Pro Wave** and its contributors, for the upstream DAW architecture this project grew from.
 - **Dicky Jiang** — *DAW UI Design* (CC BY 4.0), the flat-bevel rotary knob styling used across Dōri's hardware-inspired controls.
 - **g200kg** and the *webaudio-controls* contributors (Apache-2.0), for the hardware control ergonomics — rotary, slider and keyboard — that inform the knob and fader behaviour.
-- **OpenWurli** (GPL-3.0) for its Wurlitzer electric-piano reed model, which inspired the Electric Piano reed voice.
+- **OpenWurli** (GPL-3.0) for its Wurlitzer electric-piano reed, hammer, pickup and speaker model, which the Electric Piano instrument ports for Dōri's allocation-free engine.
 - **faderframe** (MIT / Apache-2.0) for the virtual-mic XY pad interaction patterns behind the Amp Designer.
 - **Bitwig** — the public `.dawproject` format specification (MIT), which Dōri reads and writes without any of its code.
 - The **community contributors** whose reports and patches shaped the interface, including `Reaper10` and `setanarut`.

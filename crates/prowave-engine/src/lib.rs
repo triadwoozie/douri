@@ -31,6 +31,7 @@ pub mod drum_machine;
 pub mod dustbowl;
 pub mod eclipsa;
 pub mod epiano;
+mod epiano_laws;
 mod flac;
 mod flex;
 pub mod flex_pitch_dsp;

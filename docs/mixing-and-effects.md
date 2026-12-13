@@ -98,6 +98,8 @@ Put **Tape Delay** on an Aux for a shared echo, or on a track for repeats that b
 
 Put **Guitar Board** before **Guitar Amp** in two Audio FX slots on a guitar track. Switch pedals in or out and set their controls on the board. In Guitar Amp, choose the amp and cabinet, then adjust gain, tone, and output. Start at a low output level and compare the result with bypass. You can use either insert by itself.
 
+The amp editor's **Mic** pad places a virtual microphone at the speaker. Drag the puck horizontally from the cone's edge to its centre for a duller or brighter sound, and vertically for a close or distant pickup. The pad drives the same **Mic** and **Mic Distance** parameters shown on narrow windows, so automation and saved presets follow it.
+
 **Circuit Clip** adds diode clipping, and **Tape Saturation** adds drive with a small amount of magnetic memory. Start with one stage at a time. Both are optional.
 
 ### Mastering Assistant

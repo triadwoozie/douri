@@ -1846,7 +1846,7 @@ fn amp_faceplate(ui: &mut Ui, face: &mut RigFace<'_>) {
     });
     ui.add_space(6.0);
     rig_card().show(ui, |ui| {
-        if ui.available_width() < 380.0 {
+        if ui.available_width() < 460.0 {
             ui.horizontal_wrapped(|ui| {
                 for (idx, label) in [
                     (1, tr("Gain")),
@@ -1883,29 +1883,44 @@ fn amp_faceplate(ui: &mut Ui, face: &mut RigFace<'_>) {
                 }
             });
             ui.separator();
+            // The virtual microphone: drag across the cone with the puck, the way a real
+            // engineer moves a mic between the edge and the dust cap.
             ui.vertical(|ui| {
-                ui.scope(|ui| face.knob(ui, 8, tr("Mic")))
-                    .response
-                    .on_hover_text(tr("From the edge of the cone to its centre"));
-                face.knob(ui, 9, tr("Mic Distance"));
-            });
-            let (rect, _) = ui.allocate_exact_size(vec2(72.0, 160.0), Sense::hover());
-            let g = ui.painter_at(rect);
-            g.rect_filled(rect, 4, theme::CANVAS_BG);
-            if face.value(7).round() < 3.0 {
-                for dy in [-41.0, 25.0] {
-                    let centre = rect.center() + vec2(0.0, dy);
-                    for r in [29.0, 23.0, 9.0] {
-                        g.circle_stroke(centre, r, theme::BORDER_STROKE);
-                    }
+                let mut x = face.value(8).clamp(0.0, 1.0);
+                let mut y = (face.value(9) / 100.0).clamp(0.0, 1.0);
+                let (rect, _) = ui.allocate_exact_size(vec2(150.0, 124.0), Sense::hover());
+                let editable = face.editable(8) && face.editable(9);
+                let id = ui.scope_id().with(("amp_mic", face.slot));
+                let dragging = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+                let changed = ui
+                    .add_enabled_ui(editable, |ui| {
+                        ui.scope(|ui| {
+                            crate::widgets::daw_xy_pad(
+                                ui,
+                                rect,
+                                id,
+                                &mut x,
+                                &mut y,
+                                tr("Mic"),
+                                tr("Mic Distance"),
+                                theme::ACCENT_CYAN,
+                            )
+                        })
+                        .inner
+                    })
+                    .inner;
+                let released = ui.input(|i| i.pointer.any_released());
+                let ended = released && (changed || dragging);
+                if changed || ended {
+                    face.edit(8, x, ended);
+                    face.edit(9, y * 100.0, ended);
                 }
-                let pos = rect.center()
-                    + vec2(
-                        29.0 * (1.0 - face.value(8)),
-                        -41.0 + 50.0 * face.value(9) / 100.0,
-                    );
-                g.circle_filled(pos, 4.0, theme::ACCENT_CYAN);
-            }
+                if changed && !released {
+                    ui.ctx().data_mut(|d| d.insert_temp(id, true));
+                } else if ended {
+                    ui.ctx().data_mut(|d| d.insert_temp(id, false));
+                }
+            });
         });
     });
 }
