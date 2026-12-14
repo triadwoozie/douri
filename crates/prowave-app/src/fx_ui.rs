@@ -1840,15 +1840,15 @@ fn amp_faceplate(ui: &mut Ui, face: &mut RigFace<'_>) {
     ui.horizontal_wrapped(|ui| {
         ui.horizontal(|ui| {
             ui.label(tr("Amp"));
-            face.choose(ui, 0, &amps, 128.0);
+            face.choose(ui, 0, &amps, 108.0);
         });
         ui.horizontal(|ui| {
             ui.label(tr("Tonestack"));
-            face.choose(ui, 12, &tonestacks, 140.0);
+            face.choose(ui, 12, &tonestacks, 124.0);
         });
         ui.horizontal(|ui| {
             ui.label(tr("Cabinet"));
-            face.choose(ui, 7, &cabs, 128.0);
+            face.choose(ui, 7, &cabs, 106.0);
         });
     });
     ui.add_space(6.0);
@@ -1874,18 +1874,21 @@ fn amp_faceplate(ui: &mut Ui, face: &mut RigFace<'_>) {
         }
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                for row in [
+                for (row_idx, row) in [
                     [(1, tr("Gain")), (2, tr("Bass")), (3, tr("Mid"))],
                     [(4, tr("Treble")), (5, tr("Presence")), (6, tr("Master"))],
-                ] {
+                ]
+                .into_iter()
+                .enumerate()
+                {
                     ui.horizontal_wrapped(|ui| {
                         for (idx, name) in row {
                             face.knob(ui, idx, name);
                         }
-                        ui.horizontal(|ui| {
+                        if row_idx == 0 {
                             face.knob(ui, 10, tr("Circuit Clip"));
                             face.knob(ui, 11, tr("Tape Saturation"));
-                        });
+                        }
                     });
                 }
             });
