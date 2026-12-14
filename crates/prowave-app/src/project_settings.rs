@@ -249,21 +249,24 @@ pub enum ThemePalette {
     #[default]
     Dori,
     CobaltDark,
+    WarmAnalog,
 }
 
 /// The theme row's label and help, kept here so the locale check sees the same text the row
 /// draws.
 pub(crate) const THEME_LABEL: &str = "Theme:";
-pub(crate) const THEME_HELP: &str = "Dōri's crimson accent, or the earlier Cobalt Dark blue. \
+pub(crate) const THEME_HELP: &str =
+    "Dōri's crimson accent, Cobalt Dark blue, Warm Analog espresso/brass, or a custom TOML theme. \
      Solo, mute, record arm and the level meters keep their own colours.";
 
 impl ThemePalette {
-    pub const ALL: [ThemePalette; 2] = [Self::Dori, Self::CobaltDark];
+    pub const ALL: [ThemePalette; 3] = [Self::Dori, Self::CobaltDark, Self::WarmAnalog];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Dori => "Dōri (Crimson) - Default",
             Self::CobaltDark => "Cobalt Dark (Blue)",
+            Self::WarmAnalog => "Warm Analog",
         }
     }
 
@@ -271,6 +274,7 @@ impl ThemePalette {
         match self {
             Self::Dori => crate::theme::Preset::Dori,
             Self::CobaltDark => crate::theme::Preset::CobaltDark,
+            Self::WarmAnalog => crate::theme::Preset::WarmAnalog,
         }
     }
 }
@@ -280,6 +284,7 @@ impl<'de> serde::Deserialize<'de> for ThemePalette {
         let raw = <String as serde::Deserialize>::deserialize(deserializer)?;
         Ok(match raw.as_str() {
             "Dori" => Self::Dori,
+            "WarmAnalog" => Self::WarmAnalog,
             // Anything else - including the retired `ObsidianDark`, `GraphiteStudio` and
             // `PureMidnight` presets - was the blue accent.
             _ => Self::CobaltDark,
@@ -514,6 +519,8 @@ pub struct AppSettings {
     // Appearance / View
     #[serde(default)]
     pub theme_palette: ThemePalette,
+    #[serde(default)]
+    pub custom_theme: Option<String>,
     pub track_colors_palette: TrackColorsPalette,
     pub waveform_display: WaveformDisplay,
     pub grid_lines_on_top: bool,
@@ -579,6 +586,7 @@ impl Default for AppSettings {
             reset_sustain: true,
 
             theme_palette: ThemePalette::Dori,
+            custom_theme: None,
             track_colors_palette: TrackColorsPalette::Logic24Colors,
             waveform_display: WaveformDisplay::BipolarStereo,
             grid_lines_on_top: false,
@@ -2055,23 +2063,74 @@ fn appearance(ui: &mut egui::Ui, s: &mut UiState, subtab: usize) {
         0 => {
             section_heading(ui, "Studio Theme");
             let mut palette = s.app_settings.theme_palette;
+            let custom_themes = crate::theme::custom_themes();
+            let active_custom_id = s.app_settings.custom_theme.clone();
+            let selected_label = active_custom_id
+                .as_deref()
+                .and_then(|id| custom_themes.iter().find(|t| t.id == id))
+                .map(|t| t.name.clone())
+                .unwrap_or_else(|| tr(palette.label()).to_owned());
             logic_combo_row(
                 ui,
                 split_x,
                 "appearance_theme_combo",
                 THEME_LABEL,
-                palette.label(),
+                &selected_label,
                 Some(THEME_HELP),
                 |ui| {
                     for p in ThemePalette::ALL {
-                        if ui.selectable_value(&mut palette, p, p.label()).clicked() {
+                        let is_selected = active_custom_id.is_none() && palette == p;
+                        if ui.selectable_label(is_selected, tr(p.label())).clicked() {
+                            palette = p;
                             s.app_settings.theme_palette = palette;
+                            s.app_settings.custom_theme = None;
                             crate::theme::apply_preset(ui.ctx(), palette.preset());
                             changed = true;
                         }
                     }
+                    if !custom_themes.is_empty() {
+                        ui.separator();
+                        for custom in &custom_themes {
+                            let is_selected =
+                                active_custom_id.as_deref() == Some(custom.id.as_str());
+                            if ui.selectable_label(is_selected, &custom.name).clicked() {
+                                s.app_settings.custom_theme = Some(custom.id.clone());
+                                crate::theme::apply_custom_theme(ui.ctx(), &custom.id);
+                                changed = true;
+                            }
+                        }
+                    }
                 },
             );
+
+            ui.horizontal(|ui| {
+                ui.add_space((split_x - ui.min_rect().left()).max(0.0));
+                if ui.button(tr("Reload Themes")).clicked() {
+                    let reloaded = crate::theme::reload_custom_themes();
+                    if let Some(ref id) = s.app_settings.custom_theme {
+                        if !crate::theme::apply_custom_theme(ui.ctx(), id) {
+                            s.app_settings.custom_theme = None;
+                            crate::theme::apply_preset(
+                                ui.ctx(),
+                                s.app_settings.theme_palette.preset(),
+                            );
+                            changed = true;
+                        }
+                    }
+                    let _ = reloaded;
+                }
+                if ui.button(tr("Open Themes Folder")).clicked() {
+                    if let Some(dir) = crate::theme::themes_dir() {
+                        let _ = std::fs::create_dir_all(&dir);
+                        #[cfg(target_os = "linux")]
+                        let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
+                        #[cfg(target_os = "macos")]
+                        let _ = std::process::Command::new("open").arg(&dir).spawn();
+                        #[cfg(target_os = "windows")]
+                        let _ = std::process::Command::new("explorer").arg(&dir).spawn();
+                    }
+                }
+            });
 
             section_divider(ui);
             section_heading(ui, "Displays");

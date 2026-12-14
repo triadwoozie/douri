@@ -27,7 +27,7 @@ Use a starter **Project Template** when you want an instrument and routing setup
 
 Dōri opens in its own crimson theme, **Dōri (Crimson)**. Every active control — toolbar toggles, tabs, snap and follow keys, the Mixer's **Tracks** switch — takes its colour from the theme, while Solo stays amber, Mute slate blue, Record Arm red and the meters green so they never read as "selected".
 
-For the earlier blue look, open **Dōri > Settings > Appearance**, select **General**, and choose **Cobalt Dark (Blue)** under **Theme**. The choice is saved and applies the next time you open Dōri.
+For the earlier blue look or warm espresso/brass studio tones, open **Dōri > Settings > Appearance**, select **General**, and choose **Cobalt Dark (Blue)** or **Warm Analog** under **Theme**. You can also place custom `.toml` theme files in `~/.config/douri/themes/` (defining hex colors for `canvas_bg`, `panel_fill`, `chrome_bg`, `well_bg`, `accent_active`, `accent_hover`, `accent_pressed`, `accent_highlight`, `accent_tint`, `text_primary`, and `text_muted`; omitted fields fall back to defaults) and click **Reload Themes** or **Open Themes Folder** in **Settings > Appearance**. The choice is saved and applies the next time you open Dōri.
 
 ## Tour the workspace
 

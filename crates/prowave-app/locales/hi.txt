@@ -1819,3 +1819,7 @@ Cons = व्यंजन
 Vibrato Length: {}% ({} ms of the note) = वाइब्रेटो लंबाई: {}% (नोट के {} ms)
 Vibrato Depth: {} cents = वाइब्रेटो गहराई: {} सेंट
 Vibrato Period: {} ms = वाइब्रेटो अवधि: {} ms
+Warm Analog = वॉर्म एनालॉग
+Reload Themes = थीम पुनः लोड करें
+Open Themes Folder = थीम फ़ोल्डर खोलें
+Dōri's crimson accent, Cobalt Dark blue, Warm Analog espresso/brass, or a custom TOML theme. Solo, mute, record arm and the level meters keep their own colours. = Dōri का क्रिमसन एक्सेंट, कोबाल्ट डार्क नीला, वॉर्म एनालॉग एस्प्रेसो/पीतल, या कस्टम TOML थीम। सोलो, म्यूट, रिकॉर्ड आर्म और लेवल मीटर अपने रंग बनाए रखते हैं।

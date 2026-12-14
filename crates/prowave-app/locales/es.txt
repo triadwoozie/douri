@@ -1819,3 +1819,7 @@ Cons = Cons
 Vibrato Length: {}% ({} ms of the note) = Longitud del vibrato: {} % ({} ms de la nota)
 Vibrato Depth: {} cents = Profundidad del vibrato: {} cents
 Vibrato Period: {} ms = Periodo del vibrato: {} ms
+Warm Analog = Warm Analog
+Reload Themes = Recargar temas
+Open Themes Folder = Abrir carpeta de temas
+Dōri's crimson accent, Cobalt Dark blue, Warm Analog espresso/brass, or a custom TOML theme. Solo, mute, record arm and the level meters keep their own colours. = El acento carmesí de Dōri, azul Cobalt Dark, espresso/latón Warm Analog o un tema TOML personalizado. Solo, silencio, armado de grabación y los medidores conservan sus propios colores.

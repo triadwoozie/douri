@@ -4021,7 +4021,15 @@ pub fn run() -> eframe::Result {
                 .then(|| midi_in::MidiIn::new(ui.app_settings.controllers.controller_input()));
             // The theme preset comes from the saved settings, so the interface opens in the
             // theme the user picked. This runs before the first frame is drawn.
-            crate::theme::apply_preset(&cc.egui_ctx, ui.app_settings.theme_palette.preset());
+            crate::theme::reload_custom_themes();
+            let applied_custom = ui
+                .app_settings
+                .custom_theme
+                .as_deref()
+                .is_some_and(|id| crate::theme::apply_custom_theme(&cc.egui_ctx, id));
+            if !applied_custom {
+                crate::theme::apply_preset(&cc.egui_ctx, ui.app_settings.theme_palette.preset());
+            }
             let mut app = App {
                 saved: file_commands::content(&project),
                 history: undo::History::new(&project),

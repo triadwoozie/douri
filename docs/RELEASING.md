@@ -52,6 +52,38 @@ cp "dist/release-<VERSION>/SHA256SUMS.txt" dist/SHA256SUMS.txt
 (cd dist && sha256sum --strict -c SHA256SUMS.txt)
 ```
 
+### Dual Linux AppImage Artifacts (Standard + Portable)
+
+Publish **two** Linux AppImage artifacts from the same compiled `AppDir` without recompiling Rust twice:
+
+- **Standard AppImage** (`Dōri-<VERSION>-x86_64.AppImage`): Normal build that prompts for desktop integration on first launch unless already integrated.
+- **Portable AppImage** (`Dōri-<VERSION>-portable-x86_64.AppImage`): Packaged from the same `AppDir` with a `.portable` marker file and `DOURI_PORTABLE=1` `AppRun` wrapper so it launches straight into Dōri without a desktop-integration modal (compatible with GearLever and AppImage `.home`/`.config` portable sidecar folders).
+
+From the repository root, using the already-populated `AppDir` (no second Cargo build):
+
+```bash
+# 1. Package the Standard AppImage
+chmod +x AppDir/AppRun
+ARCH=x86_64 appimagetool AppDir "dist/Dōri-<VERSION>-x86_64.AppImage"
+
+# 2. Mark the same AppDir portable (DOURI_PORTABLE=1 + .portable marker) and package the Portable AppImage
+touch AppDir/.portable
+cat <<'EOF' > AppDir/AppRun
+#!/bin/sh
+HERE="$(dirname "$(readlink -f "$0")")"
+export DOURI_PORTABLE=1
+exec "$HERE/usr/bin/douri" "$@"
+EOF
+chmod +x AppDir/AppRun
+ARCH=x86_64 appimagetool AppDir "dist/Dōri-<VERSION>-portable-x86_64.AppImage"
+```
+
+Release checklist verification for dual AppImages:
+- [ ] Both `Dōri-<VERSION>-x86_64.AppImage` and `Dōri-<VERSION>-portable-x86_64.AppImage` are built from the same compiled binary (`AppDir/usr/bin/douri`) without recompiling Rust.
+- [ ] `Dōri-<VERSION>-x86_64.AppImage` prompts for desktop integration on first launch (when not already integrated).
+- [ ] `Dōri-<VERSION>-portable-x86_64.AppImage` contains `.portable` / `DOURI_PORTABLE=1`, skips the desktop-integration modal, and works with GearLever and `.home`/`.config` portable sidecar directories.
+- [ ] Both AppImages are executable (`chmod +x`) and included in `dist/SHA256SUMS.txt` and the GitHub Release assets.
+
 ## 4. Commit, Tag, and Publish GitHub Release
 
 1. Update `dist/release-notes.md` using the standard release template:

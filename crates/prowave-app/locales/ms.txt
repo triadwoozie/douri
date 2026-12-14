@@ -1808,3 +1808,7 @@ Cons = Kons
 Vibrato Length: {}% ({} ms of the note) = Panjang vibrato: {}% ({} ms nota)
 Vibrato Depth: {} cents = Kedalaman vibrato: {} sen
 Vibrato Period: {} ms = Tempoh vibrato: {} ms
+Warm Analog = Warm Analog
+Reload Themes = Muat Semula Tema
+Open Themes Folder = Buka Folder Tema
+Dōri's crimson accent, Cobalt Dark blue, Warm Analog espresso/brass, or a custom TOML theme. Solo, mute, record arm and the level meters keep their own colours. = Aksen merah tua Dōri, biru Cobalt Dark, espreso/loyang Warm Analog, atau tema TOML tersuai. Solo, senyap, sedia rakam dan meter aras mengekalkan warna masing-masing.

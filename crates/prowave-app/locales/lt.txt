@@ -1819,3 +1819,7 @@ Cons = Kons
 Vibrato Length: {}% ({} ms of the note) = Vibrato trukmė: {} % ({} ms natos)
 Vibrato Depth: {} cents = Vibrato gylis: {} centų
 Vibrato Period: {} ms = Vibrato periodas: {} ms
+Warm Analog = Warm Analog
+Reload Themes = Įkelti temas iš naujo
+Open Themes Folder = Atidaryti temų aplanką
+Dōri's crimson accent, Cobalt Dark blue, Warm Analog espresso/brass, or a custom TOML theme. Solo, mute, record arm and the level meters keep their own colours. = Dōri tamsiai raudonas akcentas, Cobalt Dark mėlyna, Warm Analog espreso/žalvario arba pasirinktinė TOML tema. Solo, nutildymas, įrašymo paruošimas ir lygio matuokliai išlaiko savo spalvas.

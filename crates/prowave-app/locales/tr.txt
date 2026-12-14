@@ -1806,3 +1806,7 @@ Cons = Kns
 Vibrato Length: {}% ({} ms of the note) = Vibrato uzunluğu: {}% (notun {} ms)
 Vibrato Depth: {} cents = Vibrato derinliği: {} sent
 Vibrato Period: {} ms = Vibrato periyodu: {} ms
+Warm Analog = Warm Analog
+Reload Themes = Temaları Yeniden Yükle
+Open Themes Folder = Tema Klasörünü Aç
+Dōri's crimson accent, Cobalt Dark blue, Warm Analog espresso/brass, or a custom TOML theme. Solo, mute, record arm and the level meters keep their own colours. = Dōri'nin koyu kırmızı vurgusu, Cobalt Dark mavisi, Warm Analog espresso/pirinç veya özel TOML teması. Solo, sessiz, kayıt hazır ve seviye göstergeleri kendi renklerini korur.

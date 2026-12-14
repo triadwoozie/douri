@@ -1819,3 +1819,7 @@ Cons = Kons
 Vibrato Length: {}% ({} ms of the note) = Vibratolängd: {} % ({} ms av noten)
 Vibrato Depth: {} cents = Vibratodjup: {} cent
 Vibrato Period: {} ms = Vibratoperiod: {} ms
+Warm Analog = Warm Analog
+Reload Themes = Ladda om teman
+Open Themes Folder = Öppna temamapp
+Dōri's crimson accent, Cobalt Dark blue, Warm Analog espresso/brass, or a custom TOML theme. Solo, mute, record arm and the level meters keep their own colours. = Dōris karmosinröda accent, Cobalt Dark blå, Warm Analog espresso/mässing eller ett anpassat TOML-tema. Solo, tysta, inspelningsberedskap och nivåmätare behåller sina egna färger.

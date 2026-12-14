@@ -1819,3 +1819,7 @@ Cons = 辅音
 Vibrato Length: {}% ({} ms of the note) = 颤音长度：{}%（音符的 {} 毫秒）
 Vibrato Depth: {} cents = 颤音深度：{} 音分
 Vibrato Period: {} ms = 颤音周期：{} 毫秒
+Warm Analog = Warm Analog
+Reload Themes = 重新加载主题
+Open Themes Folder = 打开主题文件夹
+Dōri's crimson accent, Cobalt Dark blue, Warm Analog espresso/brass, or a custom TOML theme. Solo, mute, record arm and the level meters keep their own colours. = Dōri 的深红点缀、Cobalt Dark 蓝色、Warm Analog 浓缩咖啡/黄铜色调，或自定义 TOML 主题。独奏、静音、录音预备与电平表保留各自的颜色。
