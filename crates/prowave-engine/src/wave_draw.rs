@@ -111,6 +111,13 @@ impl WaveDraw {
         }
     }
 
+    /// Resamples and loads a frame from a decoded `.wt` wavetable into the lock-free table.
+    pub fn load_wt_frame(&self, wt: &crate::wt_loader::WavetableData, frame_idx: usize) {
+        let mut buf = [0.0f32; WAVETABLE_SIZE];
+        wt.resample_into(frame_idx, &mut buf);
+        self.update_table(&buf);
+    }
+
     pub fn note_on(&mut self, note: u8, vel: u8) {
         if vel == 0 {
             self.note_off(note);

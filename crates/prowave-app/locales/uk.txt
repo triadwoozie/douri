@@ -1823,3 +1823,6 @@ Warm Analog = Warm Analog
 Reload Themes = Перезавантажити теми
 Open Themes Folder = Відкрити теку тем
 Dōri's crimson accent, Cobalt Dark blue, Warm Analog espresso/brass, or a custom TOML theme. Solo, mute, record arm and the level meters keep their own colours. = Карміновий акцент Dōri, синій Cobalt Dark, еспресо/латунь Warm Analog або власна тема TOML. Solo, вимкнення звуку, готовність до запису та індикатори рівня зберігають власні кольори.
+Load .wt Wavetable… = Завантажити таблицю хвиль .wt…
+Loaded wavetable: {} = Таблицю хвиль завантажено: {}
+{} ({} frames) = {} ({} кадрів)

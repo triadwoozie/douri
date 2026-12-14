@@ -34,7 +34,7 @@ With a pad selected, open **Q-Sampler Main** to see its wave with the same **Sna
 
 ### Built-in synths and studio instruments
 
-Choose **Alchemist** in the instrument slot and click the filled slot to open it. It has additive, spectral, granular, and virtual-analog sources. Drag the X/Y performance pads while playing to hear the patch's assigned modulation. Use the modulation matrix to route sources to parameters. **Import .logicx Patch…** reads supported Alchemist settings and routes from a project bundle. Check the import report and audition the patch, especially if it depends on external samples.
+Choose **Alchemist** in the instrument slot and click the filled slot to open it. It has additive, spectral, granular, and virtual-analog sources. Drag the X/Y performance pads while playing to hear the patch's assigned modulation. Use the modulation matrix to route sources to parameters. **Import .logicx Patch…** reads supported Alchemist settings and routes from a project bundle. Check the import report and audition the patch, especially if it depends on external samples. Click **Load .wt Wavetable…** in Alchemist (or **LOAD .WT** in WaveDraw) to import standard `vawt` 16-bit integer or 32-bit float `.wt` wavetable files and save them with your project.
 
 **Sculptor** models a vibrating string. Change the material and how the string is excited to move from plucked to sustained sounds. **Retro Poly** switches between analog, sync, wavetable, and FM modes. The dedicated models include **Mono One**, **Trio Synth**, **Ensemble Synth**, **Bass Mono**, **Poly Six**, and **FM Two**.
 

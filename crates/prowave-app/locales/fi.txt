@@ -1823,3 +1823,6 @@ Warm Analog = Warm Analog
 Reload Themes = Lataa teemat uudelleen
 Open Themes Folder = Avaa teemakansio
 Dōri's crimson accent, Cobalt Dark blue, Warm Analog espresso/brass, or a custom TOML theme. Solo, mute, record arm and the level meters keep their own colours. = Dōrin karmiininpunainen korostus, Cobalt Dark -sininen, Warm Analog -espresso/messinki tai oma TOML-teema. Solo, mykistys, äänitysvalmius ja tasomittarit säilyttävät omat värinsä.
+Load .wt Wavetable… = Lataa .wt-aaltotaulu…
+Loaded wavetable: {} = Aaltotaulu ladattu: {}
+{} ({} frames) = {} ({} kehystä)

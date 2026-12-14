@@ -101,6 +101,7 @@ pub mod vortex_pulse;
 mod wasapi;
 pub mod wave_draw;
 pub mod windows_audio;
+pub mod wt_loader;
 
 pub use crate::analysis::{tempo_curve, Analysis, Analyzer, TempoEstimate, STRENGTH_RATE};
 pub use crate::auto_pan::AutoPanNode;
@@ -200,3 +201,4 @@ pub use crate::wave_draw::{
     InterpolationMode as WaveDrawInterpolation, WaveDraw, WAVETABLE_SIZE as WAVEDRAW_SIZE,
 };
 pub use crate::windows_audio::{enumerate_asio_drivers, pick_wasapi_period, AsioDriverDesc};
+pub use crate::wt_loader::{WavetableData, WtError};

@@ -1823,3 +1823,6 @@ Warm Analog = Warm Analog
 Reload Themes = Muat Ulang Tema
 Open Themes Folder = Buka Folder Tema
 Dōri's crimson accent, Cobalt Dark blue, Warm Analog espresso/brass, or a custom TOML theme. Solo, mute, record arm and the level meters keep their own colours. = Aksen merah tua Dōri, biru Cobalt Dark, espresso/kuningan Warm Analog, atau tema TOML kustom. Solo, mute, record arm, dan pengukur level tetap menggunakan warnanya sendiri.
+Load .wt Wavetable… = Muat Wavetable .wt…
+Loaded wavetable: {} = Wavetable dimuat: {}
+{} ({} frames) = {} ({} frame)

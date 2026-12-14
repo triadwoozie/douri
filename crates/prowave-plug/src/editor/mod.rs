@@ -239,7 +239,7 @@ fn wave_graph(ui: &mut Ui, rect: Rect, id: egui::Id, vals: &[i32]) -> Vec<(usize
         line,
         egui::Stroke::new(1.8_f32, gear::LCD_INK),
     ));
-    let keys = wd::SHAPES.len() as f32;
+    let keys = (wd::SHAPES.len() + 1) as f32;
     let x0 = rect.left() + (rect.width() - keys * (PAGE_KEY_W + PAGE_KEY_GAP)) / 2.0;
     for (n, name) in wd::SHAPES.iter().enumerate() {
         let r = Rect::from_min_size(
@@ -265,6 +265,42 @@ fn wave_graph(ui: &mut Ui, rect: Rect, id: egui::Id, vals: &[i32]) -> Vec<(usize
                 let v = wd::shape(name, i);
                 if vals[wd::WAVE + i] != v {
                     changed.push((wd::WAVE + i, v));
+                }
+            }
+        }
+    }
+    let wt_rect = Rect::from_min_size(
+        pos2(
+            x0 + wd::SHAPES.len() as f32 * (PAGE_KEY_W + PAGE_KEY_GAP),
+            rect.top() + GRAPH_H,
+        ),
+        vec2(PAGE_KEY_W, 28.0),
+    );
+    let wt_key = gear::key(
+        ui,
+        wt_rect,
+        id.with("load_wt"),
+        "LOAD .WT",
+        Cap::Bone,
+        LedAt::None,
+        false,
+        false,
+    );
+    if wt_key.clicked() {
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("Wavetable (.wt)", &["wt", "WT"])
+            .pick_file()
+        {
+            if let Ok(bytes) = std::fs::read(&path) {
+                if let Ok(wt) = prowave_engine::wt_loader::WavetableData::parse(&bytes) {
+                    let frame = wt.resample_frame(0, wd::POINTS);
+                    changed.clear();
+                    for (i, sample) in frame.into_iter().enumerate() {
+                        let v = (sample * 100.0).round().clamp(-100.0, 100.0) as i32;
+                        if vals[wd::WAVE + i] != v {
+                            changed.push((wd::WAVE + i, v));
+                        }
+                    }
                 }
             }
         }

@@ -1823,3 +1823,6 @@ Warm Analog = Warm Analog
 Reload Themes = 重新加载主题
 Open Themes Folder = 打开主题文件夹
 Dōri's crimson accent, Cobalt Dark blue, Warm Analog espresso/brass, or a custom TOML theme. Solo, mute, record arm and the level meters keep their own colours. = Dōri 的深红点缀、Cobalt Dark 蓝色、Warm Analog 浓缩咖啡/黄铜色调，或自定义 TOML 主题。独奏、静音、录音预备与电平表保留各自的颜色。
+Load .wt Wavetable… = 加载 .wt 波表…
+Loaded wavetable: {} = 已加载波表：{}
+{} ({} frames) = {}（{} 帧）

@@ -602,6 +602,59 @@ pub(crate) fn alchemist(ui: &mut Ui, editor: &mut Editor, doc: &mut StudioInstru
             for (i, letter) in ["A", "B", "C", "D"].into_iter().enumerate() {
                 ui.selectable_value(&mut editor.source, i as u32, trf("Source {}", &[&letter]));
             }
+            if ui.button(tr("Load .wt Wavetable…")).clicked() {
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter(tr("Wavetable"), &["wt", "WT"])
+                    .pick_file()
+                {
+                    match std::fs::read(&path) {
+                        Ok(bytes) => {
+                            match prowave_engine::wt_loader::WavetableData::parse(&bytes) {
+                                Ok(wt) => {
+                                    let name = path
+                                        .file_stem()
+                                        .and_then(|s| s.to_str())
+                                        .unwrap_or("Wavetable")
+                                        .to_string();
+                                    doc.wavetable = Some(prowave_project::WavetableDoc {
+                                        name: name.clone(),
+                                        path: Some(path),
+                                        sample_count: wt.sample_count as u32,
+                                        frames: wt.frames,
+                                        selected_frame: 0,
+                                    });
+                                    editor.status = Some(trf("Loaded wavetable: {}", &[&name]));
+                                }
+                                Err(e) => {
+                                    editor.status = Some(e.to_string());
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            editor.status = Some(e.to_string());
+                        }
+                    }
+                }
+            }
+            if let Some(ref mut wt) = doc.wavetable {
+                let frame_count = wt.frames.len().max(1);
+                ui.label(trf("{} ({} frames)", &[&wt.name, &frame_count.to_string()]));
+                if frame_count > 1 {
+                    let mut frame_idx = wt.selected_frame.min(frame_count - 1);
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut frame_idx)
+                                .range(0..=frame_count - 1)
+                                .prefix("Frame "),
+                        )
+                        .changed()
+                    {
+                        wt.selected_frame = frame_idx;
+                        let pos = frame_idx as f32 / (frame_count - 1) as f32;
+                        set(doc, kind, 35 + editor.source, pos);
+                    }
+                }
+            }
         });
         let n = editor.source;
         capture_scopes(ui);

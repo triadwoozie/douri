@@ -369,6 +369,18 @@ impl Default for DrummerDoc {
     }
 }
 
+/// A decoded `.wt` wavetable persisted with an instrument patch.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct WavetableDoc {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<PathBuf>,
+    pub sample_count: u32,
+    pub frames: Vec<Vec<f32>>,
+    pub selected_frame: usize,
+}
+
 /// A built-in instrument and its non-default controls in the engine's stable parameter units.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
@@ -378,6 +390,8 @@ pub struct StudioInstrumentDoc {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sample_map: Option<PathBuf>,
     pub model_only: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wavetable: Option<WavetableDoc>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

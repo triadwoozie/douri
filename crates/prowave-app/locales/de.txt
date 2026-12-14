@@ -1823,3 +1823,6 @@ Warm Analog = Warm Analog
 Reload Themes = Themen neu laden
 Open Themes Folder = Themenordner öffnen
 Dōri's crimson accent, Cobalt Dark blue, Warm Analog espresso/brass, or a custom TOML theme. Solo, mute, record arm and the level meters keep their own colours. = Dōris Karmesinrot-Akzent, Cobalt Dark Blau, Warm Analog Espresso/Messing oder ein eigenes TOML-Thema. Solo, Stummschaltung, Aufnahmebereitschaft und die Pegelanzeigen behalten ihre eigenen Farben.
+Load .wt Wavetable… = .wt-Wavetable laden…
+Loaded wavetable: {} = Wavetable geladen: {}
+{} ({} frames) = {} ({} Frames)
