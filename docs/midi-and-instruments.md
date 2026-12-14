@@ -38,7 +38,7 @@ Choose **Alchemist** in the instrument slot and click the filled slot to open it
 
 **Sculptor** models a vibrating string. Change the material and how the string is excited to move from plucked to sustained sounds. **Retro Poly** switches between analog, sync, wavetable, and FM modes. The dedicated models include **Mono One**, **Trio Synth**, **Ensemble Synth**, **Bass Mono**, **Poly Six**, and **FM Two**.
 
-For keys, try **Vintage Electric Keys**, **Pickup Clav**, **Tonewheel Organ**, or **Tape Keys**. **Studio Piano**, **Studio Strings**, **Studio Horns**, and **Studio Bass** can play multisampled SFZ recordings. Install the optional recordings from the [Sound Library Manager](file-browser-and-export.md#import-sample-packs) if you want the recorded instruments; the built-in sounds work without the download.
+For keys, try **Vintage Electric Keys**, **Pickup Clav** (a struck-string waveguide model with tangent key-release damping, adjustable mute bar, and **Brilliant**, **Treble**, **Medium**, **Soft**, and **Pickup A/B** switches), **Tonewheel Organ**, or **Tape Keys**. **Studio Piano**, **Studio Strings**, **Studio Horns**, and **Studio Bass** can play multisampled SFZ recordings. Install the optional recordings from the [Sound Library Manager](file-browser-and-export.md#import-sample-packs) if you want the recorded instruments; the built-in sounds work without the download.
 
 ### Electric Piano
 

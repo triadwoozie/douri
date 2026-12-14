@@ -1826,3 +1826,7 @@ Dōri's crimson accent, Cobalt Dark blue, Warm Analog espresso/brass, or a custo
 Load .wt Wavetable… = .wt ウェーブテーブルを読み込む…
 Loaded wavetable: {} = ウェーブテーブルを読み込みました: {}
 {} ({} frames) = {} ({} フレーム)
+Tonestack = トーンスタック
+Clean American = クリーン・アメリカン
+Modern Rectifier = モダン・レクティファイア
+High-Gain Lead = ハイゲイン・リード

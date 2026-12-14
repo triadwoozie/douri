@@ -20,6 +20,7 @@ pub mod calibration;
 pub mod capstone;
 #[cfg(not(target_arch = "wasm32"))]
 mod capture;
+pub mod clavinet;
 mod clock;
 mod convolver;
 mod core;
@@ -120,6 +121,7 @@ pub use crate::calibration::{
 pub use crate::capture::{
     input_devices, Capture, CaptureError, InputInfo, InputSource, Recorded, MAX_INPUT_CHANNELS,
 };
+pub use crate::clavinet::{Clavinet, ClavinetParams, ClavinetPickup};
 pub use crate::clock::{song_position, tick_index, ClockMessage, TICKS_PER_BEAT};
 pub use crate::convolver::{
     ir_preview, ir_preview_with, ir_samples, ir_samples_with, ir_seconds, sd, volume_env,
@@ -145,7 +147,7 @@ pub use crate::flex_pitch_dsp::{
 pub use crate::freq_shifter::FreqShifterNode;
 pub use crate::fx::{
     eq_band_response_db, eq_idx, eq_response_db, freq_shifter_idx, response_db, Chain, Fx, FxKind,
-    ParamInfo, Pdc, AMP_CABS, AMP_MODELS, EQ_BANDS, MAX_FX_PARAMS, MAX_INSERTS,
+    ParamInfo, Pdc, AMP_CABS, AMP_MODELS, AMP_TONESTACKS, EQ_BANDS, MAX_FX_PARAMS, MAX_INSERTS,
 };
 pub use crate::lookout::{
     ink, lookout, Canvas, Fft, InkSettings, LookoutMap, PitchScale, INK_FFT, INK_HOP,

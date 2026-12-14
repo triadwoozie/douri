@@ -590,6 +590,7 @@ pub(crate) mod tests {
         for t in prowave_engine::AMP_MODELS
             .into_iter()
             .chain(prowave_engine::AMP_CABS)
+            .chain(prowave_engine::AMP_TONESTACKS)
         {
             add(t);
         }

@@ -1813,3 +1813,7 @@ Dōri's crimson accent, Cobalt Dark blue, Warm Analog espresso/brass, or a custo
 Load .wt Wavetable… = .wt Dalga Tablosu Yükle…
 Loaded wavetable: {} = Dalga tablosu yüklendi: {}
 {} ({} frames) = {} ({} kare)
+Tonestack = Tonestack
+Clean American = Clean American
+Modern Rectifier = Modern Rectifier
+High-Gain Lead = High-Gain Lead

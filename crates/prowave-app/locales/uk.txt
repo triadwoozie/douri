@@ -1826,3 +1826,7 @@ Dōri's crimson accent, Cobalt Dark blue, Warm Analog espresso/brass, or a custo
 Load .wt Wavetable… = Завантажити таблицю хвиль .wt…
 Loaded wavetable: {} = Таблицю хвиль завантажено: {}
 {} ({} frames) = {} ({} кадрів)
+Tonestack = Тонстек
+Clean American = Clean American
+Modern Rectifier = Modern Rectifier
+High-Gain Lead = High-Gain Lead

@@ -554,7 +554,7 @@ const PLUMBLINE_PARAMS: [ParamInfo; crate::plumbline::MIXER_PARAMS] = [
     p("Mix", 0.0, 100.0, 100.0, "%"),
     p("Output Gain", -24.0, 12.0, 0.0, "dB"),
 ];
-const AMP_PARAMS: [ParamInfo; 12] = [
+const AMP_PARAMS: [ParamInfo; 13] = [
     p("Amp", 0.0, AMP_MODELS.len() as f32 - 1.0, 0.0, ""),
     p("Gain", 0.0, 40.0, 12.0, "dB"),
     p("Bass", -12.0, 12.0, 0.0, "dB"),
@@ -567,6 +567,7 @@ const AMP_PARAMS: [ParamInfo; 12] = [
     p("Mic Distance", 0.0, 100.0, 0.0, "%"),
     p("Circuit Clip", 0.0, 100.0, 0.0, "%"),
     p("Tape Saturation", 0.0, 100.0, 0.0, "%"),
+    p("Tonestack", 0.0, AMP_TONESTACKS.len() as f32 - 1.0, 0.0, ""),
 ];
 const BOARD_PARAMS: [ParamInfo;
     crate::guitar_board::CONFIG + crate::guitar_board::PEDALS.len() * crate::guitar_board::STRIDE] = [
@@ -756,6 +757,57 @@ pub const AMP_MODELS: [&str; 7] = [
 /// The speaker cabinets, in the order of the "Cabinet" parameter ("Off" is a direct signal).
 pub const AMP_CABS: [&str; 4] = ["1x12 Combo", "4x12 British", "4x10 Bass", "Off"];
 
+/// Selectable 3-band passive tonestack filter circuits for Amp Designer.
+pub const AMP_TONESTACKS: [&str; 4] = [
+    "Clean American",
+    "British Crunch",
+    "Modern Rectifier",
+    "High-Gain Lead",
+];
+
+struct TonestackVoice {
+    bass_hz: f32,
+    mid_hz: f32,
+    mid_q: f32,
+    mid_scoop_db: f32,
+    treble_hz: f32,
+}
+
+static AMP_TONESTACK_VOICES: [TonestackVoice; AMP_TONESTACKS.len()] = [
+    // Clean American: classic blackface-style passive mid scoop
+    TonestackVoice {
+        bass_hz: 100.0,
+        mid_hz: 450.0,
+        mid_q: 0.65,
+        mid_scoop_db: -3.5,
+        treble_hz: 3_200.0,
+    },
+    // British Crunch: cathode-follower passive stack with upper-mid presence
+    TonestackVoice {
+        bass_hz: 110.0,
+        mid_hz: 750.0,
+        mid_q: 1.05,
+        mid_scoop_db: -1.5,
+        treble_hz: 3_000.0,
+    },
+    // Modern Rectifier: tight sub-lows, deep mid notch, extended top end
+    TonestackVoice {
+        bass_hz: 85.0,
+        mid_hz: 600.0,
+        mid_q: 1.3,
+        mid_scoop_db: -4.5,
+        treble_hz: 3_600.0,
+    },
+    // High-Gain Lead: focused upper-mid push for solo articulation
+    TonestackVoice {
+        bass_hz: 95.0,
+        mid_hz: 920.0,
+        mid_q: 1.15,
+        mid_scoop_db: 1.0,
+        treble_hz: 3_400.0,
+    },
+];
+
 /// What makes one amplifier model sound like itself: its gain structure, the filters around
 /// the valves and the centres of its tone stack.
 struct AmpModel {
@@ -771,9 +823,13 @@ struct AmpModel {
     pre_lp: f32,
     /// Inter-stage coupling capacitors (Hz): the bass does not build up in the chain.
     coupling_hz: f32,
+    #[allow(dead_code)]
     bass_hz: f32,
+    #[allow(dead_code)]
     mid_hz: f32,
+    #[allow(dead_code)]
     mid_q: f32,
+    #[allow(dead_code)]
     treble_hz: f32,
     presence_hz: f32,
     /// How strongly Presence acts (1.0 = ±6 dB).
@@ -3073,10 +3129,14 @@ impl Fx {
                 let pre_lp = Biquad::make(Shape::Low, model.pre_lp, 0.7, 0.0, sr);
                 let coupling = [Biquad::make(Shape::High, model.coupling_hz, 0.7, 0.0, sr2); 3];
                 let presence = ((pr[5] - 5.0) / 5.0 * 6.0 * model.presence_amt).clamp(-12.0, 12.0);
+                let ts_index =
+                    pr[12].round().clamp(0.0, (AMP_TONESTACKS.len() - 1) as f32) as usize;
+                let ts = &AMP_TONESTACK_VOICES[ts_index];
+                let mid_db = (pr[3] + ts.mid_scoop_db).clamp(-18.0, 18.0);
                 let tone = [
-                    Biquad::make(Shape::LowShelf, model.bass_hz, 0.7, pr[2], sr),
-                    Biquad::make(Shape::Peak, model.mid_hz, model.mid_q, pr[3], sr),
-                    Biquad::make(Shape::HighShelf, model.treble_hz, 0.7, pr[4], sr),
+                    Biquad::make(Shape::LowShelf, ts.bass_hz, 0.7, pr[2], sr),
+                    Biquad::make(Shape::Peak, ts.mid_hz, ts.mid_q, mid_db, sr),
+                    Biquad::make(Shape::HighShelf, ts.treble_hz, 0.7, pr[4], sr),
                     Biquad::make(Shape::HighShelf, model.presence_hz, 0.7, presence, sr),
                 ];
                 let cab_index = pr[7].round().clamp(0.0, 3.0) as usize;

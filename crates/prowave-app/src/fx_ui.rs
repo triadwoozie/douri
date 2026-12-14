@@ -16,7 +16,7 @@ use egui::{
 };
 use prowave_engine::{
     eq_band_response_db, eq_idx, eq_response_db, response_db, FxKind, ParamInfo, AMP_CABS,
-    AMP_MODELS, EQ_BANDS,
+    AMP_MODELS, AMP_TONESTACKS, EQ_BANDS,
 };
 
 /// Sample rate the curve of the EQs is drawn for.
@@ -1836,10 +1836,15 @@ fn rig_card() -> egui::Frame {
 fn amp_faceplate(ui: &mut Ui, face: &mut RigFace<'_>) {
     let amps = AMP_MODELS.map(tr);
     let cabs = AMP_CABS.map(tr);
+    let tonestacks = AMP_TONESTACKS.map(tr);
     ui.horizontal_wrapped(|ui| {
         ui.horizontal(|ui| {
             ui.label(tr("Amp"));
             face.choose(ui, 0, &amps, 128.0);
+        });
+        ui.horizontal(|ui| {
+            ui.label(tr("Tonestack"));
+            face.choose(ui, 12, &tonestacks, 140.0);
         });
         ui.horizontal(|ui| {
             ui.label(tr("Cabinet"));
