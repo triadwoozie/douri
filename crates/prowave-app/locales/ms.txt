@@ -1802,7 +1802,6 @@ Passive = Pasif
 Theme: = Tema:
 Dōri (Crimson) - Default = Dōri (Merah Tua) - Lalai
 Cobalt Dark (Blue) = Cobalt Dark (Biru)
-Dōri's crimson accent, or the earlier Cobalt Dark blue. Solo, mute, record arm and the level meters keep their own colours. = Aksen Merah Tua Dōri atau biru Cobalt Dark yang terdahulu. Solo, Senyap, Sedia Rakam dan meter aras mengekalkan warnanya sendiri.
 {} matches = {} padanan
 Cons = Kons
 Vibrato Length: {}% ({} ms of the note) = Panjang vibrato: {}% ({} ms nota)
