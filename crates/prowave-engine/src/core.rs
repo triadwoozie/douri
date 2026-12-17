@@ -2038,8 +2038,21 @@ impl EngineCore {
         }
         // The effects work in 32 bits.
         let (mut xl, mut xr) = (xl as f32, xr as f32);
-        if let Some(chain) = self.chains[t].as_mut() {
-            (xl, xr) = chain.process_with_buses(xl, xr, &self.key_buses[..self.bus_top]);
+        // While the transport is stopped and the strip is silent there is nothing for
+        // the chain to hear: skip built-in effects instead of running them on silence.
+        // A chain with a hosted plug-in is always fed: the plug-in slot decides per
+        // block (it still needs its song position while stopped, and skips its own
+        // DSP on silent stopped blocks). Playback always runs the chain, so tails
+        // and envelopes keep their timing while the song plays.
+        let hosted = self
+            .chains
+            .get(t)
+            .and_then(|chain| chain.as_ref())
+            .is_some_and(|chain| chain.has_hosted_plugin());
+        if self.playing || xl != 0.0 || xr != 0.0 || hosted {
+            if let Some(chain) = self.chains[t].as_mut() {
+                (xl, xr) = chain.process_with_buses(xl, xr, &self.key_buses[..self.bus_top]);
+            }
         }
         if let Some(p) = self.plugins[t].as_mut() {
             if p.has_effects() {
@@ -3420,15 +3433,22 @@ impl EngineCore {
                 r += c as f64;
             }
             // The master effects: the whole mix goes through them, before the master fader.
-            if let Some(chain) = self.master_chain.as_mut() {
-                (l, r) = {
-                    let (cl, cr) = chain.process_with_buses(
-                        finite_or_zero(l as f32),
-                        finite_or_zero(r as f32),
-                        &self.key_buses[..self.bus_top],
-                    );
-                    (f64::from(cl), f64::from(cr))
-                };
+            // Same stopped-and-silent gate as the strips.
+            let master_hosted = self
+                .master_chain
+                .as_ref()
+                .is_some_and(|chain| chain.has_hosted_plugin());
+            if self.playing || l != 0.0 || r != 0.0 || master_hosted {
+                if let Some(chain) = self.master_chain.as_mut() {
+                    (l, r) = {
+                        let (cl, cr) = chain.process_with_buses(
+                            finite_or_zero(l as f32),
+                            finite_or_zero(r as f32),
+                            &self.key_buses[..self.bus_top],
+                        );
+                        (f64::from(cl), f64::from(cr))
+                    };
+                }
             }
             if let Some(player) = self.audition_player.as_mut() {
                 if player.is_active {

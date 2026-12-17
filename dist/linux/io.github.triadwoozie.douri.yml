@@ -18,6 +18,9 @@ modules:
     buildsystem: simple
     build-commands:
       - install -D -m 755 douri /app/bin/douri
+      # Optional bundled libraries (CI copies the host's liblilv family into libs/;
+      # a dir source lands its contents at the build root, not in a libs/ folder).
+      - for f in liblilv-0.so.0 libserd-0.so.0 libsord-0.so.0 libsratom-0.so.0 libzix-0.so.0 libzix.so.0 libsuil-0.so.0; do if [ -e "$f" ]; then install -D -m 755 "$f" "/app/lib/$f"; fi; done
       - install -D -m 644 io.github.triadwoozie.douri.desktop /app/share/applications/io.github.triadwoozie.douri.desktop
       - install -D -m 644 io.github.triadwoozie.douri.png /app/share/icons/hicolor/512x512/apps/io.github.triadwoozie.douri.png
       - install -D -m 644 douri-mime.xml /app/share/mime/packages/io.github.triadwoozie.douri.xml
@@ -30,3 +33,6 @@ modules:
         path: io.github.triadwoozie.douri.png
       - type: file
         path: douri-mime.xml
+      # May be an empty directory in a local build; CI fills it with liblilv & friends.
+      - type: dir
+        path: libs

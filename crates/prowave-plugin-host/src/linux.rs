@@ -10,7 +10,6 @@ use std::ffi::{c_char, c_int, c_long, c_uchar, c_uint, c_ulong, c_void, CString}
 use std::mem::MaybeUninit;
 use std::ptr;
 use std::sync::OnceLock;
-use std::time::Duration;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -672,12 +671,5 @@ impl Drop for Window {
                 (x.close_display)(self.display);
             }
         }
-    }
-}
-
-pub fn run(mut tick: Box<dyn FnMut()>) {
-    loop {
-        tick();
-        std::thread::sleep(Duration::from_millis(4));
     }
 }

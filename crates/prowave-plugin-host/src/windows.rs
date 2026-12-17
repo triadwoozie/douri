@@ -373,10 +373,3 @@ impl Drop for Window {
         }
     }
 }
-
-pub fn run(mut tick: Box<dyn FnMut()>) {
-    loop {
-        tick();
-        std::thread::sleep(Duration::from_millis(4));
-    }
-}

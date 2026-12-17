@@ -294,6 +294,48 @@ impl Wake {
         unsafe { libc::sem_post(self.sem) };
     }
 
+    /// Consumes one post without waiting; true if there was one.
+    fn try_wait(&self) -> bool {
+        // SAFETY: `sem` is open until `drop`.
+        unsafe { libc::sem_trywait(self.sem) == 0 }
+    }
+
+    /// Waits up to `dur` for a post; true if one arrived.
+    fn wait_timeout(&self, dur: Duration) -> bool {
+        let deadline = Instant::now() + dur;
+        loop {
+            let now = Instant::now();
+            if now >= deadline {
+                return false;
+            }
+            let until = std::time::SystemTime::now() + (deadline - now);
+            let since = match until.duration_since(std::time::UNIX_EPOCH) {
+                Ok(since) => since,
+                Err(_) => return false,
+            };
+            let ts = libc::timespec {
+                tv_sec: since.as_secs() as libc::time_t,
+                tv_nsec: since.subsec_nanos() as libc::c_long,
+            };
+            // `sem_timedwait` measures its absolute deadline on `CLOCK_REALTIME`, so a
+            // backward jump of the wall clock while this call waits can extend that
+            // single wait until the clock catches up again. The callers re-check
+            // their own `Instant` deadline after every slice and only wait a few
+            // milliseconds at a time. `sem_clockwait(..., CLOCK_MONOTONIC, ...)`
+            // would avoid the caveat, but the pinned libc binding does not expose it
+            // for Linux yet.
+            // SAFETY: `sem` is open until `drop`; `ts` is a valid absolute deadline.
+            let result = unsafe { libc::sem_timedwait(self.sem, &ts) };
+            if result == 0 {
+                return true;
+            }
+            match std::io::Error::last_os_error().raw_os_error() {
+                Some(code) if code == libc::EINTR => continue,
+                _ => return false,
+            }
+        }
+    }
+
     /// Waits until the other side posts (an interrupted wait starts again).
     fn wait(&self) {
         // SAFETY: `sem` is open until `drop`.
@@ -412,6 +454,9 @@ pub(crate) struct Remote {
     pipes: Mutex<Pipes>,
     map: Map,
     wake: Wake,
+    /// The semaphore the plug-in posts when a block is done (the host sleeps on it
+    /// instead of spinning while the other core computes).
+    done_wake: Wake,
     pipeline_block: usize,
     audio: UnsafeCell<AudioSide>,
 }
@@ -439,9 +484,14 @@ impl Remote {
         let fail = |why: &str| Error::Process(why.to_string());
         // macOS allows 31 characters in these names.
         let tag = format!("{}-{}", std::process::id(), next_number());
-        let (map_name, wake_name) = (format!("/pwm-{tag}"), format!("/pws-{tag}"));
+        let (map_name, wake_name, done_name) = (
+            format!("/pwm-{tag}"),
+            format!("/pws-{tag}"),
+            format!("/pwd-{tag}"),
+        );
         let map = Map::open(&map_name, true).ok_or_else(|| fail("no shared memory"))?;
         let wake = Wake::open(&wake_name, true).ok_or_else(|| fail("no semaphore"))?;
+        let done_wake = Wake::open(&done_name, true).ok_or_else(|| fail("no semaphore"))?;
         let mut child = Command::new(program)
             .arg(crate::HOST_ARG)
             .arg(info.format.name())
@@ -450,6 +500,7 @@ impl Remote {
             .arg(block.to_string())
             .arg(&map_name)
             .arg(&wake_name)
+            .arg(&done_name)
             .arg(&info.name)
             .arg(&info.path)
             .arg(info.category.name())
@@ -544,6 +595,7 @@ impl Remote {
             pipes: Mutex::new(pipes),
             map,
             wake,
+            done_wake,
             pipeline_block: if pipelined { block } else { 0 },
             audio: UnsafeCell::new(AudioSide {
                 behind: false,
@@ -934,16 +986,28 @@ impl RemoteProcessor {
         let limit = if offline { OFFLINE_WAIT } else { WAIT };
         let started = Instant::now();
         let mut spins = 0u32;
+        // The answer takes about a thread switch for a fast plug-in: spin briefly
+        // for it, then sleep on the done semaphore instead of burning this core
+        // while the other process computes. Offline rendering waits the same way
+        // (its limit is just much longer); a plug-in that died or hung for the
+        // limit is given up and the block passes dry.
         while shared.done.load(Ordering::Acquire) != asked {
-            if offline {
-                std::thread::yield_now();
-            } else {
+            if spins < 4096 {
                 std::hint::spin_loop();
+                spins = spins.wrapping_add(1);
+                continue;
             }
-            spins = spins.wrapping_add(1);
-            if spins.is_multiple_of(256) && (started.elapsed() > limit || remote.crashed()) {
+            let elapsed = started.elapsed();
+            if elapsed >= limit || remote.crashed() {
                 return false;
             }
+            let slice = (limit - elapsed).min(Duration::from_millis(2));
+            let _ = remote.done_wake.wait_timeout(slice);
+        }
+        if spins < 4096 {
+            // Answered during the spin: consume this block's post if it already
+            // landed, so the semaphore count cannot drift upward block by block.
+            let _ = remote.done_wake.try_wait();
         }
         true
     }
@@ -1028,7 +1092,13 @@ impl Out {
 }
 
 /// The plug-in's audio thread: a block each time Pro Wave raises the semaphore.
-fn serve_audio(map: &Map, wake: &Wake, mut processor: crate::LocalProcessor, block: usize) {
+fn serve_audio(
+    map: &Map,
+    wake: &Wake,
+    done_wake: &Wake,
+    mut processor: crate::LocalProcessor,
+    block: usize,
+) {
     // SAFETY: a plain request to the scheduler about the calling thread.
     #[cfg(target_os = "macos")]
     unsafe {
@@ -1093,6 +1163,7 @@ fn serve_audio(map: &Map, wake: &Wake, mut processor: crate::LocalProcessor, blo
             shared.audio[1][i].store(right[i].to_bits(), Ordering::Relaxed);
         }
         shared.done.store(asked, Ordering::Release);
+        done_wake.post();
     }
 }
 
@@ -1108,6 +1179,8 @@ struct Server {
     /// moment, which must not travel back as a move.
     quiet: HashMap<usize, Instant>,
     last_tick: Instant,
+    /// When the plug-in's parameters were last reported back to Pro Wave.
+    last_refresh: Instant,
     #[cfg(target_os = "macos")]
     window: Option<crate::mac::Window>,
     #[cfg(target_os = "linux")]
@@ -1297,6 +1370,7 @@ impl Server {
         self.last_tick = Instant::now();
         let now = Instant::now();
         self.quiet.retain(|_, until| *until > now);
+        let mut refreshed = false;
         if let Some(local) = self.local() {
             for edit in local.take_gestures() {
                 let event = match edit {
@@ -1306,9 +1380,26 @@ impl Server {
                 };
                 self.out.line(&event);
             }
-            for (index, value) in local.refresh(|index| self.quiet.contains_key(&index)) {
-                self.out.line(&format!("e\tparam\t{index}\t{value}"));
+            // Reading every parameter back (a plug-in may have thousands) every tick is
+            // only useful while its own window is open to move them; with it closed a
+            // once-a-second catch-up for automation moves is enough.
+            #[cfg(target_os = "linux")]
+            let editor_open = self.window.is_some() || self.gtk_open;
+            #[cfg(target_os = "macos")]
+            let editor_open = self.window.is_some();
+            #[cfg(target_os = "windows")]
+            let editor_open = self.window.is_some();
+            #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+            let editor_open = false;
+            if editor_open || self.last_refresh.elapsed() >= Duration::from_secs(1) {
+                for (index, value) in local.refresh(|index| self.quiet.contains_key(&index)) {
+                    self.out.line(&format!("e\tparam\t{index}\t{value}"));
+                }
+                refreshed = true;
             }
+        }
+        if refreshed {
+            self.last_refresh = Instant::now();
         }
         let latency = self.instance.latency_samples();
         if latency != self.latency {
@@ -1355,21 +1446,25 @@ pub(crate) fn serve(args: &[OsString]) -> ! {
     let rate = text(2).parse::<f64>().unwrap_or(48_000.0);
     let block = text(3).parse::<usize>().unwrap_or(64).clamp(1, MAX_BLOCK);
     let category = args
-        .get(8)
+        .get(9)
         .and_then(|c| PluginCategory::from_name(&c.to_string_lossy()))
         .unwrap_or(PluginCategory::Effect);
     let info = PluginInfo {
         format,
         id: text(1),
-        name: text(6),
+        name: text(7),
         vendor: String::new(),
         path: args
-            .get(7)
+            .get(8)
             .map(std::path::PathBuf::from)
             .unwrap_or_default(),
         category,
     };
-    let (Some(map), Some(wake)) = (Map::open(&text(4), false), Wake::open(&text(5), false)) else {
+    let (Some(map), Some(wake), Some(done_wake)) = (
+        Map::open(&text(4), false),
+        Wake::open(&text(5), false),
+        Wake::open(&text(6), false),
+    ) else {
         fail("the shared memory is not there")
     };
     let instance = match crate::load(&info, rate, block) {
@@ -1398,7 +1493,7 @@ pub(crate) fn serve(args: &[OsString]) -> ! {
     out.line("r\tend");
 
     let processor = local.processor();
-    std::thread::spawn(move || serve_audio(&map, &wake, processor, block));
+    std::thread::spawn(move || serve_audio(&map, &wake, &done_wake, processor, block));
     let (tx, requests) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines() {
@@ -1419,6 +1514,7 @@ pub(crate) fn serve(args: &[OsString]) -> ! {
         latency,
         quiet: HashMap::new(),
         last_tick: Instant::now(),
+        last_refresh: Instant::now(),
         #[cfg(target_os = "macos")]
         window: None,
         #[cfg(target_os = "linux")]
@@ -1430,14 +1526,16 @@ pub(crate) fn serve(args: &[OsString]) -> ! {
     };
     #[cfg(target_os = "macos")]
     crate::mac::run(Box::new(move || server.tick()));
-    #[cfg(target_os = "linux")]
-    crate::linux::run(Box::new(move || server.tick()));
-    #[cfg(target_os = "windows")]
-    crate::windows::run(Box::new(move || server.tick()));
-    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    #[cfg(not(target_os = "macos"))]
     loop {
         server.tick();
-        std::thread::sleep(Duration::from_millis(4));
+        // Sleep until the next request (handled at once) or the tick interval,
+        // whichever comes first: an idle plug-in process wakes ~30x a second for
+        // housekeeping instead of polling at 250x.
+        match server.requests.recv_timeout(TICK) {
+            Ok(line) => server.request(&line),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => std::process::exit(0),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+        }
     }
-    std::process::exit(0);
 }
