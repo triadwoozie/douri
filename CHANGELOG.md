@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Electric Piano:** added a **Mechanics** dial for independent key/action and damper noise, deterministic per-key tuning, brightness and level spread, and low-note velocity pitch excursion; old projects load with backwards-compatible defaults.
 
 - **Musical Typing Pads Mode:** the Musical Typing window now switches between **Keys** and **Pads** with a four-by-four vector pad grid, Echoes Pro Studio's bottom-left-first pad keys (`Z X C V`, `A S D F`, `Q W E R`, `1 2 3 4`), sixteen-note banks from C1 (`,` and `.`), velocity (`-` and `=`), sustain recording, drum/sampler-track names and context, and held-pad release on focus loss or key-repeat suppression.
 

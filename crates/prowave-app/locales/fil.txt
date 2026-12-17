@@ -722,6 +722,7 @@ Mic = Mic
 Hammer: = Martilyo:
 Mic: = Mik:
 Mic Distance: = Layo ng mikropono:
+Mechanics: = Mekanika:
 Tremolo: = Tremolo:
 Tremolo Rate: = Bilis ng Tremolo:
 Bark: = Bark:

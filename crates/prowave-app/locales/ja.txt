@@ -722,6 +722,7 @@ Mic = マイク
 Hammer: = ハンマー:
 Mic: = マイク:
 Mic Distance: = マイク距離:
+Mechanics: = メカニクス:
 Tremolo: = トレモロ:
 Tremolo Rate: = トレモロ速度:
 Bark: = バーク:

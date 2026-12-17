@@ -2481,6 +2481,11 @@ pub(crate) mod tests {
         assert_eq!(e.params[0], 1.0);
         assert_eq!(e.params[1], prowave_engine::epiano::DIALS[1].default);
         assert_eq!(e.params[2], prowave_engine::epiano::DIALS[2].default);
+        // An older project saved with nine dials keeps Mechanics at its default.
+        assert_eq!(
+            e.params[prowave_engine::epiano::dial::MECHANICS],
+            prowave_engine::epiano::DIALS[prowave_engine::epiano::dial::MECHANICS].default
+        );
         // A project without one has none.
         doc.tracks[0].epiano = None;
         let (n, _) = from_doc(&doc, Path::new("."), &egui::Context::default());

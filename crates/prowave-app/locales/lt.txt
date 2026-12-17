@@ -722,6 +722,7 @@ Mic = Mikrofonas
 Hammer: = Plaktukas:
 Mic: = Mikrofonas:
 Mic Distance: = Mikrofono atstumas:
+Mechanics: = Mechanika:
 Tremolo: = Tremolas:
 Tremolo Rate: = Tremolo greitis:
 Bark: = Bark:

@@ -24,6 +24,10 @@
 //!
 //! Everything runs on the audio thread without allocating: a fixed array of voices, each with
 //! seven quadrature oscillators and a handful of one-pole filters, and constant-size tables.
+//!
+//! The Mechanics dial adds a fixed pool of key/action and damper noise events; every reed also
+//! carries a deterministic per-key tuning, brightness and level spread, and low notes bend sharp
+//! on hard blows.
 
 use std::f32::consts::TAU;
 
@@ -34,7 +38,7 @@ pub const VOICES: usize = 32;
 /// Reed modes per note (the OpenWurli model's seven).
 pub const MODES: usize = 7;
 /// Number of dials.
-pub const PARAMS: usize = 9;
+pub const PARAMS: usize = 10;
 
 /// Dial numbers.
 pub mod dial {
@@ -56,6 +60,8 @@ pub mod dial {
     pub const MIC: usize = 7;
     /// How far the virtual microphone is from the cone: 0 (close) to 1 (far).
     pub const MIC_DISTANCE: usize = 8;
+    /// Key/action and damper mechanical noise, 0 (clean) to 1 (prominent).
+    pub const MECHANICS: usize = 9;
 }
 
 /// One dial: name, least, most, start value, unit.
@@ -131,6 +137,13 @@ pub const DIALS: [DialInfo; PARAMS] = [
         min: 0.0,
         max: 1.0,
         default: 0.0,
+        unit: "",
+    },
+    DialInfo {
+        name: "Mechanics",
+        min: 0.0,
+        max: 1.0,
+        default: 0.3,
         unit: "",
     },
 ];
@@ -714,6 +727,28 @@ fn ln_cosh(u: f32) -> f32 {
 /// The asymmetry of the preamp.
 const BIAS: f32 = 0.12;
 
+/// One mechanical noise event: key/action click or damper thump.
+#[derive(Clone, Copy)]
+struct MechEvent {
+    env: f32,
+    decay: f32,
+    /// 0: key/action click, 1: damper thud.
+    kind: u8,
+    active: bool,
+}
+
+impl MechEvent {
+    const IDLE: MechEvent = MechEvent {
+        env: 0.0,
+        decay: 1.0,
+        kind: 0,
+        active: false,
+    };
+}
+
+/// How many overlapping mechanical noise events can sound.
+const MECH_EVENTS: usize = 8;
+
 /// The electric piano: 32 reeds and the chain after them. Make it off the audio thread with
 /// [`EPiano::new`]; the audio thread calls only the other methods, which never allocate.
 pub struct EPiano {
@@ -742,6 +777,16 @@ pub struct EPiano {
     tone: f32,
     mic: f32,
     mic_distance: f32,
+    /// The Mechanics dial.
+    mechanics: f32,
+    /// Fixed pool of key/action and damper noise events.
+    mech_events: [MechEvent; MECH_EVENTS],
+    /// Deterministic PRNG for the mechanical noise floor.
+    noise_state: u32,
+    /// Two one-pole filtered noise sources: one bright click, one dull damper thud.
+    click_lp: f32,
+    click_hp: f32,
+    thud_lp: f32,
 }
 
 impl EPiano {
@@ -775,6 +820,12 @@ impl EPiano {
             tone: 0.6,
             mic: 0.5,
             mic_distance: 0.0,
+            mechanics: 0.3,
+            mech_events: [MechEvent::IDLE; MECH_EVENTS],
+            noise_state: 0x9E37_79B9,
+            click_lp: 0.0,
+            click_hp: 0.0,
+            thud_lp: 0.0,
         };
         p.set_params(params);
         p
@@ -788,6 +839,7 @@ impl EPiano {
         self.tone = self.params[dial::TONE];
         self.mic = self.params[dial::MIC];
         self.mic_distance = self.params[dial::MIC_DISTANCE];
+        self.mechanics = self.params[dial::MECHANICS];
         // The tone dial opens the cabinet's low pass from 1.2 kHz to 9 kHz.
         let lp = (1_200.0 + 7_800.0 * self.tone) * (1.0 - 0.5 * self.mic_distance);
         self.k_kabinet = corner(lp, self.sr);
@@ -809,6 +861,29 @@ impl EPiano {
         self.params
     }
 
+    /// Starts a mechanical noise event in the fixed pool.
+    fn trigger_mech(&mut self, env: f32, decay_s: f32, kind: u8) {
+        let decay = (-1.0 / (decay_s.max(1e-4) * self.sr)).exp();
+        let slot = self
+            .mech_events
+            .iter()
+            .position(|e| !e.active || e.env < 0.002)
+            .or_else(|| {
+                self.mech_events
+                    .iter()
+                    .enumerate()
+                    .min_by(|a, b| a.1.env.total_cmp(&b.1.env))
+                    .map(|(i, _)| i)
+            })
+            .unwrap_or(0);
+        self.mech_events[slot] = MechEvent {
+            env: env.max(0.0),
+            decay,
+            kind,
+            active: env > 0.0,
+        };
+    }
+
     /// Starts `key` (MIDI note number) at `velocity` (1 to 127; 0 counts as 1).
     pub fn note_on(&mut self, key: u8, velocity: u8) {
         let key = key.min(127);
@@ -827,9 +902,16 @@ impl EPiano {
                     .map(|(i, _)| i)
             })
             .unwrap_or(0);
-        // Each reed is a little different: tuning within +-3 cents, mode levels within +-8 %.
-        let detune = 1.0 + (hash01(key, 0xDEAD) * 2.0 - 1.0) * 0.00173;
+        // Each reed is a little different: tuning within +-3 cents, mode levels within +-8 %,
+        // brightness within +-12 % and level within +-1.5 dB (all deterministic per key). Low
+        // notes also bend sharp on hard blows as the reed swings further into the pickup.
+        let mut detune = 1.0 + (hash01(key, 0xDEAD) * 2.0 - 1.0) * 0.00173;
+        let low = ((52.0 - f32::from(key)) / 20.0).clamp(0.0, 1.0);
+        let excursion_cents = low * v.powf(1.5) * 7.0;
+        detune *= 2.0_f32.powf(excursion_cents / 1_200.0);
         let f0 = note_hz(key) * detune;
+        let brightness = 1.0 + (hash01(key, 0xCA11) * 2.0 - 1.0) * 0.12;
+        let level_spread_db = (hash01(key, 0x1E7E1) * 2.0 - 1.0) * 1.5;
         // A harder felt rebounds sooner, and leaves the reed swinging further into the
         // pickup's nonlinear field; soft felt absorbs some of the blow and lingers.
         let hammer = self.params[dial::HAMMER];
@@ -855,6 +937,7 @@ impl EPiano {
                 * coupling[n]
                 * dwell[n]
                 * wobble
+                * brightness.powf(0.5 * n as f32)
                 * vel_scale
                 * v.powf(0.5 * n as f32);
             // The upper modes die much faster (the ratio squared).
@@ -910,15 +993,19 @@ impl EPiano {
         let voicing = VOICING_SLOPE * (f32::from(key) - 60.0).max(0.0);
         let reference = pickup_level(60, 0.78, 1.0);
         voice.gain = STAGE_GAIN * pickup_level(key, v, felt) / reference
-            * 10f32.powf((trim + voicing) / 20.0);
+            * 10f32.powf((trim + voicing + level_spread_db) / 20.0);
         voice.level = 1.0;
         voice.level_decay = (-(0.5 * decay_base) / 8.686 / self.sr).exp();
         self.voices[slot] = voice;
+        // The key lands on the action rail: a short bright click proportional to velocity.
+        let click = self.mechanics * (0.05 + 0.10 * v);
+        self.trigger_mech(click, 0.004 + 0.006 * (1.0 - hammer), 0);
     }
 
     /// Releases `key`: the damper falls on the reed.
     pub fn note_off(&mut self, key: u8) {
         let key = key.min(127);
+        let mut damped = false;
         for v in self.voices.iter_mut().filter(|v| v.active && v.key == key) {
             v.released = true;
             // The top keys have no damper pads (they ring as the rest sounds).
@@ -941,6 +1028,12 @@ impl EPiano {
             v.damping = true;
             v.damper_count = 0.0;
             v.damper_ramp_done = false;
+            damped = true;
+        }
+        if damped {
+            // The damper pad meets the reed: a soft low thud, independent of the key click.
+            let thud = self.mechanics * (0.04 + 0.04 * self.params[dial::HAMMER]);
+            self.trigger_mech(thud, 0.018, 1);
         }
     }
 
@@ -1083,6 +1176,36 @@ impl EPiano {
         let thermal_gain = 1.0 / (1.0 + 2.0 * self.tone * self.thermal.sqrt());
         let y = limited * thermal_gain * (1.0 - 0.35 * self.mic_distance);
         let y = (y - 0.05 * y * y * y) * self.level_gain * 1.2;
+        // Mechanical noise: a deterministic white source shaped into a bright action click and
+        // a dull damper thud, driven by the fixed event pool. It is independent of the tone,
+        // pickup and amplifier stages and scales only with the Mechanics dial.
+        self.noise_state ^= self.noise_state << 13;
+        self.noise_state ^= self.noise_state >> 17;
+        self.noise_state ^= self.noise_state << 5;
+        let white = (self.noise_state as f32 / u32::MAX as f32) * 2.0 - 1.0;
+        let click_k = 1.0 - (-TAU * 2_400.0 / self.sr).exp();
+        let thud_k = 1.0 - (-TAU * 320.0 / self.sr).exp();
+        self.click_lp += (white - self.click_lp) * click_k;
+        self.click_hp += (self.click_lp - self.click_hp) * (1.0 - (-TAU * 180.0 / self.sr).exp());
+        self.thud_lp += (white - self.thud_lp) * thud_k;
+        let click = self.click_lp - self.click_hp;
+        let mut mech = 0.0f32;
+        for e in &mut self.mech_events {
+            if !e.active {
+                continue;
+            }
+            mech += e.env
+                * if e.kind == 0 {
+                    click * 2.5
+                } else {
+                    self.thud_lp * 0.9
+                };
+            e.env *= e.decay;
+            if e.env < 1e-5 {
+                e.active = false;
+            }
+        }
+        let y = y + mech.clamp(-0.5, 0.5);
         let y = if y.is_finite() {
             y.clamp(-4.0, 4.0)
         } else {
@@ -1371,6 +1494,50 @@ mod tests {
     }
 
     #[test]
+    fn mechanics_adds_independent_key_and_damper_noise() {
+        // Mechanics changes only the mechanical noise, so the sample-wise difference between
+        // two otherwise identical renders isolates the key click and the damper thud.
+        let render_case = |mechanics: f32| {
+            let mut p = piano(&[(dial::MECHANICS, mechanics), (dial::LEVEL, -12.0)]);
+            p.note_on(60, 100);
+            let on = render(&mut p, 0.02);
+            let _ = render(&mut p, 0.1);
+            p.note_off(60);
+            let off = render(&mut p, 0.05);
+            (on, off)
+        };
+        let rms_diff =
+            |a: &[f32], b: &[f32]| rms(&a.iter().zip(b).map(|(x, y)| x - y).collect::<Vec<_>>());
+        let (on_off, off_off) = render_case(0.0);
+        let (on_on, off_on) = render_case(1.0);
+        let click = rms_diff(&on_on, &on_off);
+        let damper = rms_diff(&off_on, &off_off);
+        assert!(click > 0.01, "key click {click}");
+        assert!(damper > 0.001, "damper {damper}");
+    }
+
+    #[test]
+    fn per_key_spread_and_low_note_velocity_excursion_are_deterministic() {
+        // Tuning spread is deterministic: a second piano matches the first.
+        let pitch = |p: &mut EPiano, key: u8, vel: u8| {
+            p.note_on(key, vel);
+            let x = render(p, 0.5);
+            peak_hz(&x[4_800..], 50.0, 200.0)
+        };
+        let mut a = piano(&[(dial::MECHANICS, 0.0)]);
+        let mut b = piano(&[(dial::MECHANICS, 0.0)]);
+        let fa = pitch(&mut a, 40, 70);
+        let fb = pitch(&mut b, 40, 70);
+        assert!((fa - fb).abs() < 0.01, "{fa} vs {fb}");
+        // A hard blow on a low note bends sharp against a soft one.
+        let mut soft = piano(&[(dial::MECHANICS, 0.0)]);
+        let mut hard = piano(&[(dial::MECHANICS, 0.0)]);
+        let fs = pitch(&mut soft, 36, 30);
+        let fh = pitch(&mut hard, 36, 127);
+        assert!(fh > fs + 0.05, "hard {fh} vs soft {fs}");
+    }
+
+    #[test]
     fn hostile_dials_and_extreme_notes_never_make_nan() {
         for bad in [f32::NAN, f32::INFINITY, -1e30, 1e30] {
             let mut p = EPiano::new(SR, [bad; PARAMS]);
@@ -1409,8 +1576,8 @@ mod tests {
     #[test]
     fn the_dials_are_clamped_and_named() {
         assert_eq!(clamp([f32::NAN; PARAMS]), defaults());
-        let c = clamp([9.0, 99.0, 9.0, 9.0, 9.0, 99.0, 9.0, 9.0, 9.0]);
-        assert_eq!(c, [1.0, 10.0, 1.0, 1.0, 2.0, 6.0, 1.0, 1.0, 1.0]);
+        let c = clamp([9.0, 99.0, 9.0, 9.0, 9.0, 99.0, 9.0, 9.0, 9.0, 9.0]);
+        assert_eq!(c, [1.0, 10.0, 1.0, 1.0, 2.0, 6.0, 1.0, 1.0, 1.0, 1.0]);
         assert_eq!(DIALS[dial::BARK].name, "Bark");
         assert_eq!(DIALS[dial::MIC].name, "Mic");
     }

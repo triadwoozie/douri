@@ -722,6 +722,7 @@ Mic = Micrófono
 Hammer: = Martillo:
 Mic: = Micrófono:
 Mic Distance: = Distancia del micrófono:
+Mechanics: = Mecánica:
 Tremolo: = Tremolo:
 Tremolo Rate: = Velocidad de trémolo:
 Bark: = Mordiente:

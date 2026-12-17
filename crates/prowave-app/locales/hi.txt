@@ -722,6 +722,7 @@ Mic = माइक
 Hammer: = हथौड़ा:
 Mic: = माइक:
 Mic Distance: = माइक की दूरी:
+Mechanics: = यांत्रिकी:
 Tremolo: = ट्रेमोलो:
 Tremolo Rate: = ट्रेमोलो गति:
 Bark: = बार्क:

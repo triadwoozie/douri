@@ -722,6 +722,7 @@ Mic = Мікрофон
 Hammer: = Молоток:
 Mic: = Мікрофон:
 Mic Distance: = Відстань мікрофона:
+Mechanics: = Механіка:
 Tremolo: = Тремоло:
 Tremolo Rate: = Швидкість тремоло:
 Bark: = Барк:

@@ -722,6 +722,7 @@ Mic = 麦克风
 Hammer: = 琴槌:
 Mic: = 麦克风:
 Mic Distance: = 麦克风距离:
+Mechanics: = 机械声:
 Tremolo: = 颤音:
 Tremolo Rate: = 颤音速度:
 Bark: = Bark:

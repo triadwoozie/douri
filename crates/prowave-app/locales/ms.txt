@@ -722,6 +722,7 @@ Mic = Mik
 Hammer: = Tukul:
 Mic: = Mik:
 Mic Distance: = Jarak mikrofon:
+Mechanics: = Mekanik:
 Tremolo: = Tremolo:
 Tremolo Rate: = Kadar Tremolo:
 Bark: = Bark:

@@ -289,6 +289,12 @@ pub(crate) const PIANO_ROWS: [PianoRow; prowave_engine::epiano::PARAMS] = [
         100.0,
         (0, 100),
     ),
+    (
+        prowave_engine::epiano::dial::MECHANICS,
+        "Mechanics:",
+        100.0,
+        (0, 100),
+    ),
 ];
 
 /// The text of an Electric Piano dial at `steps` (see [`PIANO_ROWS`]).
