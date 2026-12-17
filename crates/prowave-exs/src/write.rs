@@ -2,9 +2,15 @@
 //! replaces only the mapping blocks and retains the original header and parameter data.
 
 use super::{
-    kind_of, read_u32, ByteOrder, Instrument, Kind, LoopDirection, BLOCK_HEADER, GROUP_BYTES,
-    MAX_FILE_BYTES, MAX_GROUPS, MAX_SAMPLES, MAX_ZONES, SAMPLE_BYTES, ZONE_BYTES,
+    read_u32, ByteOrder, Instrument, LoopDirection, BLOCK_HEADER, MAX_FILE_BYTES, MAX_GROUPS,
+    MAX_SAMPLES, MAX_ZONES, TYPE_GROUP, TYPE_INSTRUMENT, TYPE_SAMPLE, TYPE_ZONE, ZONE_BYTES,
 };
+
+/// The documented group and sample data sizes the encoder writes.
+const GROUP_BYTES: usize = 92;
+const SAMPLE_BYTES: usize = 592;
+/// The parameters block type old writers emitted after the mapping.
+const TYPE_PARAMETERS: u8 = 4;
 
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -29,7 +35,9 @@ fn block(
     data: &[u8],
 ) -> Result<()> {
     let mut header = [0; BLOCK_HEADER];
-    word(&mut header, 0, form | (kind << 24) | 0x0101);
+    header[0] = 1;
+    header[1] = 1;
+    header[3] = kind as u8 | (form >> 24) as u8;
     word(&mut header, 4, data.len() as u32);
     word(&mut header, 8, id as u32);
     header[16..20].copy_from_slice(b"TBOS");
@@ -161,8 +169,8 @@ pub fn replace_embedded_mapping(state: &[u8], instrument: &Instrument) -> Result
         let start = at.checked_sub(16)?;
         (marker == b"TBOS"
             && state.len() - start >= BLOCK_HEADER
-            && kind_of(read_u32(state, start, order), order) == Some(Kind::Header))
-        .then_some(start)
+            && state[start + 3] & 0x0F == TYPE_INSTRUMENT)
+            .then_some(start)
     }) else {
         return Ok(None);
     };
@@ -175,9 +183,9 @@ pub fn replace_embedded_mapping(state: &[u8], instrument: &Instrument) -> Result
     let head = end(start)?;
     let mut tail = head;
     while state.len() - tail >= BLOCK_HEADER && &state[tail + 16..tail + 20] == b"TBOS" {
-        match kind_of(read_u32(state, tail, order), order) {
-            Some(Kind::Zone | Kind::Group | Kind::Sample) => tail = end(tail)?,
-            Some(Kind::Parameters) => break,
+        match state[tail + 3] & 0x0F {
+            TYPE_ZONE | TYPE_GROUP | TYPE_SAMPLE => tail = end(tail)?,
+            TYPE_PARAMETERS => break,
             _ => return Ok(None),
         }
     }
