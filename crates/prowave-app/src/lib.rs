@@ -2926,6 +2926,18 @@ impl eframe::App for App {
                 (Some(t.name.clone()), t.params.key_limit)
             });
         self.ui.typing.key_limit = typed_key_limit;
+        let drum_labels = self
+            .project
+            .tracks
+            .get(self.project.selected_track)
+            .and_then(|t| t.drums.as_ref())
+            .map(|kit| std::array::from_fn(|i| kit.pad_label(i)));
+        let sampler_track = self
+            .project
+            .tracks
+            .get(self.project.selected_track)
+            .is_some_and(|t| t.sampler.is_some());
+        self.ui.typing.set_pad_track(drum_labels, sampler_track);
         musical_typing::show(&ctx, &mut self.ui.typing, typed.as_deref());
         self.ui.open_requested_instrument_editors();
         inspector::show_simple_instrument(

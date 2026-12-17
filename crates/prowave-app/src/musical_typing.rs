@@ -1,4 +1,8 @@
 //! Musical Typing (Window > Show Musical Typing, Cmd+K): the computer keyboard as a MIDI
+//!
+//! Adapted from bramble-apps/echoes-pro-studio (GPL-3.0): the Keys | Pads mode toggle,
+//! four-by-four pad grid, bottom-left-first pad key bindings and bank offset follow the
+//! Play Surface drum pads.
 //! keyboard, with a small window that shows it.
 //!
 //! - **Notes:** the home row plays the white keys (A S D F G H J K L ; ' from C) and the row
@@ -39,6 +43,37 @@ const NOTE_KEYS: [(Key, u8); 18] = [
     (Key::Quote, 17),
 ];
 
+/// Pads Mode: four rows of four keys, the bottom-left pad first (the same layout as the
+/// Play Surface drum pads).
+pub const PAD_KEYS: [Key; 16] = [
+    Key::Z,
+    Key::X,
+    Key::C,
+    Key::V,
+    Key::A,
+    Key::S,
+    Key::D,
+    Key::F,
+    Key::Q,
+    Key::W,
+    Key::E,
+    Key::R,
+    Key::Num1,
+    Key::Num2,
+    Key::Num3,
+    Key::Num4,
+];
+
+/// The letter each pad shows in the corner of its card.
+const PAD_LETTERS: [&str; 16] = [
+    "Z", "X", "C", "V", "A", "S", "D", "F", "Q", "W", "E", "R", "1", "2", "3", "4",
+];
+
+/// The first note of the lowest pad bank (C1: the General MIDI drum start).
+pub const PAD_FIRST_KEY: u8 = 36;
+/// The number of sixteen-note pad banks from C1 up to the top of the MIDI range.
+pub const PAD_BANKS: u8 = 6;
+
 /// The modulation each of the keys 3 to 8 sets (the last is the maximum).
 const MODULATION: [u8; 6] = [0, 25, 51, 76, 102, 127];
 
@@ -50,6 +85,16 @@ const VELOCITY_STEP: i16 = 5;
 /// The centre of the pitch bend and its two ends.
 const BEND_CENTRE: u16 = 8192;
 const BEND_MAX: u16 = 16383;
+
+/// What the Musical Typing window plays: the piano keyboard or the four-by-four pad grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Mode {
+    /// The computer keyboard as a piano keyboard.
+    #[default]
+    Keys,
+    /// Four rows of four pads, for drums and samples.
+    Pads,
+}
 
 /// What a key does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +110,11 @@ pub enum Action {
     /// Sets the modulation to this step (0 to 5).
     Modulation(u8),
     Sustain,
+    /// Plays pad `0..16` of the current pad bank.
+    Pad(u8),
+    /// Moves the pad bank down or up by sixteen notes.
+    BankDown,
+    BankUp,
 }
 
 /// What the key `key` does, if anything.
@@ -147,6 +197,14 @@ impl WebKey {
 pub struct MusicalTyping {
     /// Whether the window is shown (and the keys are taken).
     pub open: bool,
+    /// The Keys | Pads toggle.
+    mode: Mode,
+    /// The pad bank shown in Pads Mode, 0 (C1) to [`PAD_BANKS`] - 1.
+    pad_bank: u8,
+    /// The names of the selected Drum Machine's pads, when it has one.
+    drum_pad_labels: Option<[String; 16]>,
+    /// Whether the selected track plays a Sampler (for the Pads Mode context line).
+    sampler_track: bool,
     octave: i8,
     velocity: u8,
     modulation: u8,
@@ -176,6 +234,10 @@ impl MusicalTyping {
     pub fn new() -> Self {
         Self {
             open: false,
+            mode: Mode::Keys,
+            pad_bank: 0,
+            drum_pad_labels: None,
+            sampler_track: false,
             octave: 3,
             velocity: 93,
             modulation: 0,
@@ -193,6 +255,75 @@ impl MusicalTyping {
 
     pub fn octave(&self) -> i8 {
         self.octave
+    }
+
+    /// The Keys | Pads mode.
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    /// Switches between the piano keys and the pads, letting go of whatever was held.
+    pub fn set_mode(&mut self, mode: Mode) {
+        if self.mode != mode {
+            self.release_all();
+            self.suppressed_keys = 0;
+            self.mode = mode;
+        }
+    }
+
+    /// The pad bank now, 0 at C1.
+    pub fn pad_bank(&self) -> u8 {
+        self.pad_bank
+    }
+
+    /// The first note of the pad bank now.
+    pub fn pad_start_note(&self) -> u8 {
+        (i32::from(PAD_FIRST_KEY) + i32::from(self.pad_bank) * 16).min(127) as u8
+    }
+
+    /// The note pad `pad` (0 is the bottom-left) plays in the current bank.
+    pub fn pad_note(&self, pad: usize) -> Option<u8> {
+        if pad >= PAD_KEYS.len() {
+            return None;
+        }
+        let note = i32::from(PAD_FIRST_KEY) + i32::from(self.pad_bank) * 16 + pad as i32;
+        (0..=127).contains(&note).then_some(note as u8)
+    }
+
+    /// Gives the selected track's context to Pads Mode: the Drum Machine's pad names, if any,
+    /// and whether the track is a Sampler.
+    pub fn set_pad_track(&mut self, drum_labels: Option<[String; 16]>, sampler_track: bool) {
+        if self.drum_pad_labels != drum_labels {
+            self.drum_pad_labels = drum_labels;
+        }
+        self.sampler_track = sampler_track;
+    }
+
+    /// Whether the note `pitch` is held by a key, mouse press or pad (for lighting a pad).
+    pub fn is_pad_down(&self, pitch: u8) -> bool {
+        self.down
+            .iter()
+            .any(|d| d.pitch == pitch && matches!(d.action, Action::Note(_) | Action::Pad(_)))
+    }
+
+    /// What the key `key` does in the current mode.
+    fn key_action(&self, key: Key) -> Option<Action> {
+        match self.mode {
+            Mode::Keys => action_of(key),
+            Mode::Pads => {
+                if let Some(i) = PAD_KEYS.iter().position(|k| *k == key) {
+                    return Some(Action::Pad(i as u8));
+                }
+                Some(match key {
+                    Key::Comma => Action::BankDown,
+                    Key::Period => Action::BankUp,
+                    Key::Minus => Action::VelocityDown,
+                    Key::Equals => Action::VelocityUp,
+                    Key::Tab => Action::Sustain,
+                    _ => return None,
+                })
+            }
+        }
     }
 
     pub fn velocity(&self) -> u8 {
@@ -255,6 +386,22 @@ impl MusicalTyping {
                     vel: self.velocity,
                 });
             }
+            Action::Pad(index) => {
+                let Some(note) = self.pad_note(usize::from(index)) else {
+                    return;
+                };
+                pitch = note;
+                if let Some(i) = self.sustained.iter().position(|p| *p == pitch) {
+                    self.sustained.remove(i);
+                    self.pending.push(LiveNote::Off { pitch });
+                }
+                self.pending.push(LiveNote::On {
+                    pitch,
+                    vel: self.velocity,
+                });
+            }
+            Action::BankDown => self.pad_bank = self.pad_bank.saturating_sub(1),
+            Action::BankUp => self.pad_bank = (self.pad_bank + 1).min(PAD_BANKS - 1),
             Action::OctaveDown => self.octave = (self.octave - 1).max(MIN_OCTAVE),
             Action::OctaveUp => self.octave = (self.octave + 1).min(MAX_OCTAVE),
             Action::VelocityDown => {
@@ -298,12 +445,11 @@ impl MusicalTyping {
         };
         let d = self.down.remove(i);
         match d.action {
-            Action::Note(_) => {
+            Action::Note(_) | Action::Pad(_) => {
                 // Another press on the same note (key and mouse together) keeps it sounding.
-                let still_held = self
-                    .down
-                    .iter()
-                    .any(|o| o.pitch == d.pitch && matches!(o.action, Action::Note(_)));
+                let still_held = self.down.iter().any(|o| {
+                    o.pitch == d.pitch && matches!(o.action, Action::Note(_) | Action::Pad(_))
+                });
                 if still_held {
                     return;
                 }
@@ -348,24 +494,37 @@ impl MusicalTyping {
         }
     }
 
+    /// The bit a key-held note or pad uses in `suppressed_keys`.
+    fn suppress_bit(action: Action) -> Option<u32> {
+        match action {
+            Action::Note(semi) => Some(1 << semi),
+            Action::Pad(index) => Some(1 << (18 + index.min(15))),
+            _ => None,
+        }
+    }
+
     fn release_for_focus_change(&mut self) {
         for d in &self.down {
-            if let (Source::Key(_) | Source::WebKey(_), Action::Note(semi)) = (d.source, d.action) {
-                self.suppressed_keys |= 1 << semi;
+            if matches!(d.source, Source::Key(_) | Source::WebKey(_)) {
+                if let Some(bit) = Self::suppress_bit(d.action) {
+                    self.suppressed_keys |= bit;
+                }
             }
         }
         self.release_all();
     }
 
     fn press_key(&mut self, source: Source, action: Action) {
-        if !matches!(action, Action::Note(semi) if self.suppressed_keys & (1 << semi) != 0) {
+        let suppressed =
+            Self::suppress_bit(action).is_some_and(|bit| self.suppressed_keys & bit != 0);
+        if !suppressed {
             self.press(source, action);
         }
     }
 
     fn forget_released_key(&mut self, action: Action) {
-        if let Action::Note(semi) = action {
-            self.suppressed_keys &= !(1 << semi);
+        if let Some(bit) = Self::suppress_bit(action) {
+            self.suppressed_keys &= !bit;
         }
     }
 
@@ -400,7 +559,7 @@ impl MusicalTyping {
                         ..
                     } = event
                     {
-                        if let Some(action) = action_of(physical_key.unwrap_or(*key)) {
+                        if let Some(action) = self.key_action(physical_key.unwrap_or(*key)) {
                             self.forget_released_key(action);
                         }
                     }
@@ -426,7 +585,7 @@ impl MusicalTyping {
                     modifiers,
                 } if focused => {
                     let key = physical_key.unwrap_or(*key);
-                    let Some(action) = action_of(key) else {
+                    let Some(action) = self.key_action(key) else {
                         return true;
                     };
                     let source = Source::Key(key);
@@ -486,12 +645,13 @@ impl MusicalTyping {
         for event in events {
             match event {
                 WebKey::Down(key) => {
-                    if let Some(action @ Action::Note(_)) = action_of(key) {
+                    if let Some(action @ (Action::Note(_) | Action::Pad(_))) = self.key_action(key)
+                    {
                         self.press_key(Source::WebKey(key), action);
                     }
                 }
                 WebKey::Up(key) => {
-                    if let Some(action) = action_of(key) {
+                    if let Some(action) = self.key_action(key) {
                         self.forget_released_key(action);
                     }
                     self.release(Source::WebKey(key));
@@ -516,6 +676,10 @@ fn key_label(key: Key) -> &'static str {
     match key {
         Key::Semicolon => ";",
         Key::Quote => "'",
+        Key::Comma => ",",
+        Key::Period => ".",
+        Key::Minus => "-",
+        Key::Equals => "=",
         Key::Tab => "tab",
         Key::Num1 => "1",
         Key::Num2 => "2",
@@ -557,7 +721,25 @@ pub fn show(ctx: &egui::Context, typing: &mut MusicalTyping, track_name: Option<
                 });
                 ui.add_space(2.0);
             }
-            draw(ui, typing);
+            ui.horizontal(|ui| {
+                if ui
+                    .selectable_label(typing.mode() == Mode::Keys, crate::i18n::tr("Keys"))
+                    .clicked()
+                {
+                    typing.set_mode(Mode::Keys);
+                }
+                if ui
+                    .selectable_label(typing.mode() == Mode::Pads, crate::i18n::tr("Pads"))
+                    .clicked()
+                {
+                    typing.set_mode(Mode::Pads);
+                }
+            });
+            ui.separator();
+            match typing.mode() {
+                Mode::Keys => draw(ui, typing),
+                Mode::Pads => draw_pads(ui, typing),
+            }
         });
     if !open {
         typing.open = false;
@@ -823,6 +1005,198 @@ fn draw(ui: &mut Ui, typing: &mut MusicalTyping) {
         ui,
         Pos2::new(x + 14.0, row3 + 20.0),
         format!("{}: {}", crate::i18n::tr("Velocity"), typing.velocity()),
+    );
+}
+
+/// The Pads Mode window: a four-by-four grid, bottom-left first, with the bank and velocity
+/// keys under it. The selected Drum Machine's pads are named when it has one.
+fn draw_pads(ui: &mut Ui, typing: &mut MusicalTyping) {
+    let gap = 6.0;
+    let pw = 118.0;
+    let ph = 58.0;
+    let width = 4.0 * pw + 3.0 * gap + 2.0 * PAD;
+    let height = 34.0 + 4.0 * ph + 3.0 * gap + 46.0 + 2.0 * PAD;
+    let (area, _) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
+    let origin = area.min;
+    let muted = crate::theme::TEXT_MUTED;
+    let start = typing.pad_start_note();
+    let last = (u16::from(start) + 15).min(127) as u8;
+
+    let context = if typing.drum_pad_labels.is_some() {
+        crate::i18n::tr("Drum Machine")
+    } else if typing.sampler_track {
+        crate::i18n::tr("Sampler")
+    } else {
+        crate::i18n::tr("Instrument")
+    };
+    ui.painter().text(
+        Pos2::new(origin.x + PAD, origin.y + 12.0),
+        Align2::LEFT_CENTER,
+        format!(
+            "{context}  {} {}/{}  {} - {}",
+            crate::i18n::tr("Bank"),
+            typing.pad_bank() + 1,
+            PAD_BANKS,
+            crate::step_editor::note_name(start),
+            crate::step_editor::note_name(last),
+        ),
+        FontId::proportional(12.0),
+        muted,
+    );
+
+    let grid_top = origin.y + 30.0;
+    for pad in 0..PAD_KEYS.len() {
+        let col = pad % 4;
+        let row_from_bottom = pad / 4;
+        let rect = Rect::from_min_size(
+            Pos2::new(
+                origin.x + PAD + col as f32 * (pw + gap),
+                grid_top + (3 - row_from_bottom) as f32 * (ph + gap),
+            ),
+            egui::vec2(pw, ph),
+        );
+        let action = Action::Pad(pad as u8);
+        let resp = ui.interact(
+            rect,
+            ui.scope_id().with(("mt_pad", pad)),
+            Sense::click_and_drag(),
+        );
+        mouse(typing, &resp, action);
+        let note = typing.pad_note(pad);
+        let lit = note.is_some_and(|n| typing.is_pad_down(n));
+        let in_range = note.is_some();
+        let name = match (typing.pad_bank(), &typing.drum_pad_labels) {
+            (0, Some(labels)) => labels[pad].clone(),
+            _ => note
+                .map(crate::step_editor::note_name)
+                .unwrap_or_else(|| "-".to_string()),
+        };
+        resp.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                lit,
+                format!(
+                    "{} {}",
+                    name,
+                    note.map_or_else(String::new, crate::step_editor::note_name)
+                ),
+            )
+        });
+        let g = ui.painter_at(rect);
+        let fill = if lit || resp.is_pointer_button_down_on() {
+            crate::theme::accent()
+        } else {
+            crate::theme::CARD_BG
+        };
+        let fill = if in_range {
+            fill
+        } else {
+            fill.gamma_multiply(0.38)
+        };
+        g.rect_filled(rect, 6.0, fill);
+        g.rect_stroke(
+            rect,
+            6.0,
+            Stroke::new(1.0, crate::theme::BORDER),
+            StrokeKind::Inside,
+        );
+        let text = if in_range {
+            crate::theme::TEXT
+        } else {
+            crate::theme::TEXT_MUTED
+        };
+        g.text(
+            rect.left_top() + egui::vec2(9.0, 16.0),
+            Align2::LEFT_CENTER,
+            &name,
+            FontId::proportional(12.5),
+            text,
+        );
+        if let Some(note) = note {
+            g.text(
+                rect.left_bottom() + egui::vec2(9.0, -13.0),
+                Align2::LEFT_CENTER,
+                crate::step_editor::note_name(note),
+                FontId::proportional(10.5),
+                crate::theme::TEXT_MUTED,
+            );
+        }
+        g.text(
+            rect.right_top() + egui::vec2(-9.0, 16.0),
+            Align2::RIGHT_CENTER,
+            PAD_LETTERS[pad],
+            FontId::proportional(11.0),
+            crate::theme::TEXT_MUTED,
+        );
+    }
+
+    // Bank ( , . ) and velocity ( - = ) keys, and the sustain pedal (Tab).
+    let row_y = grid_top + 4.0 * ph + 3.0 * gap + 12.0;
+    let small = egui::vec2(48.0, 34.0);
+    let mut x = origin.x + PAD;
+    for (key, caption, action) in [
+        (Key::Comma, "-", Action::BankDown),
+        (Key::Period, "+", Action::BankUp),
+    ] {
+        small_key(
+            ui,
+            typing,
+            Rect::from_min_size(Pos2::new(x, row_y), small),
+            key,
+            caption,
+            crate::theme::selection(),
+            action,
+            typing.is_down(action),
+        );
+        x += small.x + 2.0;
+    }
+    ui.painter().text(
+        Pos2::new(x + 8.0, row_y + small.y * 0.5),
+        Align2::LEFT_CENTER,
+        format!(
+            "{}: {}/{}",
+            crate::i18n::tr("Bank"),
+            typing.pad_bank() + 1,
+            PAD_BANKS
+        ),
+        FontId::proportional(12.0),
+        muted,
+    );
+    x += 104.0;
+    for (key, caption, action) in [
+        (Key::Minus, "-", Action::VelocityDown),
+        (Key::Equals, "+", Action::VelocityUp),
+    ] {
+        small_key(
+            ui,
+            typing,
+            Rect::from_min_size(Pos2::new(x, row_y), small),
+            key,
+            caption,
+            crate::theme::selection(),
+            action,
+            typing.is_down(action),
+        );
+        x += small.x + 2.0;
+    }
+    ui.painter().text(
+        Pos2::new(x + 8.0, row_y + small.y * 0.5),
+        Align2::LEFT_CENTER,
+        format!("{}: {}", crate::i18n::tr("Velocity"), typing.velocity()),
+        FontId::proportional(12.0),
+        muted,
+    );
+    x += 96.0;
+    let sustain_rect = Rect::from_min_size(Pos2::new(x, row_y), egui::vec2(76.0, 34.0));
+    small_key(
+        ui,
+        typing,
+        sustain_rect,
+        Key::Tab,
+        crate::i18n::tr("sustain"),
+        crate::theme::selection(),
+        Action::Sustain,
+        typing.sustaining(),
     );
 }
 
@@ -1225,7 +1599,11 @@ mod tests {
                 t.read_keys(ui.ctx());
             },
         );
-        assert_eq!(t.take(), vec![on(60, 93)]);
+        assert_eq!(
+            t.take(),
+            vec![on(60, 93), LiveNote::Sustain { val: 127 }],
+            "the pedal is recorded alongside the held note"
+        );
         let _ = h.ctx.run_ui(
             egui::RawInput {
                 focused: false,
@@ -1234,7 +1612,10 @@ mod tests {
             },
             |ui| t.read_keys(ui.ctx()),
         );
-        assert_eq!(t.take(), vec![LiveNote::Off { pitch: 60 }]);
+        assert_eq!(
+            t.take(),
+            vec![LiveNote::Sustain { val: 0 }, LiveNote::Off { pitch: 60 }]
+        );
         assert!(t.open);
         h.frame(
             vec![egui::Event::WindowFocused(true), key(Key::S, true)],
@@ -1285,5 +1666,178 @@ mod tests {
         assert!(t.take().is_empty());
         t.open = false;
         h.frame(vec![], |ui| show(ui.ctx(), &mut t, Some("Inst 1")));
+    }
+
+    #[test]
+    fn pads_mode_plays_bottom_left_first_with_bank_offset_and_velocity() {
+        let mut t = typing();
+        t.set_mode(Mode::Pads);
+        assert_eq!(t.pad_note(0), Some(PAD_FIRST_KEY));
+        assert_eq!(t.pad_note(15), Some(51));
+        // The Echoes Play Surface drum key layout, bottom-left pad first.
+        for (key, pad, note) in [
+            (Key::Z, 0u8, 36u8),
+            (Key::X, 1, 37),
+            (Key::V, 3, 39),
+            (Key::A, 4, 40),
+            (Key::F, 7, 43),
+            (Key::Q, 8, 44),
+            (Key::R, 11, 47),
+            (Key::Num1, 12, 48),
+            (Key::Num4, 15, 51),
+        ] {
+            assert_eq!(t.key_action(key), Some(Action::Pad(pad)));
+            t.press(Source::Key(key), Action::Pad(pad));
+            assert_eq!(t.take(), vec![on(note, 93)]);
+            t.release(Source::Key(key));
+            assert_eq!(t.take(), vec![LiveNote::Off { pitch: note }]);
+        }
+        // Bank up and down by sixteen notes, clamped to the MIDI range.
+        t.press(Source::Key(Key::Period), Action::BankUp);
+        t.release(Source::Key(Key::Period));
+        assert_eq!(t.pad_bank(), 1);
+        assert_eq!(t.pad_note(0), Some(52));
+        t.press(Source::Key(Key::A), Action::Pad(4));
+        assert_eq!(t.take(), vec![on(56, 93)]);
+        t.release(Source::Key(Key::A));
+        t.take();
+        for _ in 0..10 {
+            t.press(Source::Key(Key::Period), Action::BankUp);
+            t.release(Source::Key(Key::Period));
+        }
+        assert_eq!(t.pad_bank(), PAD_BANKS - 1);
+        assert_eq!(t.pad_note(11), Some(127));
+        assert_eq!(t.pad_note(12), None, "past the top of the MIDI range");
+        for _ in 0..10 {
+            t.press(Source::Key(Key::Comma), Action::BankDown);
+            t.release(Source::Key(Key::Comma));
+        }
+        assert_eq!(t.pad_bank(), 0);
+        // Velocity keys are - and = while the pads are showing.
+        t.press(Source::Key(Key::Minus), Action::VelocityDown);
+        t.release(Source::Key(Key::Minus));
+        assert_eq!(t.velocity(), 88);
+        t.press(Source::Key(Key::Equals), Action::VelocityUp);
+        t.release(Source::Key(Key::Equals));
+        assert_eq!(t.velocity(), 93);
+        t.press(Source::Key(Key::Z), Action::Pad(0));
+        assert_eq!(t.take(), vec![on(36, 93)]);
+        // Switching mode lets go of the held pad and clears its suppression.
+        t.set_mode(Mode::Keys);
+        assert_eq!(t.take(), vec![LiveNote::Off { pitch: 36 }]);
+        assert_eq!(t.key_action(Key::Z), Some(Action::OctaveDown));
+    }
+
+    #[test]
+    fn pads_keep_sustain_recording_and_ignore_repeat_and_release_on_focus_loss() {
+        let mut t = typing();
+        t.set_mode(Mode::Pads);
+        t.press(Source::Key(Key::Tab), Action::Sustain);
+        t.press(Source::Key(Key::A), Action::Pad(4));
+        t.release(Source::Key(Key::A));
+        assert_eq!(
+            t.take(),
+            vec![LiveNote::Sustain { val: 127 }, on(40, 93)],
+            "the pedal is recorded as a live note in Pads Mode too"
+        );
+        t.release(Source::Key(Key::Tab));
+        assert_eq!(
+            t.take(),
+            vec![LiveNote::Sustain { val: 0 }, LiveNote::Off { pitch: 40 }]
+        );
+
+        let mut h = crate::ui_test::Harness::new(900.0, 600.0);
+        let mut t = typing();
+        t.set_mode(Mode::Pads);
+        let press = egui::Event::Key {
+            key: Key::Z,
+            physical_key: Some(Key::Z),
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let repeat = egui::Event::Key {
+            key: Key::Z,
+            physical_key: Some(Key::Z),
+            pressed: true,
+            repeat: true,
+            modifiers: egui::Modifiers::NONE,
+        };
+        h.frame(vec![press, repeat.clone(), repeat], |ui| {
+            t.read_keys(ui.ctx())
+        });
+        assert_eq!(
+            t.take(),
+            vec![on(36, 93)],
+            "Wayland key repeats must not retrigger a held pad"
+        );
+        let _ = h.ctx.run_ui(
+            egui::RawInput {
+                focused: false,
+                events: vec![egui::Event::WindowFocused(false)],
+                ..Default::default()
+            },
+            |ui| t.read_keys(ui.ctx()),
+        );
+        assert_eq!(t.take(), vec![LiveNote::Off { pitch: 36 }]);
+        assert!(t.open);
+        assert!(!t.is_pad_down(36));
+        // Re-entry after the focus loss needs a fresh key press: the still-held key is
+        // suppressed until it comes up.
+        h.frame(
+            vec![
+                egui::Event::WindowFocused(true),
+                egui::Event::Key {
+                    key: Key::Z,
+                    physical_key: Some(Key::Z),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            |ui| t.read_keys(ui.ctx()),
+        );
+        assert!(t.take().is_empty());
+        h.frame(
+            vec![egui::Event::Key {
+                key: Key::Z,
+                physical_key: Some(Key::Z),
+                pressed: false,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            |ui| t.read_keys(ui.ctx()),
+        );
+        h.frame(
+            vec![egui::Event::Key {
+                key: Key::Z,
+                physical_key: Some(Key::Z),
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            |ui| t.read_keys(ui.ctx()),
+        );
+        assert_eq!(t.take(), vec![on(36, 93)]);
+    }
+
+    #[test]
+    fn the_pads_window_draws_with_drum_names_and_plays_nothing_on_hover() {
+        let mut h = crate::ui_test::Harness::new(900.0, 700.0);
+        let mut t = typing();
+        t.set_mode(Mode::Pads);
+        t.set_pad_track(
+            Some(std::array::from_fn(|i| format!("Pad {}", i + 1))),
+            false,
+        );
+        for _ in 0..3 {
+            h.frame(vec![], |ui| show(ui.ctx(), &mut t, Some("Drums")));
+        }
+        assert_eq!(t.mode(), Mode::Pads);
+        assert!(t.take().is_empty());
+        t.set_mode(Mode::Keys);
+        t.set_pad_track(None, true);
+        h.frame(vec![], |ui| show(ui.ctx(), &mut t, Some("Sampler")));
+        assert!(t.take().is_empty());
     }
 }

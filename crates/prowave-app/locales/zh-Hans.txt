@@ -1844,3 +1844,6 @@ Cycle = 循环
 Editors = 编辑器
 List Editors = 编辑器列表
 Toolbar = 工具栏
+Keys = 按键
+Pads = 打击垫
+Bank = 音色库

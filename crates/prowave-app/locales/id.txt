@@ -1844,3 +1844,6 @@ Cycle = Siklus
 Editors = Editor
 List Editors = Daftar Editor
 Toolbar = Bilah Alat
+Keys = Tombol
+Pads = Pad
+Bank = Bank

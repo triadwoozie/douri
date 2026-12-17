@@ -1844,3 +1844,6 @@ Cycle = Cykel
 Editors = Redigerare
 List Editors = Redigerarlista
 Toolbar = Verktygsfält
+Keys = Tangenter
+Pads = Pads
+Bank = Bank

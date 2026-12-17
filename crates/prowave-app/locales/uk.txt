@@ -1844,3 +1844,6 @@ Cycle = Цикл
 Editors = Редактори
 List Editors = Список редакторів
 Toolbar = Панель інструментів
+Keys = Клавіші
+Pads = Педи
+Bank = Банк

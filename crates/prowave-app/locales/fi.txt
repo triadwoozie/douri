@@ -1844,3 +1844,6 @@ Cycle = Silmukka
 Editors = Editorit
 List Editors = Editoriluettelo
 Toolbar = Työkalurivi
+Keys = Sävelet
+Pads = Padit
+Bank = Pankki

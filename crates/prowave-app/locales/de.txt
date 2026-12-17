@@ -1844,3 +1844,6 @@ Cycle = Zyklus
 Editors = Editoren
 List Editors = Editor-Liste
 Toolbar = Werkzeugleiste
+Keys = Tasten
+Pads = Pads
+Bank = Bank

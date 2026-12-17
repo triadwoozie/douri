@@ -1831,3 +1831,6 @@ Cycle = Döngü
 Editors = Düzenleyiciler
 List Editors = Düzenleyici Listesi
 Toolbar = Araç Çubuğu
+Keys = Tuşlar
+Pads = Pad'ler
+Bank = Banka

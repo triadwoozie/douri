@@ -1844,3 +1844,6 @@ Cycle = Ciclo
 Editors = Editori
 List Editors = Elenco editori
 Toolbar = Barra degli strumenti
+Keys = Tasti
+Pads = Pad
+Bank = Banco

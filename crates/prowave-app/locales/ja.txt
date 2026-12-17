@@ -1844,3 +1844,6 @@ Cycle = サイクル
 Editors = エディタ
 List Editors = エディタリスト
 Toolbar = ツールバー
+Keys = キー
+Pads = パッド
+Bank = バンク

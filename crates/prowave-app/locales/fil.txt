@@ -1844,3 +1844,6 @@ Cycle = Cycle
 Editors = Mga Editor
 List Editors = Listahan ng Editor
 Toolbar = Toolbar
+Keys = Mga Key
+Pads = Pads
+Bank = Bangko

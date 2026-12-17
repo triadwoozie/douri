@@ -1844,3 +1844,6 @@ Cycle = Ciklas
 Editors = Redaktoriai
 List Editors = Redaktorių sąrašas
 Toolbar = Įrankių juosta
+Keys = Klavišai
+Pads = Padas
+Bank = Bankas

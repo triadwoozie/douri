@@ -24,7 +24,7 @@ Open the folder with the triangle on its header. With **Quick-Swipe Comping** en
 ## Record MIDI
 
 1. Connect your MIDI keyboard, then select a Software Instrument track. If the track has no sound you want to play, [load an instrument](midi-and-instruments.md#choose-an-instrument) first.
-2. Under **Dōri > Settings > MIDI…**, use **MIDI Input** to select the controller if needed. Without a controller, **Window > Show Musical Typing** opens a playable computer keyboard. Use the transport buttons while that window has the keys.
+2. Under **Dōri > Settings > MIDI…**, use **MIDI Input** to select the controller if needed. Without a controller, **Window > Show Musical Typing** opens a playable computer keyboard. Switch the window between **Keys** and **Pads** to play a four-by-four pad grid from C1: the pads use the bottom-left-first keys (`Z X C V`, `A S D F`, `Q W E R`, `1 2 3 4`), with `,` and `.` changing the sixteen-note bank, `-` and `=` changing velocity, and `Tab` for sustain. On a Drum Machine track the pads show its kit's names; on a Sampler track they play its notes. Use the transport buttons while that window has the keys.
 3. Disarm any Audio tracks, arm the instrument track, and place the playhead at the start of the part. Click Record, play your notes, then click Stop. Double-click the resulting region to edit the take in the [Piano Roll](midi-and-instruments.md#write-and-edit-notes-in-the-piano-roll).
 
 MIDI stores the notes you played. Change the track's instrument to try another sound without recording the performance again.

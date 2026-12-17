@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Musical Typing Pads Mode:** the Musical Typing window now switches between **Keys** and **Pads** with a four-by-four vector pad grid, Echoes Pro Studio's bottom-left-first pad keys (`Z X C V`, `A S D F`, `Q W E R`, `1 2 3 4`), sixteen-note banks from C1 (`,` and `.`), velocity (`-` and `=`), sustain recording, drum/sampler-track names and context, and held-pad release on focus loss or key-repeat suppression.
+
 What changed in each Dōri release.
 
 ## [0.1.0-alpha.17] - 2026-12-15

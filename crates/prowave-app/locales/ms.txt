@@ -1833,3 +1833,6 @@ Cycle = Gelung
 Editors = Penyunting
 List Editors = Senarai Penyunting
 Toolbar = Bar Alat
+Keys = Kekunci
+Pads = Pad
+Bank = Bank
