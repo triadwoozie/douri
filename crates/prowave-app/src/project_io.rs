@@ -3373,6 +3373,16 @@ pub(crate) mod tests {
         let doc = t.studio_inst.as_mut().unwrap();
         doc.sample_map = Some(dir.path().join("Keys.sfz"));
         doc.params.extend([(3, 0.25), (SAMPLE_PARAM, -4.0)]);
+        let frames = vec![vec![0.0, 0.5, 0.0, -0.5], vec![0.0, -0.25, 0.0, 0.25]];
+        doc.wavetable = Some(prowave_project::WavetableDoc {
+            name: "Table".into(),
+            path: None,
+            sample_count: 4,
+            fingerprint: prowave_project::WavetableDoc::fingerprint_frames(&frames),
+            frames,
+            selected_frame: 1,
+            source: 2,
+        });
         let saved = save_project(&project, &dir.path().join("keys")).unwrap();
         let (reopened, warnings) = open_project(&saved, &ctx).unwrap();
         assert!(warnings.is_empty(), "{warnings:?}");

@@ -8,6 +8,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::Arc;
+
+#[derive(Clone)]
+struct WavetableRef {
+    id: u64,
+    doc: Arc<prowave_project::WavetableDoc>,
+}
+
+impl PartialEq for WavetableRef {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
 
 #[derive(Clone, PartialEq)]
 struct Build {
@@ -15,6 +28,7 @@ struct Build {
     kind: Kind,
     params: BTreeMap<u32, f32>,
     source: Option<Source>,
+    wavetable: Option<WavetableRef>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -24,6 +38,14 @@ enum Source {
 }
 
 impl Build {
+    fn player(&self, rate: u32, params: &BTreeMap<u32, f32>) -> Player {
+        let wt = self
+            .wavetable
+            .as_ref()
+            .map(|w| (w.doc.frames.as_slice(), w.doc.selected_frame, w.doc.source));
+        Player::modeled_with_wavetable(self.kind, rate, params, wt)
+    }
+
     fn prepare(&self, rate: u32, params: &BTreeMap<u32, f32>) -> (Box<SfPlayer>, Option<String>) {
         let sampled = match &self.source {
             Some(Source::User(path)) => Some((|| {
@@ -49,8 +71,8 @@ impl Build {
                 player.load_sample_controls(params);
                 (player, None)
             }
-            Some(Err(e)) => (Player::modeled(self.kind, rate, params), Some(e)),
-            None => (Player::modeled(self.kind, rate, params), None),
+            Some(Err(e)) => (self.player(rate, params), Some(e)),
+            None => (self.player(rate, params), None),
         };
         (Box::new(SfPlayer::studio(player, rate)), warning)
     }
@@ -64,6 +86,9 @@ pub struct Playback {
     live: BTreeMap<u32, f32>,
     pending: Option<(Build, Receiver<Prepared>)>,
     failed: Option<Build>,
+    wavetable_id: u64,
+    wavetable_sig: Option<(u64, usize, u32)>,
+    wavetable_doc: Option<Arc<prowave_project::WavetableDoc>>,
 }
 
 pub enum Progress {
@@ -110,6 +135,25 @@ impl Playback {
         } else {
             None
         };
+        let wavetable = match &want.wavetable {
+            Some(doc) => {
+                let sig = (doc.fingerprint, doc.selected_frame, doc.source);
+                if self.wavetable_sig != Some(sig) {
+                    self.wavetable_id += 1;
+                    self.wavetable_sig = Some(sig);
+                    self.wavetable_doc = Some(Arc::new(doc.clone()));
+                }
+                self.wavetable_doc.clone().map(|doc| WavetableRef {
+                    id: self.wavetable_id,
+                    doc,
+                })
+            }
+            None => {
+                self.wavetable_sig = None;
+                self.wavetable_doc = None;
+                None
+            }
+        };
         let build = Build {
             owner,
             kind,
@@ -121,6 +165,7 @@ impl Playback {
                 })
                 .collect(),
             source,
+            wavetable,
         };
         let mut warning = None;
         if self.sent.as_ref() != Some(&build) {

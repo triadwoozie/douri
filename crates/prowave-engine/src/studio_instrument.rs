@@ -200,6 +200,42 @@ impl Kind {
     }
 }
 
+/// Builds Alchemist sample zones for one frame of a `.wt` wavetable. The frame is looped
+/// continuously and rooted at the MIDI key matching its natural frequency at `rate`, so the
+/// Sampler element plays it as a band-limited single-cycle wavetable oscillator.
+fn alchemist_wavetable_zones(
+    frames: &[Vec<f32>],
+    frame: usize,
+    source: u32,
+    rate: u32,
+) -> Option<lg_synth::alchemy_zones::ZoneDoc> {
+    use lg_synth::alchemy_zones::{Group, ZAudio, Zone, ZoneDoc};
+    let frame = frames.get(frame.min(frames.len().checked_sub(1)?))?;
+    let n = frame.len();
+    if n < 2 || rate == 0 {
+        return None;
+    }
+    let root_hz = rate as f32 / n as f32;
+    let key_f = 69.0 + 12.0 * (root_hz / 440.0).log2();
+    let key = key_f.round().clamp(0.0, 127.0) as u8;
+    let fine = ((key_f - key as f32) * 100.0).clamp(-100.0, 100.0);
+    let audio = std::sync::Arc::new(ZAudio {
+        ch: vec![frame.clone()],
+        rate: rate as f32,
+    });
+    let mut zone = Zone::new("Wavetable", None, Some(audio), key);
+    zone.fine = fine;
+    zone.start = 0;
+    zone.end = n as u32;
+    zone.loop_start = 0;
+    zone.loop_end = n as u32;
+    let mut group = Group::new("Wavetable");
+    group.zones.push(zone);
+    let mut doc = ZoneDoc::default();
+    doc.src[source.min(3) as usize].groups.push(group);
+    Some(doc)
+}
+
 pub const SAMPLE_PARAM: u32 = 70_000;
 pub fn sample_parameters() -> &'static [Param] {
     &sampler::PARAMS[..13]
@@ -316,7 +352,28 @@ pub struct Player {
 
 impl Player {
     pub fn modeled(kind: Kind, rate: u32, values: &BTreeMap<u32, f32>) -> Self {
-        let mut inst = kind.modeled(rate as f32);
+        Self::modeled_with_wavetable(kind, rate, values, None)
+    }
+
+    /// Builds a modeled instrument, optionally seeding Alchemist's Sampler element with one
+    /// frame of an imported `.wt` wavetable (looped as a single-cycle oscillator).
+    pub fn modeled_with_wavetable(
+        kind: Kind,
+        rate: u32,
+        values: &BTreeMap<u32, f32>,
+        wavetable: Option<(&[Vec<f32>], usize, u32)>,
+    ) -> Self {
+        let mut inst: Box<dyn Instrument> = if kind == Kind::Alchemist {
+            let mut alchemy = alchemy::Alchemy::new(rate as f32);
+            if let Some((frames, frame, source)) = wavetable {
+                if let Some(zones) = alchemist_wavetable_zones(frames, frame, source, rate) {
+                    alchemy.set_zones(std::sync::Arc::new(zones));
+                }
+            }
+            Box::new(alchemy)
+        } else {
+            kind.modeled(rate as f32)
+        };
         for (&id, &value) in values {
             if id < SAMPLE_PARAM
                 && value.is_finite()
@@ -637,5 +694,38 @@ mod tests {
         });
         assert!(low > 1.0 && high < -1.0);
         assert_eq!(out_of_range, 0.0);
+    }
+
+    #[test]
+    fn alchemist_wavetable_frame_plays_without_allocating() {
+        let mut values = BTreeMap::new();
+        for (id, value) in [
+            (277u32, 1.0f32), // Enabled A
+            (19, 1.0),        // Volume A
+            (99, 1.0),        // Master Volume
+            (32_000, 1.0),    // Sampler On A
+            (32_004, 1.0),    // Sampler Volume A
+            (32_016, 1.0),    // Loop Mode A = Continuous
+        ] {
+            values.insert(id, value);
+        }
+        let frame = vec![0.0, 0.5, 1.0, 0.5, 0.0, -0.5, -1.0, -0.5];
+        let mut player = Player::modeled_with_wavetable(
+            Kind::Alchemist,
+            48_000,
+            &values,
+            Some((std::slice::from_ref(&frame), 0, 0)),
+        );
+        let peak = assert_no_alloc::assert_no_alloc(|| {
+            player.note_on(60, 100);
+            let mut peak = 0.0f32;
+            for _ in 0..4096 {
+                let (l, r) = player.render();
+                assert!(l.is_finite() && r.is_finite());
+                peak = peak.max(l.abs()).max(r.abs());
+            }
+            peak
+        });
+        assert!(peak > 1e-4, "wavetable frame reaches Alchemist output");
     }
 }

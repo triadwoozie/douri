@@ -294,4 +294,23 @@ mod tests {
         synth.process((&[], &[]), (&mut out_l, &mut out_r));
         assert!(out_l.iter().all(|x| x.is_finite()));
     }
+
+    #[test]
+    fn loading_a_wavetable_frame_is_allocation_free() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(crate::wt_loader::WT_MAGIC);
+        bytes.extend_from_slice(&4u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&0u16.to_le_bytes());
+        for v in [0.0f32, 1.0, 0.0, -1.0] {
+            bytes.extend_from_slice(&v.to_le_bytes());
+        }
+        let wt = crate::wt_loader::WavetableData::parse(&bytes).expect("valid wt");
+        let synth = WaveDraw::new(48000);
+        assert_no_alloc::assert_no_alloc(|| synth.load_wt_frame(&wt, 0));
+        let peak = (0..WAVETABLE_SIZE)
+            .map(|i| f32::from_bits(synth.table[i].load(std::sync::atomic::Ordering::Acquire)))
+            .fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(peak > 0.9, "frame reaches the lock-free table");
+    }
 }

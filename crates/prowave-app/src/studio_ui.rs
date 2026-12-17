@@ -616,13 +616,25 @@ pub(crate) fn alchemist(ui: &mut Ui, editor: &mut Editor, doc: &mut StudioInstru
                                         .and_then(|s| s.to_str())
                                         .unwrap_or("Wavetable")
                                         .to_string();
+                                    let source = editor.source.min(3);
+                                    let fingerprint =
+                                        prowave_project::WavetableDoc::fingerprint_frames(
+                                            &wt.frames,
+                                        );
                                     doc.wavetable = Some(prowave_project::WavetableDoc {
                                         name: name.clone(),
                                         path: Some(path),
                                         sample_count: wt.sample_count as u32,
                                         frames: wt.frames,
                                         selected_frame: 0,
+                                        source,
+                                        fingerprint,
                                     });
+                                    // Route the table through the Sampler element of the
+                                    // active Alchemist source, looping it continuously.
+                                    set(doc, kind, 277 + source, 1.0);
+                                    set(doc, kind, 32_000 + source, 1.0);
+                                    set(doc, kind, 32_016 + source, 1.0);
                                     editor.status = Some(trf("Loaded wavetable: {}", &[&name]));
                                 }
                                 Err(e) => {

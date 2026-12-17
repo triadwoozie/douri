@@ -5,6 +5,8 @@
 - **Electric Piano:** added a **Mechanics** dial for independent key/action and damper noise, deterministic per-key tuning, brightness and level spread, and low-note velocity pitch excursion; old projects load with backwards-compatible defaults.
 - **Credits & attributions:** updated the README, NOTICE, ATTRIBUTION.md, THIRD_PARTY_LICENSES.md, About dialog and module headers to credit Echoes Pro Studio (Musical Typing pads, Stomp Board pedals, amp voicings, passive tonestack family, studio instrument controls) and OpenWurli (Electric Piano).
 
+- **`.wt` wavetable import:** corrected the `vawt` parser to follow the format specification (2–4096-sample power-of-two frames, 1–512 frames, 15-bit default versus full 16-bit integer scaling, optional metadata, strict truncation/oversize rejection) and wired imported frames into Alchemist's looped Sampler wavetable oscillator and WaveDraw's lock-free table, with `.douri` persistence.
+
 - **Musical Typing Pads Mode:** the Musical Typing window now switches between **Keys** and **Pads** with a four-by-four vector pad grid, Echoes Pro Studio's bottom-left-first pad keys (`Z X C V`, `A S D F`, `Q W E R`, `1 2 3 4`), sixteen-note banks from C1 (`,` and `.`), velocity (`-` and `=`), sustain recording, drum/sampler-track names and context, and held-pad release on focus loss or key-repeat suppression.
 
 What changed in each Dōri release.

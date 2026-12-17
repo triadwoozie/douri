@@ -397,6 +397,28 @@ pub struct WavetableDoc {
     pub sample_count: u32,
     pub frames: Vec<Vec<f32>>,
     pub selected_frame: usize,
+    /// Alchemist source slot (0..=3) the imported table plays through.
+    pub source: u32,
+    /// Lightweight checksum of `frames`, used to notice a replaced table.
+    pub fingerprint: u64,
+}
+
+impl WavetableDoc {
+    /// FNV-1a checksum of the decoded frame samples.
+    pub fn fingerprint_frames(frames: &[Vec<f32>]) -> u64 {
+        let mut hash = 0xcbf2_9ce4_8422_2325u64;
+        for frame in frames {
+            for &sample in frame {
+                for byte in sample.to_bits().to_le_bytes() {
+                    hash ^= u64::from(byte);
+                    hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+                }
+            }
+            hash ^= 0xff;
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        hash
+    }
 }
 
 /// A built-in instrument and its non-default controls in the engine's stable parameter units.
