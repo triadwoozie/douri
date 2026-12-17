@@ -7,7 +7,8 @@
 
 use std::collections::VecDeque;
 use std::fmt;
-use std::io::{BufRead, BufReader, ErrorKind, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::net::TcpStream;
 #[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -74,6 +75,85 @@ impl UnixStream {
 
 use serde_json::{json, Value};
 
+/// Where the client connects: a Unix control socket, or Dōri's cross-platform `--control`
+/// TCP server (authenticated with the control token).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Target {
+    Socket(PathBuf),
+    Tcp { addr: String, token: Option<String> },
+}
+
+impl Target {
+    pub fn socket(path: PathBuf) -> Self {
+        Target::Socket(path)
+    }
+
+    pub fn tcp(addr: String, token: Option<String>) -> Self {
+        Target::Tcp { addr, token }
+    }
+
+    /// A human-readable name for the status output.
+    pub fn describe(&self) -> String {
+        match self {
+            Target::Socket(path) => path.display().to_string(),
+            Target::Tcp { addr, .. } => format!("tcp://{addr}"),
+        }
+    }
+}
+
+enum Stream {
+    Unix(UnixStream),
+    Tcp(TcpStream),
+}
+
+impl Stream {
+    fn set_read_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
+        match self {
+            Stream::Unix(stream) => stream.set_read_timeout(timeout),
+            Stream::Tcp(stream) => stream.set_read_timeout(timeout),
+        }
+    }
+
+    fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
+        match self {
+            Stream::Unix(stream) => stream.set_write_timeout(timeout),
+            Stream::Tcp(stream) => stream.set_write_timeout(timeout),
+        }
+    }
+
+    fn set_nonblocking(&self, nonblocking: bool) -> std::io::Result<()> {
+        match self {
+            Stream::Unix(stream) => stream.set_nonblocking(nonblocking),
+            Stream::Tcp(stream) => stream.set_nonblocking(nonblocking),
+        }
+    }
+}
+
+impl Read for Stream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Stream::Unix(stream) => stream.read(buf),
+            Stream::Tcp(stream) => stream.read(buf),
+        }
+    }
+}
+
+impl Write for Stream {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            Stream::Unix(stream) => stream.write(buf),
+            Stream::Tcp(stream) => stream.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            Stream::Unix(stream) => stream.flush(),
+            Stream::Tcp(stream) => stream.flush(),
+        }
+    }
+}
+
 /// Why the socket could not be opened.
 #[derive(Debug)]
 pub enum ConnectError {
@@ -85,6 +165,10 @@ pub enum ConnectError {
     Permission(PathBuf, String),
     /// Anything else (path too long, not a socket, ...).
     Other(PathBuf, String),
+    /// The TCP control server could not be reached or refused the token.
+    Tcp { addr: String, detail: String },
+    /// The control token file could not be read.
+    Token { path: PathBuf, detail: String },
 }
 
 impl fmt::Display for ConnectError {
@@ -93,7 +177,7 @@ impl fmt::Display for ConnectError {
             ConnectError::NotRunning(path) => write!(
                 f,
                 "socket file does not exist: Dōri is not running (or was started with \
-                 PROWAVE_NO_CONTROL=1). Socket: {}",
+                 PROWAVE_NO_CONTROL=1 / DOURI_NO_CONTROL=1). Socket: {}",
                 path.display()
             ),
             ConnectError::Stale(path) => write!(
@@ -111,6 +195,14 @@ impl fmt::Display for ConnectError {
             ConnectError::Other(path, detail) => write!(
                 f,
                 "cannot open the control socket: {detail}. Socket: {}",
+                path.display()
+            ),
+            ConnectError::Tcp { addr, detail } => {
+                write!(f, "cannot use Dōri's control server at {addr}: {detail}")
+            }
+            ConnectError::Token { path, detail } => write!(
+                f,
+                "cannot read Dōri's control token from {}: {detail}",
                 path.display()
             ),
         }
@@ -184,13 +276,16 @@ enum ReadStop {
 
 /// One open connection to the app.
 pub struct Client {
-    reader: BufReader<UnixStream>,
+    reader: BufReader<Stream>,
     /// Bytes of a line that has not ended yet. Kept between reads so a timeout in the middle of a
     /// long line loses nothing. There is no size limit: state dumps run to several megabytes.
     partial: Vec<u8>,
     next_id: u64,
     /// Events that arrived while a call was waiting for its answer, oldest first.
     events: VecDeque<Value>,
+    /// The `--control` TCP server speaks `{"method": ..., "params": ...}` lines after the
+    /// `auth <token>` handshake rather than JSON-RPC.
+    legacy: bool,
 }
 
 impl Client {
@@ -206,10 +301,73 @@ impl Client {
             }
         })?;
         Ok(Client {
-            reader: BufReader::new(stream),
+            reader: BufReader::new(Stream::Unix(stream)),
             partial: Vec::new(),
             next_id: 1,
             events: VecDeque::new(),
+            legacy: false,
+        })
+    }
+
+    /// Opens the connection named by `target` (Unix socket or Dōri's TCP control server).
+    pub fn connect_target(target: &Target) -> Result<Client, ConnectError> {
+        match target {
+            Target::Socket(path) => Client::connect(path),
+            Target::Tcp { addr, token } => Client::connect_tcp(addr, token.as_deref()),
+        }
+    }
+
+    /// Connects to Dōri's `--control <port>` server and authenticates with `token`.
+    pub fn connect_tcp(addr: &str, token: Option<&str>) -> Result<Client, ConnectError> {
+        let Some(token) = token.filter(|t| !t.is_empty()) else {
+            return Err(ConnectError::Tcp {
+                addr: addr.to_string(),
+                detail:
+                    "a control token is needed (--token-file PATH or $DOURI_CONTROL_TOKEN_FILE)"
+                        .to_string(),
+            });
+        };
+        let stream = TcpStream::connect(addr).map_err(|error| ConnectError::Tcp {
+            addr: addr.to_string(),
+            detail: error.to_string(),
+        })?;
+        stream.set_read_timeout(Some(Duration::from_secs(30))).ok();
+        stream.set_write_timeout(Some(Duration::from_secs(30))).ok();
+        let mut reader = BufReader::new(Stream::Tcp(stream));
+        let hello = format!("auth {token}\n");
+        reader
+            .get_mut()
+            .write_all(hello.as_bytes())
+            .and_then(|()| reader.get_mut().flush())
+            .map_err(|error| ConnectError::Tcp {
+                addr: addr.to_string(),
+                detail: error.to_string(),
+            })?;
+        let mut line = String::new();
+        reader
+            .read_line(&mut line)
+            .map_err(|error| ConnectError::Tcp {
+                addr: addr.to_string(),
+                detail: error.to_string(),
+            })?;
+        let response: Value = serde_json::from_str(line.trim()).unwrap_or(Value::Null);
+        if response.get("ok").and_then(Value::as_bool) != Some(true) {
+            let detail = response
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("the control server refused the token")
+                .to_string();
+            return Err(ConnectError::Tcp {
+                addr: addr.to_string(),
+                detail,
+            });
+        }
+        Ok(Client {
+            reader,
+            partial: Vec::new(),
+            next_id: 1,
+            events: VecDeque::new(),
+            legacy: true,
         })
     }
 
@@ -227,6 +385,31 @@ impl Client {
         };
         let deadline = timeout.map(|limit| Instant::now() + limit);
 
+        if self.legacy {
+            let mut request = json!({"method": method});
+            if let Some(params) = params {
+                request["params"] = params;
+            }
+            let mut line = request.to_string().into_bytes();
+            line.push(b'\n');
+            self.reader
+                .get_mut()
+                .write_all(&line)
+                .and_then(|()| self.reader.get_mut().flush())
+                .map_err(|error| RpcFailure::ConnectionLost(error.to_string()))?;
+            loop {
+                let line = match self.read_line(deadline) {
+                    Ok(line) => line,
+                    Err(ReadStop::TimedOut) => return Err(timed_out()),
+                    Err(ReadStop::Lost(detail)) => return Err(RpcFailure::ConnectionLost(detail)),
+                };
+                let Some(message) = parse_line(&line)? else {
+                    continue;
+                };
+                return legacy_answer(message);
+            }
+        }
+
         let id = self.next_id;
         self.next_id += 1;
         let mut request = json!({"jsonrpc": "2.0", "id": id, "method": method});
@@ -236,12 +419,16 @@ impl Client {
         let mut line = request.to_string().into_bytes();
         line.push(b'\n');
 
-        let stream = self.reader.get_ref();
-        stream
+        self.reader
+            .get_mut()
             .set_write_timeout(timeout.filter(|limit| !limit.is_zero()))
             .map_err(|error| RpcFailure::ConnectionLost(error.to_string()))?;
-        let mut writer: &UnixStream = stream;
-        if let Err(error) = writer.write_all(&line).and_then(|()| writer.flush()) {
+        if let Err(error) = self
+            .reader
+            .get_mut()
+            .write_all(&line)
+            .and_then(|()| self.reader.get_mut().flush())
+        {
             return Err(match error.kind() {
                 ErrorKind::WouldBlock | ErrorKind::TimedOut => timed_out(),
                 _ => RpcFailure::ConnectionLost(format!("could not send the request: {error}")),
@@ -276,6 +463,11 @@ impl Client {
     /// Waits for the next event and returns its `params`. Blocks without limit; fails when the
     /// app closes the connection.
     pub fn next_event(&mut self) -> Result<Value, RpcFailure> {
+        if self.legacy {
+            return Err(RpcFailure::ConnectionLost(
+                "events are not supported by Dōri's TCP control server".to_string(),
+            ));
+        }
         loop {
             if let Some(event) = self.events.pop_front() {
                 return Ok(event);
@@ -364,6 +556,30 @@ fn parse_line(line: &[u8]) -> Result<Option<Value>, RpcFailure> {
     serde_json::from_slice(line).map(Some).map_err(|error| {
         RpcFailure::ConnectionLost(format!("Dōri sent a line that is not JSON: {error}"))
     })
+}
+
+/// Splits a legacy `{"ok": ...}` control-server answer into its result or its error.
+fn legacy_answer(mut message: Value) -> Result<Value, RpcFailure> {
+    if message.get("ok").and_then(Value::as_bool) == Some(false) {
+        let error = message
+            .get("error")
+            .cloned()
+            .unwrap_or_else(|| Value::String("the app gave no message".into()));
+        let text = error
+            .as_str()
+            .map(str::to_string)
+            .unwrap_or_else(|| error.to_string());
+        return Err(RpcFailure::App(AppError {
+            number: -32000,
+            code: "failed".to_string(),
+            message: text,
+            error,
+        }));
+    }
+    if let Some(object) = message.as_object_mut() {
+        object.remove("ok");
+    }
+    Ok(message)
 }
 
 /// Splits an answer into its result or its error.

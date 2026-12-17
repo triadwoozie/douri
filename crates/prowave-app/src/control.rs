@@ -24,6 +24,15 @@ use std::sync::mpsc::{self, Receiver, Sender};
 pub const TOKEN_FILE_ENV: &str = "DOURI_CONTROL_TOKEN_FILE";
 pub const TOKEN_FILE_NAME: &str = "control-token";
 pub const AUTH_PREFIX: &str = "auth ";
+/// Set to a non-empty value other than `0` to keep `--control <port>` from opening its port.
+pub const OFF_ENV: &str = "DOURI_NO_CONTROL";
+
+/// Whether the control server was turned off by the environment.
+pub fn disabled() -> bool {
+    ["DOURI_NO_CONTROL", "PROWAVE_NO_CONTROL"]
+        .iter()
+        .any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty() && v != "0"))
+}
 
 pub fn requested_port(args: &[OsString]) -> Option<u16> {
     let mut it = args.iter();
@@ -305,8 +314,75 @@ fn dispatch(
             let _ = stx;
             Some(json!({"ok": false, "error": "use screenshot_with_reply"}))
         }
+        "state.get" => Some(crate::mcp_server::McpEngine::snapshot_project_state(p)),
+        "rpc.describe" => Some(rpc_describe(params)),
+        "midi.inputs" | "midi.outputs" | "debug.info" | "debug.log" => {
+            Some(mcp_op(method, params, p, s))
+        }
+        "track.midi" => Some(mcp_op("tracks.midi", params, p, s)),
+        "track.set_midi_input" => Some(mcp_op("tracks.set_midi_input", params, p, s)),
+        "track.set_midi_outputs" => Some(mcp_op("tracks.set_midi_outputs", params, p, s)),
         _ => Some(json!({"ok": false, "error": format!("unknown method: {method}")})),
     }
+}
+
+fn mcp_op(op: &str, params: Value, p: &mut Project, s: &mut UiState) -> Value {
+    match crate::mcp_server::McpEngine::execute_daw_op(op, params, p, s, None) {
+        Ok(value) => {
+            let mut out = match value {
+                Value::Object(map) => Value::Object(map),
+                other => json!({ "result": other }),
+            };
+            if let Some(obj) = out.as_object_mut() {
+                obj.insert("ok".into(), Value::Bool(true));
+            }
+            out
+        }
+        Err(error) => json!({ "ok": false, "error": error }),
+    }
+}
+
+fn rpc_describe(params: Value) -> Value {
+    let method = params.get("method").and_then(Value::as_str);
+    let p = |name: &str, ty: &str, required: bool, description: &str| {
+        json!({
+            "name": name,
+            "type": ty,
+            "required": required,
+            "description": description,
+        })
+    };
+    let all = vec![
+        json!({"name": "rpc.describe", "group": "rpc", "summary": "List the control methods.", "changes_project": false, "params": [p("method", "string", false, "Only this method.")], "result": "The method list."}),
+        json!({"name": "state.get", "group": "state", "summary": "Read the project and transport state.", "changes_project": false, "params": [], "result": "Project snapshot."}),
+        json!({"name": "ui.inspect", "group": "ui", "summary": "Read visible panels and transport state.", "changes_project": false, "params": [], "result": "UI and transport state."}),
+        json!({"name": "execute", "group": "mcp", "summary": "Call a Dōri MCP tool.", "changes_project": true, "params": [p("name", "string", true, "MCP tool name."), p("arguments", "object", false, "Tool arguments.")], "result": "JSON-RPC response."}),
+        json!({"name": "ui.screenshot", "group": "ui", "summary": "Capture a PNG screenshot.", "changes_project": false, "params": [p("path", "string", false, "Destination file.")], "result": "Path or base64 PNG."}),
+        json!({"name": "transport.play", "group": "transport", "summary": "Start playback.", "changes_project": false, "params": [], "result": "Transport state."}),
+        json!({"name": "transport.stop", "group": "transport", "summary": "Stop playback.", "changes_project": false, "params": [], "result": "Transport state."}),
+        json!({"name": "transport.record", "group": "transport", "summary": "Toggle recording.", "changes_project": false, "params": [], "result": "Transport state."}),
+        json!({"name": "transport.cycle", "group": "transport", "summary": "Toggle cycle.", "changes_project": false, "params": [], "result": "Transport state."}),
+        json!({"name": "app.quit", "group": "app", "summary": "Close the app.", "changes_project": false, "params": [], "result": "ok."}),
+        json!({"name": "midi.inputs", "group": "midi", "summary": "List MIDI input ports and tracks listening to them.", "changes_project": false, "params": [], "result": "Inputs and project input."}),
+        json!({"name": "midi.outputs", "group": "midi", "summary": "List MIDI output ports and tracks sending to them.", "changes_project": false, "params": [], "result": "Outputs."}),
+        json!({"name": "track.midi", "group": "midi", "summary": "Read a track's MIDI routing.", "changes_project": false, "params": [p("track_index", "integer", true, "Track index.")], "result": "Track MIDI routing."}),
+        json!({"name": "track.set_midi_input", "group": "midi", "summary": "Set a track's MIDI input port and channel.", "changes_project": true, "params": [p("track_index", "integer", true, "Track index."), p("port", "string", false, "Input port name, or \"all\"."), p("channel", "integer", false, "1-16, or 0 for all.")], "result": "Track MIDI routing."}),
+        json!({"name": "track.set_midi_outputs", "group": "midi", "summary": "Set an External MIDI track's output destination.", "changes_project": true, "params": [p("track_index", "integer", true, "Track index."), p("outputs", "array", true, "List of {port, channel}.")], "result": "Track MIDI routing."}),
+        json!({"name": "debug.info", "group": "debug", "summary": "Read app, machine, MIDI, plugin, and project diagnostics.", "changes_project": false, "params": [], "result": "Diagnostics facts."}),
+        json!({"name": "debug.log", "group": "debug", "summary": "Read the last lines of the log file.", "changes_project": false, "params": [p("lines", "integer", false, "How many lines (default 200)."), p("level", "string", false, "info, warn, or error."), p("area", "string", false, "Filter text.")], "result": "Log file path and lines."}),
+    ];
+    let methods: Vec<Value> = all
+        .into_iter()
+        .filter(|m| method.map_or(true, |want| m["name"].as_str() == Some(want)))
+        .collect();
+    json!({
+        "protocol": 1,
+        "app": crate::APP_NAME,
+        "version": env!("CARGO_PKG_VERSION"),
+        "commit": "",
+        "methods": methods,
+        "errors": [],
+    })
 }
 
 impl ControlServer {

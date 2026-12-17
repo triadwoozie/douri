@@ -26,7 +26,7 @@ use std::time::Duration;
 use base64::Engine;
 use serde_json::{json, Map, Value};
 
-use crate::client::{Client, RpcFailure};
+use crate::client::{Client, RpcFailure, Target};
 use crate::methods::{self, Method};
 
 /// The protocol version served in the per-request form.
@@ -81,7 +81,7 @@ enum Era {
 
 /// The MCP server's state.
 pub struct Server {
-    socket: PathBuf,
+    target: Target,
     /// Time limit for one call to the app. `None` waits without limit.
     timeout: Option<Duration>,
     /// The connection to the app, opened on first use and kept.
@@ -95,9 +95,14 @@ pub struct Server {
 
 /// Runs the server until stdin closes. Returns the process exit code.
 pub fn run(socket: PathBuf, timeout: Option<Duration>) -> i32 {
+    run_target(Target::socket(socket), timeout)
+}
+
+/// Runs the server against a Unix socket or a TCP control port.
+pub fn run_target(target: Target, timeout: Option<Duration>) -> i32 {
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
-    let mut server = Server::new(socket, timeout);
+    let mut server = Server::new_with_target(target, timeout);
     let mut line = Vec::new();
     loop {
         line.clear();
@@ -155,8 +160,12 @@ fn pretty(value: &Value) -> String {
 
 impl Server {
     pub fn new(socket: PathBuf, timeout: Option<Duration>) -> Server {
+        Server::new_with_target(Target::socket(socket), timeout)
+    }
+
+    pub fn new_with_target(target: Target, timeout: Option<Duration>) -> Server {
         Server {
-            socket,
+            target,
             timeout,
             client: None,
             handshake_done: false,
@@ -534,7 +543,7 @@ impl Server {
     /// The status tool: can the app be reached, where is the socket, which version runs.
     fn status(&mut self) -> Value {
         let limit = Some(self.timeout.map_or(QUICK_TIMEOUT, |t| t.min(QUICK_TIMEOUT)));
-        let socket = self.socket.display().to_string();
+        let socket = self.target.describe();
         let report = match self.app_call("rpc.version", None, limit) {
             Ok(version) => json!({"reachable": true, "socket": socket, "version": version}),
             Err(failure) => {
@@ -558,10 +567,10 @@ impl Server {
     ) -> Result<Value, RpcFailure> {
         let mut client = match self.client.take() {
             Some(client) => client,
-            None => Client::connect(&self.socket)?,
+            None => Client::connect_target(&self.target)?,
         };
         if !client.is_alive() {
-            client = Client::connect(&self.socket)?;
+            client = Client::connect_target(&self.target)?;
         }
         let outcome = client.call(method, params, timeout);
         // Nobody reads events here; drop any that came in.

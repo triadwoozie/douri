@@ -516,7 +516,7 @@ impl McpEngine {
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "domain": { "type": "string", "description": "Optional domain name (project, transport, tracks, regions, midi, step_seq, aria, mixer, fx, plugins, export)" },
+                        "domain": { "type": "string", "description": "Optional domain name (project, transport, tracks, regions, midi, step_seq, aria, mixer, fx, plugins, export, debug)" },
                         "action": { "type": "string", "description": "Optional 'domain.action' to inspect full parameter contract" }
                     }
                 }
@@ -1613,6 +1613,9 @@ impl McpEngine {
             ActionDoc { domain: "tracks", action: "mute", summary: "Set track mute", params: "{track_index: int, mute: bool}", example: "{\"track_index\":0,\"mute\":true}" },
             ActionDoc { domain: "tracks", action: "solo", summary: "Set track solo", params: "{track_index: int, solo: bool}", example: "{\"track_index\":0,\"solo\":true}" },
             ActionDoc { domain: "tracks", action: "arm", summary: "Set track record arm", params: "{track_index: int, arm: bool}", example: "{\"track_index\":0,\"arm\":true}" },
+            ActionDoc { domain: "tracks", action: "midi", summary: "Read track MIDI routing", params: "{track_index: int}", example: "{\"track_index\":0}" },
+            ActionDoc { domain: "tracks", action: "set_midi_input", summary: "Set track MIDI input port/channel", params: "{track_index: int, port?: string, channel?: int}", example: "{\"track_index\":0,\"port\":\"Keys\",\"channel\":1}" },
+            ActionDoc { domain: "tracks", action: "set_midi_outputs", summary: "Set External MIDI track output destination", params: "{track_index: int, outputs: [{port: string, channel?: int}]}", example: "{\"track_index\":2,\"outputs\":[{\"port\":\"Synth\",\"channel\":1}]}" },
             ActionDoc { domain: "regions", action: "list", summary: "List regions on a track", params: "{track_index: int}", example: "{\"track_index\":0}" },
             ActionDoc { domain: "regions", action: "create_midi", summary: "Create MIDI region with notes", params: "{track_index: int, name?: string, start_bar?: number, len_bars?: number, notes?: [{pitch,start,len,vel,lyric?}]}", example: "{\"track_index\":0,\"start_bar\":1,\"len_bars\":2,\"notes\":[{\"pitch\":60,\"start\":0,\"len\":0.5,\"vel\":100}]}" },
             ActionDoc { domain: "regions", action: "delete", summary: "Delete region", params: "{track_index: int, region_index: int}", example: "{\"track_index\":0,\"region_index\":0}" },
@@ -1622,6 +1625,10 @@ impl McpEngine {
             ActionDoc { domain: "midi", action: "add_notes", summary: "Append notes to region", params: "{track_index: int, region_index: int, notes: [{pitch: int, start: number, len: number, vel?: int, lyric?: string}]}", example: "{\"track_index\":0,\"region_index\":0,\"notes\":[{\"pitch\":64,\"start\":1.0,\"len\":0.5,\"vel\":100}]}" },
             ActionDoc { domain: "midi", action: "clear_notes", summary: "Clear all notes in region", params: "{track_index: int, region_index: int}", example: "{\"track_index\":0,\"region_index\":0}" },
             ActionDoc { domain: "midi", action: "transpose", summary: "Transpose notes by semitones", params: "{track_index: int, region_index: int, semitones: int}", example: "{\"track_index\":0,\"region_index\":0,\"semitones\":12}" },
+            ActionDoc { domain: "midi", action: "inputs", summary: "List MIDI input ports and the tracks listening to them", params: "{}", example: "{}" },
+            ActionDoc { domain: "midi", action: "outputs", summary: "List MIDI output ports and the External MIDI tracks sending to them", params: "{}", example: "{}" },
+            ActionDoc { domain: "debug", action: "info", summary: "Read app, MIDI/plugin counts, machine, and project diagnostics", params: "{}", example: "{}" },
+            ActionDoc { domain: "debug", action: "log", summary: "Read the last lines of the Dōri log file", params: "{lines?: int, level?: 'info'|'warn'|'error', area?: string}", example: "{\"lines\":50,\"level\":\"warn\"}" },
             ActionDoc { domain: "step_seq", action: "set_step", summary: "Toggle step on drum/pattern grid", params: "{track_index: int, region_index?: int, pad: int, step: int, on: bool, velocity?: int}", example: "{\"track_index\":0,\"pad\":0,\"step\":4,\"on\":true}" },
             ActionDoc { domain: "step_seq", action: "get_steps", summary: "Read active steps in region", params: "{track_index: int, region_index?: int}", example: "{\"track_index\":0}" },
             ActionDoc { domain: "step_seq", action: "clear", summary: "Clear all step notes in region", params: "{track_index: int, region_index?: int}", example: "{\"track_index\":0}" },
@@ -1689,6 +1696,7 @@ impl McpEngine {
             "fx",
             "plugins",
             "export",
+            "debug",
         ] {
             let list: Vec<&str> = REGISTRY
                 .iter()
@@ -1741,7 +1749,243 @@ impl McpEngine {
         })
     }
 
-    fn execute_daw_op(
+    fn kind_name(kind: TrackKind) -> &'static str {
+        match kind {
+            TrackKind::Instrument => "instrument",
+            TrackKind::Audio => "audio",
+            TrackKind::Drummer => "drummer",
+            TrackKind::Aria => "aria",
+            TrackKind::Bus => "bus",
+            TrackKind::Output => "output",
+            TrackKind::Aux => "aux",
+            TrackKind::Folder => "folder",
+            TrackKind::Vca => "vca",
+            TrackKind::ExternalMidi => "external_midi",
+        }
+    }
+
+    fn holds_midi(t: &Track) -> bool {
+        matches!(
+            t.kind,
+            TrackKind::Instrument | TrackKind::Drummer | TrackKind::Aria | TrackKind::ExternalMidi
+        )
+    }
+
+    fn midi_track_index(p: &Project, args: &Value) -> Result<usize, String> {
+        if let Some(v) = args.get("track_index") {
+            let n = v
+                .as_u64()
+                .ok_or("track_index must be a non-negative integer")? as usize;
+            if n < p.tracks.len() {
+                return Ok(n);
+            }
+            return Err(format!("Track index {n} out of range"));
+        }
+        if let Some(v) = args.get("track") {
+            if let Some(n) = v.as_u64() {
+                if n >= 1 && (n as usize) <= p.tracks.len() {
+                    return Ok(n as usize - 1);
+                }
+                return Err(format!("There is no track number {n}"));
+            }
+            if let Some(name) = v.as_str() {
+                let exact: Vec<usize> = p
+                    .tracks
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, t)| t.name == name)
+                    .map(|(i, _)| i)
+                    .collect();
+                return match exact.as_slice() {
+                    [i] => Ok(*i),
+                    [] => Err(format!("There is no track named \"{name}\"")),
+                    many => Err(format!(
+                        "{} tracks are named \"{name}\"; use track_index",
+                        many.len()
+                    )),
+                };
+            }
+        }
+        Err("Missing track_index".to_string())
+    }
+
+    fn midi_track_json(p: &Project, s: &UiState, ti: usize) -> Value {
+        let t = &p.tracks[ti];
+        let connected = t
+            .midi_in_port
+            .as_ref()
+            .map(|port| crate::mtc_in::ports().contains(port));
+        let open = t.midi_in_port.as_deref().is_some_and(|port| {
+            s.active_midi_device.as_deref() == Some(port)
+                || p.mtc_in.as_deref() == Some(port)
+                || p.midi_clock_in.as_deref() == Some(port)
+        });
+        let mut out = json!({
+            "track_index": ti,
+            "name": t.name,
+            "kind": Self::kind_name(t.kind),
+            "input": {
+                "port": t.midi_in_port,
+                "channel": t.midi_in_channel.unwrap_or(0),
+                "connected": connected,
+                "open": open,
+            },
+        });
+        if t.kind == TrackKind::ExternalMidi {
+            let outputs: Vec<Value> = t
+                .midi_port
+                .iter()
+                .map(|port| json!({"port": port, "channel": t.midi_channel}))
+                .collect();
+            out["outputs"] = json!(outputs);
+        }
+        out
+    }
+
+    fn midi_inputs_json(p: &Project, s: &UiState) -> Value {
+        let connected = crate::mtc_in::ports();
+        let mut names = connected.clone();
+        for name in p
+            .tracks
+            .iter()
+            .filter_map(|t| t.midi_in_port.as_ref())
+            .chain(p.midi_in_port.iter())
+        {
+            if !names.contains(name) {
+                names.push(name.clone());
+            }
+        }
+        let inputs: Vec<Value> = names
+            .iter()
+            .map(|name| {
+                let tracks: Vec<usize> = p
+                    .tracks
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, t)| {
+                        Self::holds_midi(t) && t.midi_in_port.as_deref() == Some(name.as_str())
+                    })
+                    .map(|(i, _)| i)
+                    .collect();
+                let open = s.active_midi_device.as_deref() == Some(name.as_str())
+                    || p.mtc_in.as_deref() == Some(name.as_str())
+                    || p.midi_clock_in.as_deref() == Some(name.as_str());
+                json!({
+                    "name": name,
+                    "connected": connected.contains(name),
+                    "open": open,
+                    "tracks": tracks,
+                })
+            })
+            .collect();
+        json!({ "inputs": inputs, "project_input": p.midi_in_port })
+    }
+
+    fn midi_outputs_json(p: &Project) -> Value {
+        let connected = crate::midi_out::ports();
+        let mut names = connected.clone();
+        for t in &p.tracks {
+            if t.kind != TrackKind::ExternalMidi {
+                continue;
+            }
+            if let Some(port) = &t.midi_port {
+                if !names.contains(port) {
+                    names.push(port.clone());
+                }
+            }
+        }
+        let outputs: Vec<Value> = names
+            .iter()
+            .map(|name| {
+                let tracks: Vec<usize> = p
+                    .tracks
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, t)| {
+                        t.kind == TrackKind::ExternalMidi
+                            && t.midi_port.as_deref() == Some(name.as_str())
+                    })
+                    .map(|(i, _)| i)
+                    .collect();
+                json!({
+                    "name": name,
+                    "connected": connected.contains(name),
+                    "tracks": tracks,
+                })
+            })
+            .collect();
+        json!({ "outputs": outputs })
+    }
+
+    fn midi_port_param(v: &Value, allow_all: bool) -> Result<Option<String>, String> {
+        match v {
+            Value::Null => Ok(None),
+            Value::String(s) if s.is_empty() || (allow_all && s.eq_ignore_ascii_case("all")) => {
+                Ok(None)
+            }
+            Value::String(s) if s.chars().count() <= 128 => Ok(Some(s.clone())),
+            _ => Err("`port` is a port's name (at most 128 characters), or \"all\"".to_string()),
+        }
+    }
+
+    fn midi_channel_param(v: &Value, allow_all: bool) -> Result<Option<u8>, String> {
+        let n = match v {
+            Value::String(s) if allow_all && s.eq_ignore_ascii_case("all") => Some(0),
+            other => other
+                .as_f64()
+                .filter(|f| f.fract() == 0.0)
+                .map(|f| f as i64),
+        };
+        let lowest = if allow_all { 0 } else { 1 };
+        match n {
+            Some(n) if (lowest..=16).contains(&n) => Ok(if n == 0 { None } else { Some(n as u8) }),
+            _ => Err(if allow_all {
+                "`channel` is a channel from 1 to 16, or 0 or \"all\" for every channel".to_string()
+            } else {
+                "`channel` is a channel from 1 to 16".to_string()
+            }),
+        }
+    }
+
+    fn debug_info_json(p: &Project, s: &UiState) -> Value {
+        let machine = crate::diagnostics::Machine::probe();
+        let instruments = crate::hosted_plugins::catalog_instruments().len();
+        let effects = crate::hosted_plugins::catalog_effects().len();
+        json!({
+            "app": {
+                "name": crate::APP_NAME,
+                "version": env!("CARGO_PKG_VERSION"),
+                "os": std::env::consts::OS,
+                "pid": std::process::id(),
+                "log": crate::logging::file_path().map(|p| p.display().to_string()),
+            },
+            "audio": Value::Null,
+            "midi": {
+                "inputs": crate::mtc_in::ports(),
+                "active_input": s.active_midi_device,
+                "outputs": crate::midi_out::ports(),
+            },
+            "plugins": {
+                "instruments": instruments,
+                "effects": effects,
+            },
+            "machine": {
+                "os": machine.os,
+                "kernel": machine.kernel,
+                "cpu": machine.cpu,
+                "cores": machine.cores,
+            },
+            "project": {
+                "name": p.name,
+                "tracks": p.tracks.len(),
+                "tempo": p.tempo,
+                "playing": p.playing,
+                "recording": p.recording,
+            },
+        })
+    }
+
+    pub fn execute_daw_op(
         op: &str,
         args: Value,
         p: &mut Project,
@@ -1847,6 +2091,131 @@ impl McpEngine {
                 let trk = p.tracks.get_mut(ti).ok_or("Track out of range")?;
                 trk.rec = arm;
                 Ok(json!({ "track_index": ti, "arm": trk.rec }))
+            }
+            "midi.inputs" => Ok(Self::midi_inputs_json(p, s)),
+            "midi.outputs" => Ok(Self::midi_outputs_json(p)),
+            "tracks.midi" | "track.midi" => {
+                let ti = Self::midi_track_index(p, &args)?;
+                if !Self::holds_midi(&p.tracks[ti]) {
+                    return Err(format!(
+                        "Track \"{}\" has no MIDI input: it is not an instrument or External MIDI track",
+                        p.tracks[ti].name
+                    ));
+                }
+                Ok(Self::midi_track_json(p, s, ti))
+            }
+            "tracks.set_midi_input" | "track.set_midi_input" => {
+                let ti = Self::midi_track_index(p, &args)?;
+                if !Self::holds_midi(&p.tracks[ti]) {
+                    return Err(format!(
+                        "Track \"{}\" has no MIDI input: it is not an instrument or External MIDI track",
+                        p.tracks[ti].name
+                    ));
+                }
+                let port = args
+                    .get("port")
+                    .map(|v| Self::midi_port_param(v, true))
+                    .transpose()?;
+                let channel = args
+                    .get("channel")
+                    .map(|v| Self::midi_channel_param(v, true))
+                    .transpose()?;
+                let t = &mut p.tracks[ti];
+                if let Some(port) = port {
+                    t.midi_in_port = port;
+                }
+                if let Some(channel) = channel {
+                    t.midi_in_channel = channel;
+                }
+                Ok(Self::midi_track_json(p, s, ti))
+            }
+            "tracks.set_midi_outputs" | "track.set_midi_outputs" => {
+                let ti = Self::midi_track_index(p, &args)?;
+                if p.tracks[ti].kind != TrackKind::ExternalMidi {
+                    return Err(format!(
+                        "Track \"{}\" is not an External MIDI track: it sends no MIDI",
+                        p.tracks[ti].name
+                    ));
+                }
+                let list = args
+                    .get("outputs")
+                    .and_then(Value::as_array)
+                    .ok_or("`outputs` is needed: a list of {port, channel} ([] for none)")?;
+                if list.len() > 1 {
+                    return Err(format!(
+                        "Dōri External MIDI tracks support one destination; got {}",
+                        list.len()
+                    ));
+                }
+                let mut dest = None;
+                if let Some(item) = list.first() {
+                    let port = match item.get("port") {
+                        Some(Value::String(s)) if !s.is_empty() && s.chars().count() <= 128 => {
+                            s.clone()
+                        }
+                        _ => {
+                            return Err(
+                                "Every destination needs `port`: an output port's name".to_string()
+                            )
+                        }
+                    };
+                    let channel = match item.get("channel") {
+                        Some(v) => Self::midi_channel_param(v, false)?
+                            .ok_or("`channel` is a channel from 1 to 16")?,
+                        None => 1,
+                    };
+                    dest = Some((port, channel));
+                }
+                let t = &mut p.tracks[ti];
+                match dest {
+                    Some((port, channel)) => {
+                        t.midi_port = Some(port);
+                        t.midi_channel = channel;
+                    }
+                    None => t.midi_port = None,
+                }
+                Ok(Self::midi_track_json(p, s, ti))
+            }
+            "debug.info" => Ok(Self::debug_info_json(p, s)),
+            "debug.log" => {
+                let count = args
+                    .get("lines")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(200)
+                    .clamp(1, 5000) as usize;
+                let level = args
+                    .get("level")
+                    .and_then(Value::as_str)
+                    .map(|v| v.to_ascii_lowercase());
+                let area = args
+                    .get("area")
+                    .and_then(Value::as_str)
+                    .map(|v| v.to_ascii_lowercase());
+                let mut lines = crate::logging::tail(usize::MAX);
+                if let Some(level) = level.as_deref() {
+                    let want_warn = matches!(level, "warn" | "warning");
+                    let want_error = level == "error";
+                    lines.retain(|line| {
+                        let upper = line.to_ascii_uppercase();
+                        if want_error {
+                            upper.contains(" ERROR ")
+                        } else if want_warn {
+                            upper.contains(" WARN ") || upper.contains(" ERROR ")
+                        } else {
+                            true
+                        }
+                    });
+                }
+                if let Some(area) = area.as_deref() {
+                    lines.retain(|line| line.to_ascii_lowercase().contains(area));
+                }
+                let start = lines.len().saturating_sub(count);
+                let lines: Vec<String> = lines[start..].to_vec();
+                Ok(json!({
+                    "file": crate::logging::file_path().map(|p| p.display().to_string()),
+                    "count": lines.len(),
+                    "lines": lines,
+                }))
             }
             "regions.list" => {
                 let ti = args["track_index"].as_u64().ok_or("Missing track_index")? as usize;

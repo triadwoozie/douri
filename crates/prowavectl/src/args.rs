@@ -11,15 +11,17 @@ pub const DEFAULT_TIMEOUT_SECS: f64 = 120.0;
 
 /// Environment variable that overrides the default socket path (the `--socket` flag wins).
 pub const SOCKET_ENV: &str = "PROWAVE_CONTROL_SOCKET";
+/// Environment variable naming the file that holds Dōri's control token (`--token-file` wins).
+pub const TOKEN_FILE_ENV: &str = "DOURI_CONTROL_TOKEN_FILE";
 
 /// The socket path below the home folder.
-const SOCKET_SUFFIX: &str = "Library/Application Support/prowave-mac/control.sock";
+const SOCKET_SUFFIX: &str = ".config/douri/control.sock";
 
 pub const HELP: &str = "\
 prowavectl: command-line client and MCP server for Dōri's control API.
 
 Usage:
-  prowavectl [--socket PATH] [--timeout SECONDS] <command>
+  prowavectl [--tcp HOST:PORT --token-file PATH] [--socket PATH] [--timeout SECONDS] <command>
 
 Commands:
   methods                      list every control method, grouped
@@ -32,8 +34,11 @@ Commands:
   --version                    show the version
 
 Options:
-  --socket PATH                control socket (default: $PROWAVE_CONTROL_SOCKET, else
-                               ~/Library/Application Support/prowave-mac/control.sock)
+  --tcp HOST:PORT              connect to Dōri's --control <port> TCP server (cross-platform)
+  --token-file PATH            file with Dōri's control token (default: $DOURI_CONTROL_TOKEN_FILE,
+                               else the config folder's douri/control-token)
+  --socket PATH                Unix control socket (default: $PROWAVE_CONTROL_SOCKET, else
+                               ~/.config/douri/control.sock)
   --timeout SECONDS            wait this long for an answer (default 120, 0 = no limit)
 
 Exit codes:
@@ -69,6 +74,10 @@ pub enum Command {
 pub struct Invocation {
     /// Value of `--socket`, if given.
     pub socket: Option<String>,
+    /// Value of `--tcp HOST:PORT`, if given.
+    pub tcp: Option<String>,
+    /// Value of `--token-file`, if given.
+    pub token_file: Option<String>,
     /// `None` means wait without limit.
     pub timeout: Option<Duration>,
     pub command: Command,
@@ -77,6 +86,8 @@ pub struct Invocation {
 /// Parses the arguments after the program name. The error is a one-line usage message.
 pub fn parse(args: &[String]) -> Result<Invocation, String> {
     let mut socket = None;
+    let mut tcp = None;
+    let mut token_file = None;
     let mut timeout = parse_timeout(&DEFAULT_TIMEOUT_SECS.to_string())?;
     let mut positional: Vec<&str> = Vec::new();
     let mut special = None;
@@ -89,7 +100,8 @@ pub fn parse(args: &[String]) -> Result<Invocation, String> {
             special = Some(Command::Help);
         } else if arg == "--version" || arg == "-V" {
             special.get_or_insert(Command::Version);
-        } else if arg == "--socket" || arg == "--timeout" {
+        } else if arg == "--socket" || arg == "--timeout" || arg == "--tcp" || arg == "--token-file"
+        {
             let value = args
                 .get(i)
                 .ok_or_else(|| format!("{arg} needs a value"))?
@@ -97,11 +109,19 @@ pub fn parse(args: &[String]) -> Result<Invocation, String> {
             i += 1;
             if arg == "--socket" {
                 socket = Some(non_empty_socket(value)?);
+            } else if arg == "--tcp" {
+                tcp = Some(non_empty_socket(value)?);
+            } else if arg == "--token-file" {
+                token_file = Some(non_empty_socket(value)?);
             } else {
                 timeout = parse_timeout(value)?;
             }
         } else if let Some(value) = arg.strip_prefix("--socket=") {
             socket = Some(non_empty_socket(value)?);
+        } else if let Some(value) = arg.strip_prefix("--tcp=") {
+            tcp = Some(non_empty_socket(value)?);
+        } else if let Some(value) = arg.strip_prefix("--token-file=") {
+            token_file = Some(non_empty_socket(value)?);
         } else if let Some(value) = arg.strip_prefix("--timeout=") {
             timeout = parse_timeout(value)?;
         } else if arg.starts_with('-') && arg != "-" {
@@ -117,6 +137,8 @@ pub fn parse(args: &[String]) -> Result<Invocation, String> {
     };
     Ok(Invocation {
         socket,
+        tcp,
+        token_file,
         timeout,
         command,
     })
@@ -218,6 +240,29 @@ pub fn resolve_socket(
             "cannot find the control socket: HOME is not set; pass --socket PATH or set {SOCKET_ENV}"
         )),
     }
+}
+
+/// Picks the control token file when no flag or environment variable names one:
+/// `%APPDATA%\douri\control-token` on Windows, else `$XDG_CONFIG_HOME/douri/control-token`
+/// or `~/.config/douri/control-token`.
+pub fn default_token_path(
+    appdata: Option<&OsStr>,
+    xdg: Option<&OsStr>,
+    home: Option<&OsStr>,
+) -> Option<PathBuf> {
+    fn non_empty(v: Option<&OsStr>) -> Option<&OsStr> {
+        match v {
+            Some(s) if !s.is_empty() => Some(s),
+            _ => None,
+        }
+    }
+    if cfg!(windows) {
+        return non_empty(appdata).map(|a| PathBuf::from(a).join("douri").join("control-token"));
+    }
+    let base = non_empty(xdg)
+        .map(PathBuf::from)
+        .or_else(|| non_empty(home).map(|h| PathBuf::from(h).join(".config")));
+    base.map(|b| b.join("douri").join("control-token"))
 }
 
 #[cfg(test)]
@@ -360,11 +405,11 @@ mod tests {
         );
         assert_eq!(
             resolve_socket(None, None, home).unwrap(),
-            PathBuf::from("/Users/someone/Library/Application Support/prowave-mac/control.sock")
+            PathBuf::from("/Users/someone/.config/douri/control.sock")
         );
         assert_eq!(
             resolve_socket(None, Some(OsStr::new("")), home).unwrap(),
-            PathBuf::from("/Users/someone/Library/Application Support/prowave-mac/control.sock")
+            PathBuf::from("/Users/someone/.config/douri/control.sock")
         );
         assert!(resolve_socket(None, None, None).is_err());
         assert!(resolve_socket(None, None, Some(OsStr::new(""))).is_err());

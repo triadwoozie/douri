@@ -175,6 +175,27 @@ pub fn report_audio_thread() {
     }
 }
 
+/// The active log file, `<config folder>/douri/logs/douri.log`.
+pub fn file_path() -> Option<PathBuf> {
+    crate::recent_files::config_dir().map(|d| d.join(LOG_DIR).join(LOG_FILE))
+}
+
+/// The last `max_lines` lines of the active log file, oldest first.
+pub fn tail(max_lines: usize) -> Vec<String> {
+    let Some(path) = file_path() else {
+        return Vec::new();
+    };
+    let Ok(text) = fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let all: Vec<&str> = text.lines().collect();
+    let start = all.len().saturating_sub(max_lines);
+    all[start..]
+        .iter()
+        .map(|line| (*line).to_string())
+        .collect()
+}
+
 /// Rotates `logs/douri.log` -> `douri.1.log` -> `douri.2.log` inside `settings_dir`.
 pub fn rotate_and_open(settings_dir: &Path) -> Result<(PathBuf, File), std::io::Error> {
     let dir = settings_dir.join(LOG_DIR);

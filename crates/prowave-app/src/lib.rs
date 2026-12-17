@@ -4007,6 +4007,7 @@ pub fn run() -> eframe::Result {
                 .is_none()
                 .then(|| control::requested_port(&args))
                 .flatten()
+                .filter(|_| !control::disabled())
                 .and_then(
                     |port| match control::ControlServer::start(port, cc.egui_ctx.clone()) {
                         Ok(srv) => Some(srv),
