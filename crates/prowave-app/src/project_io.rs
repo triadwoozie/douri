@@ -255,6 +255,9 @@ fn is_hosted_doc(d: &prowave_project::PluginDoc) -> bool {
 fn hosted_from_doc(d: &prowave_project::PluginDoc, bypass: bool) -> Option<crate::model::Insert> {
     let format = crate::hosted_plugins::Format::from_name(&d.format)?;
     let info = crate::hosted_plugins::find(format, &d.id).unwrap_or_else(|| {
+        // Not in the catalog (yet): keep the file's format unless the id cannot be one of
+        // that format, as a project saved from a damaged plug-in cache can claim.
+        let format = crate::hosted_plugins::format_for_id(format, &d.id);
         crate::hosted_plugins::PluginInfo {
             format,
             id: d.id.clone(),
@@ -278,6 +281,8 @@ fn hosted_instrument_of(t: &TrackDoc) -> u32 {
         return 0;
     };
     let info = crate::hosted_plugins::find(format, &d.id).unwrap_or_else(|| {
+        // Not in the catalog (yet): repair a format the id's shape cannot belong to.
+        let format = crate::hosted_plugins::format_for_id(format, &d.id);
         crate::hosted_plugins::PluginInfo {
             format,
             id: d.id.clone(),

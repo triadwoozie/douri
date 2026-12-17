@@ -455,7 +455,12 @@ impl Remote {
             .arg(info.category.name())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            // Silent by default; PROWAVE_PLUGIN_STDERR=1 lets a plug-in process explain a crash.
+            .stderr(if std::env::var_os("PROWAVE_PLUGIN_STDERR").is_some() {
+                Stdio::inherit()
+            } else {
+                Stdio::null()
+            })
             .spawn()
             .map_err(|e| fail(&e.to_string()))?;
         let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
@@ -1107,6 +1112,9 @@ struct Server {
     window: Option<crate::mac::Window>,
     #[cfg(target_os = "linux")]
     window: Option<crate::linux::Window>,
+    /// A GtkUI editor (LV2) made its own window instead of the host's: the backend owns it.
+    #[cfg(target_os = "linux")]
+    gtk_open: bool,
     #[cfg(target_os = "windows")]
     window: Option<crate::windows::Window>,
 }
@@ -1202,7 +1210,24 @@ impl Server {
         let Some(local) = self.instance.local().cloned() else {
             return;
         };
+        // A GtkUI (LV2) makes its own top-level window: no host X11 window.
+        if !open && self.gtk_open {
+            local.backend().main_editor_close();
+            self.gtk_open = false;
+            self.out.line("e\teditor\t0");
+            return;
+        }
         if open {
+            if local.backend().main_editor_is_gtk() {
+                if !self.gtk_open {
+                    if local.backend().main_editor_open_gtk(title).is_none() {
+                        return;
+                    }
+                    self.gtk_open = true;
+                }
+                self.out.line("e\teditor\t1");
+                return;
+            }
             if self.window.is_none() {
                 let Some(mut window) = crate::linux::Window::new(&self.name) else {
                     return;
@@ -1243,6 +1268,18 @@ impl Server {
             if closed {
                 window.hide();
                 self.out.line("e\teditor\t0");
+            }
+        }
+        // A GtkUI window closes itself in its own process: forward that (and a resize
+        // the UI asked for) here, where the window's lifetime is decided.
+        #[cfg(target_os = "linux")]
+        if self.gtk_open {
+            if let Some(local) = self.instance.local() {
+                if local.backend().main_editor_gtk_closed() {
+                    self.editor(false, false, "");
+                } else if let Some(size) = local.backend().main_editor_resized() {
+                    local.backend().main_editor_gtk_resize(size);
+                }
             }
         }
         loop {
@@ -1386,6 +1423,8 @@ pub(crate) fn serve(args: &[OsString]) -> ! {
         window: None,
         #[cfg(target_os = "linux")]
         window: None,
+        #[cfg(target_os = "linux")]
+        gtk_open: false,
         #[cfg(target_os = "windows")]
         window: None,
     };

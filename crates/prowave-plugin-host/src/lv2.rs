@@ -248,7 +248,7 @@ impl PortBuffer {
         } else {
             std::mem::size_of_val(&sequence.body) as u32
         };
-        sequence.body.unit = 0; // frames in an audio run
+        sequence.body.unit = urid(c"http://lv2plug.in/ns/ext/time#frames");
         sequence.body.pad = 0;
     }
 }
@@ -604,8 +604,26 @@ impl Backend for Lv2Backend {
     }
 
     fn main_editor_open(&self, parent: Ptr) -> Option<(u32, u32)> {
-        let live = ui::LiveUi::open(self, self.ui.as_ref()?, parent)?;
+        let metadata = self.ui.as_ref()?;
+        if metadata.is_gtk() {
+            return None;
+        }
+        let live = ui::LiveUi::open(self, metadata, parent)?;
         let size = self.ui_feedback.take().unwrap_or((480, 320));
+        *self.editor.borrow_mut() = Some(live);
+        Some(size)
+    }
+
+    fn main_editor_is_gtk(&self) -> bool {
+        self.ui.as_ref().is_some_and(ui::Metadata::is_gtk)
+    }
+
+    fn main_editor_open_gtk(&self, title: &str) -> Option<(u32, u32)> {
+        let metadata = self.ui.as_ref()?;
+        if !metadata.is_gtk() {
+            return None;
+        }
+        let (live, size) = ui::LiveUi::open_gtk(self, metadata, title)?;
         *self.editor.borrow_mut() = Some(live);
         Some(size)
     }
@@ -615,6 +633,17 @@ impl Backend for Lv2Backend {
     }
     fn main_editor_resized(&self) -> Option<(u32, u32)> {
         self.ui_feedback.take()
+    }
+    fn main_editor_gtk_closed(&self) -> bool {
+        self.editor
+            .borrow()
+            .as_ref()
+            .is_some_and(ui::LiveUi::gtk_closed)
+    }
+    fn main_editor_gtk_resize(&self, size: (u32, u32)) {
+        if let Some(editor) = self.editor.borrow().as_ref() {
+            editor.gtk_resize(size);
+        }
     }
     fn main_idle(&self) {
         if let Some(editor) = self.editor.borrow().as_ref() {

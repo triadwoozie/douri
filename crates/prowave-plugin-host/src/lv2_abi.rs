@@ -5,11 +5,12 @@
 use crate::Error;
 use libloading::Library;
 use lv2_sys::{LV2_Descriptor, LV2_Feature, LV2_Handle};
+use std::collections::HashSet;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::os::unix::ffi::OsStringExt;
 use std::path::Path;
 use std::ptr::{self, NonNull};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 pub(super) type Ptr = *mut c_void;
 pub(super) type ConstPtr = *const c_void;
@@ -45,7 +46,7 @@ macro_rules! lilv_api {
 
 lilv_api! {
     world_new: unsafe extern "C" fn() -> Ptr,
-    world_free: unsafe extern "C" fn(Ptr),
+    world_load_all: unsafe extern "C" fn(Ptr),
     world_load_bundle: unsafe extern "C" fn(Ptr, ConstPtr),
     world_get_all_plugins: unsafe extern "C" fn(ConstPtr) -> ConstPtr,
     plugins_begin: unsafe extern "C" fn(ConstPtr) -> Ptr,
@@ -109,6 +110,38 @@ pub(super) fn available() -> bool {
     lilv().is_ok()
 }
 
+/// One Lilv world for every LV2 plug-in and scan in this process. Creating and dropping a
+/// world per instance dlopen/dlcloses the same plug-ins repeatedly and leaves broken global
+/// state in some plug-ins (Calf Organ crashes when Calf Vinyl is later loaded from a fresh
+/// world). The world lives until the process exits; plugin and UI pointers borrowed from it
+/// remain valid for the lifetime of every loaded instance.
+struct SharedWorld {
+    raw: NonNull<c_void>,
+}
+
+// SAFETY: the world is created once and loaded under `LOADED_BUNDLES`; after loading, its
+// plugin and node collections are read-only queries on the process main thread.
+unsafe impl Send for SharedWorld {}
+unsafe impl Sync for SharedWorld {}
+
+fn shared_world() -> Result<(&'static Lilv, NonNull<c_void>), Error> {
+    static WORLD: OnceLock<Option<SharedWorld>> = OnceLock::new();
+    let api = lilv()?;
+    let world = WORLD.get_or_init(|| {
+        // SAFETY: world_new returns a fresh owned world or null.
+        let raw = NonNull::new(unsafe { (api.world_new)() })?;
+        // Load the system bundles once, so a single world serves every bundle this process
+        // opens (including siblings that share TTL data).
+        // SAFETY: `raw` is a live world.
+        unsafe { (api.world_load_all)(raw.as_ptr()) };
+        Some(SharedWorld { raw })
+    });
+    let world = world
+        .as_ref()
+        .ok_or(Error::Refused("create an LV2 world"))?;
+    Ok((api, world.raw))
+}
+
 pub(super) struct World {
     pub api: &'static Lilv,
     raw: NonNull<c_void>,
@@ -116,20 +149,17 @@ pub(super) struct World {
 
 impl World {
     pub fn for_bundle(path: &Path) -> Result<(Self, Node), Error> {
-        let api = lilv()?;
         if !path.join("manifest.ttl").is_file() {
             return Err(Error::NotAPlugin("no LV2 manifest.ttl".into()));
         }
         let canonical = path
             .canonicalize()
             .map_err(|e| Error::NotAPlugin(e.to_string()))?;
-        let mut bytes = canonical.into_os_string().into_vec();
+        let mut bytes = canonical.clone().into_os_string().into_vec();
         // Lilv requires an absolute file URI with a trailing slash.
         bytes.push(b'/');
         let path = CString::new(bytes).map_err(|e| Error::NotAPlugin(e.to_string()))?;
-        // SAFETY: world_new returns a fresh owned world or null.
-        let raw = NonNull::new(unsafe { (api.world_new)() })
-            .ok_or(Error::Refused("create an LV2 world"))?;
+        let (api, raw) = shared_world()?;
         let world = Self { api, raw };
         // SAFETY: the world and terminated path are live; a null hostname denotes a local path.
         let uri = unsafe {
@@ -139,8 +169,16 @@ impl World {
             )
         }
         .ok_or(Error::Refused("parse the LV2 bundle path"))?;
-        // SAFETY: both arguments are live and the bundle URI was made in this world.
-        unsafe { (api.world_load_bundle)(raw.as_ptr(), uri.ptr()) };
+        // Load each bundle once into the shared world. (world_load_all may already have loaded
+        // bundles on LV2_PATH; loading one explicitly is harmless and covers custom folders.)
+        static LOADED_BUNDLES: OnceLock<Mutex<HashSet<std::path::PathBuf>>> = OnceLock::new();
+        let loaded = LOADED_BUNDLES.get_or_init(|| Mutex::new(HashSet::new()));
+        let mut loaded = loaded.lock().unwrap_or_else(|e| e.into_inner());
+        if loaded.insert(canonical) {
+            // SAFETY: both arguments are live and the bundle URI was made in this world.
+            unsafe { (api.world_load_bundle)(raw.as_ptr(), uri.ptr()) };
+        }
+        drop(loaded);
         Ok((world, uri))
     }
 
@@ -158,13 +196,6 @@ impl World {
     pub fn plugins(&self) -> ConstPtr {
         // SAFETY: `raw` is a live world, which owns the returned collection.
         unsafe { (self.api.world_get_all_plugins)(self.raw.as_ptr()) }
-    }
-}
-
-impl Drop for World {
-    fn drop(&mut self) {
-        // SAFETY: this is the only owner of the world.
-        unsafe { (self.api.world_free)(self.raw.as_ptr()) }
     }
 }
 
