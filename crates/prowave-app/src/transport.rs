@@ -4,6 +4,7 @@
 //! Every icon is drawn with vector shapes here (no bitmap or font glyphs), so it renders the
 //! same on Windows, Linux and macOS.
 use crate::file_browser::Tab;
+use crate::hw;
 use crate::i18n::{tr, trf};
 use crate::project_settings::LcdMode;
 use crate::{
@@ -117,6 +118,32 @@ fn tip(resp: &egui::Response, key: &str) {
     }
     if let Some(text) = crate::tooltips::bar_tip(key) {
         resp.clone().on_hover_text(tr(text));
+    }
+}
+
+/// Accessible name for a control bar button from its tooltip key; `index` picks an item in a
+/// segmented group.
+fn accessible_label(key: &str, index: usize) -> &'static str {
+    match (key, index) {
+        ("view", 0) => tr("Library"),
+        ("view", 1) => tr("Inspector"),
+        ("view", 2) => tr("Quick Help"),
+        ("view", 3) => tr("Toolbar"),
+        ("panes", 0) => tr("Macro Controls"),
+        ("panes", 1) => tr("Mixer"),
+        ("panes", 2) => tr("Editors"),
+        ("right_panels", 0) => tr("List Editors"),
+        ("right_panels", 1) => tr("Note Pads"),
+        ("right_panels", 2) => tr("Loop Browser"),
+        ("right_panels", 3) => tr("File Browser"),
+        ("start", _) => tr("Go to Beginning"),
+        ("rew", _) => tr("Rewind"),
+        ("ffw", _) => tr("Fast Forward"),
+        ("stop", _) => tr("Stop"),
+        ("play", _) => tr("Play"),
+        ("rec", _) => tr("Record"),
+        ("cycle", _) => tr("Cycle"),
+        _ => tr("Button"),
     }
 }
 
@@ -273,7 +300,10 @@ fn segmented(
             Sense::click(),
         );
         tip(&resp, &format!("{key}{i}"));
-        if *on {
+        let label = accessible_label(key, i);
+        let selected = *on;
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
+        if selected {
             g.rect_filled(r.shrink(1.0), cr, Color32::from_rgb(0x3a, 0x3a, 0x3e));
             g.rect_stroke(
                 r.shrink(1.0),
@@ -297,12 +327,12 @@ fn segmented(
                 Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 15)),
             );
         }
-        let icon_col = if *on {
+        let icon_col = if selected {
             Color32::from_rgb(0xf5, 0xf5, 0xf7)
         } else {
             Color32::from_rgb(0x8e, 0x8e, 0x93)
         };
-        draw(g, r, icon_col, *on);
+        draw(g, r, icon_col, selected);
         if resp.clicked() {
             hit = Some(i);
         }
@@ -323,6 +353,9 @@ fn tbutton(
     let r = Rect::from_center_size(center, vec2(30.0, 26.0));
     let resp = ui.interact(r, egui::Id::unique(("control_bar", key)), Sense::click());
     tip(&resp, key);
+    let label = accessible_label(key, 0);
+    let on = active_bg.is_some();
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
     if let Some(bg) = active_bg {
         g.rect_filled(r, 6.0, bg);
         g.rect_stroke(
@@ -1370,6 +1403,11 @@ pub(crate) fn master_volume(
     if let Some(pt) = resp.interact_pointer_pos() {
         p.master_vol = ((pt.x - travel.0) / (travel.1 - travel.0)).clamp(0.0, 1.0);
     }
+    if let Some(value) =
+        hw::accessible_slider(&resp, p.master_vol, 0.0..=1.0, 0.01, tr("Master Volume"))
+    {
+        p.master_vol = value;
+    }
 
     // Track background
     g.rect_filled(track, 4.5, Color32::from_rgb(0x14, 0x14, 0x16));
@@ -1573,6 +1611,8 @@ pub fn control_bar(
             0 => {
                 let resp = ui.interact(r, egui::Id::unique(("transport", "start")), Sense::click());
                 tip(&resp, "start");
+                let label = accessible_label("start", 0);
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
                 if resp.hovered() {
                     g.rect_filled(
                         r.shrink(1.0),
@@ -1589,6 +1629,8 @@ pub fn control_bar(
             1 => {
                 let resp = ui.interact(r, egui::Id::unique(("transport", "rew")), Sense::click());
                 tip(&resp, "rew");
+                let label = accessible_label("rew", 0);
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
                 if resp.hovered() {
                     g.rect_filled(
                         r.shrink(1.0),
@@ -1611,6 +1653,8 @@ pub fn control_bar(
             2 => {
                 let resp = ui.interact(r, egui::Id::unique(("transport", "ffw")), Sense::click());
                 tip(&resp, "ffw");
+                let label = accessible_label("ffw", 0);
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
                 if resp.hovered() {
                     g.rect_filled(
                         r.shrink(1.0),
@@ -1627,6 +1671,8 @@ pub fn control_bar(
             3 => {
                 let resp = ui.interact(r, egui::Id::unique(("transport", "stop")), Sense::click());
                 tip(&resp, "stop");
+                let label = accessible_label("stop", 0);
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
                 if resp.hovered() {
                     g.rect_filled(
                         r.shrink(1.0),
@@ -1647,6 +1693,11 @@ pub fn control_bar(
             4 => {
                 let resp = ui.interact(r, egui::Id::unique(("transport", "play")), Sense::click());
                 tip(&resp, "play");
+                let label = accessible_label("play", 0);
+                let on = p.playing;
+                resp.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::Role::Button, true, on, label)
+                });
                 if p.playing {
                     g.rect_filled(r.shrink(1.0), cr, Color32::from_rgb(0x30, 0xd1, 0x58));
                     g.rect_stroke(
@@ -1726,6 +1777,11 @@ pub fn control_bar(
             5 => {
                 let resp = ui.interact(r, egui::Id::unique(("transport", "rec")), Sense::click());
                 tip(&resp, "rec");
+                let label = accessible_label("rec", 0);
+                let on = p.recording;
+                resp.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::Role::Button, true, on, label)
+                });
                 if p.recording {
                     g.rect_filled(r.shrink(1.0), cr, Color32::from_rgb(0xff, 0x45, 0x3a));
                     g.rect_stroke(
@@ -1753,6 +1809,11 @@ pub fn control_bar(
             _ => {
                 let resp = ui.interact(r, egui::Id::unique(("transport", "cycle")), Sense::click());
                 tip(&resp, "cycle");
+                let label = accessible_label("cycle", 0);
+                let on = p.cycle;
+                resp.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::Role::Button, true, on, label)
+                });
                 if p.cycle {
                     g.rect_filled(r.shrink(1.0), cr, Color32::from_rgb(0xff, 0xd6, 0x0a));
                     g.rect_stroke(

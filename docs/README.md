@@ -22,6 +22,10 @@ Dōri is a music studio for recording performances, arranging samples and MIDI, 
 
 [Keyboard shortcuts and supported formats](shortcuts-and-formats.md) lists the default Windows and Linux keys and where to open, import, or export compatible files.
 
+## Accessibility
+
+Dōri sends accessible names and roles through AccessKit to screen readers on Linux (AT-SPI) and Windows (UI Automation). Transport buttons report their names and on/off state; mixer faders, pan knobs, send levels, hardware knobs, and the master volume expose slider values with increment and decrement actions. Keep the default `accessibility` Cargo feature enabled when building from source.
+
 ## System requirements
 
 Get a 64-bit x86 (`x86_64` or `win64`) package from the [latest Dōri release](https://github.com/triadwoozie/douri/releases/latest).

@@ -442,6 +442,13 @@ fn pan_knob(
         }
         out.started |= resp.drag_started();
         out.stopped |= resp.drag_stopped();
+        let shown = out.value.unwrap_or(value);
+        if let Some(value) = crate::hw::accessible_slider(&resp, shown, -1.0..=1.0, 0.01, tr("Pan"))
+        {
+            out.value = Some(value);
+            out.started = true;
+            out.stopped = true;
+        }
     }
     crate::widgets::draw_radial_pan(g, c, 12.5, value);
     if value.abs() > 0.01 {
@@ -629,6 +636,14 @@ fn fader_and_meter(
         }
         out.started |= resp.drag_started();
         out.stopped |= resp.drag_stopped();
+        let shown = out.value.unwrap_or(db);
+        if let Some(value) =
+            crate::hw::accessible_slider(&resp, shown, -60.0..=6.0, 0.5, tr("Volume dB"))
+        {
+            out.value = Some(value);
+            out.started = true;
+            out.stopped = true;
+        }
     }
     // Dark anodized metallic fader cap with soft shadow, #3a3a3e body, 1px #58585e border, and #ffffff center line
     g.rect_filled(
@@ -969,6 +984,14 @@ fn send_slot(
     }
     if kresp.double_clicked() {
         send.level = 0.0;
+    }
+    let send_label = send
+        .bus
+        .map_or_else(|| tr("Send").to_string(), |b| trf("Bus {} Send", &[&b]));
+    if let Some(level) =
+        crate::hw::accessible_slider(&kresp, send.level, 0.0..=1.0, 0.01, &send_label)
+    {
+        send.level = level;
     }
 
     g.circle_filled(knob_c, 8.0, Color32::from_rgb(0x28, 0x29, 0x2e));

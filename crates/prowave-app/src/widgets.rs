@@ -94,6 +94,7 @@ pub fn menu_title(
     let w = g.layout_no_wrap(label.into(), font.clone(), TEXT).size().x + 22.0;
     let r = Rect::from_min_size(pos2(left, cy - 10.0), vec2(w, 20.0));
     let resp = ui.interact(r, id, Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     if resp.hovered() {
         g.rect_filled(r, 4.0, Color32::from_rgb(0x30, 0x30, 0x35));
         g.rect_stroke(
@@ -266,8 +267,10 @@ pub fn slider_h(
         return None;
     }
     let resp = ui.interact(rect.expand2(vec2(2.0, 5.0)), id, Sense::click_and_drag());
-    resp.interact_pointer_pos()
-        .map(|p| ((p.x - rect.left() - 6.0) / (rect.width() - 12.0)).clamp(0.0, 1.0))
+    let out = resp
+        .interact_pointer_pos()
+        .map(|p| ((p.x - rect.left() - 6.0) / (rect.width() - 12.0)).clamp(0.0, 1.0));
+    crate::hw::accessible_slider(&resp, out.unwrap_or(value), 0.0..=1.0, 0.01, "").or(out)
 }
 
 /// Logic's rotary knob: dark bezel, light grey domed body, a white pointer, and two small tick
