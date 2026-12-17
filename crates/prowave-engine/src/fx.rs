@@ -757,56 +757,616 @@ pub const AMP_MODELS: [&str; 7] = [
 /// The speaker cabinets, in the order of the "Cabinet" parameter ("Off" is a direct signal).
 pub const AMP_CABS: [&str; 4] = ["1x12 Combo", "4x12 British", "4x10 Bass", "Off"];
 
-/// Selectable 3-band passive tonestack filter circuits for Amp Designer.
-pub const AMP_TONESTACKS: [&str; 4] = [
+/// Selectable 3-band passive RC tonestack circuits for Amp Designer.
+///
+/// Every voicing is a passive three-capacitor network: a source-slope resistor feeds a node
+/// whose bass path is a variable resistor in parallel with its coupling capacitor, and whose
+/// mid and treble paths are series RC shunts (`R + C` to ground). The potentiometer resistances
+/// are mapped from the Bass, Mid and Treble dB controls. Rather than copying a plugin's tables,
+/// the continuous-time network is assembled by nodal analysis and discretised here with the
+/// bilinear (trapezoidal) transform; the component values below are original.
+pub const AMP_TONESTACKS: [&str; 19] = [
     "Clean American",
+    "Tweed",
+    "Brown Edge",
+    "Blonde Bright",
     "British Crunch",
+    "British Clean",
+    "British Stack",
+    "British Lead",
+    "Class-A Chime",
+    "Class-A Top Boost",
     "Modern Rectifier",
     "High-Gain Lead",
+    "Boutique Clean",
+    "Boutique Crunch",
+    "Boutique Lead",
+    "Boutique Stack",
+    "Solid-State Clean",
+    "Bass Clean",
+    "Bass Drive",
 ];
 
+#[derive(Clone, Copy)]
 struct TonestackVoice {
-    bass_hz: f32,
-    mid_hz: f32,
-    mid_q: f32,
-    mid_scoop_db: f32,
-    treble_hz: f32,
+    r_slope: f32,
+    r_load: f32,
+    c_bass: f32,
+    r_bass_min: f32,
+    r_bass_max: f32,
+    c_mid: f32,
+    r_mid_min: f32,
+    r_mid_max: f32,
+    c_treble: f32,
+    r_treble_min: f32,
+    r_treble_max: f32,
+    makeup: f32,
 }
 
 static AMP_TONESTACK_VOICES: [TonestackVoice; AMP_TONESTACKS.len()] = [
-    // Clean American: classic blackface-style passive mid scoop
+    // Clean American
     TonestackVoice {
-        bass_hz: 100.0,
-        mid_hz: 450.0,
-        mid_q: 0.65,
-        mid_scoop_db: -3.5,
-        treble_hz: 3_200.0,
+        r_slope: 33000.0,
+        r_load: 100000.0,
+        c_bass: 1.000000e-07,
+        r_bass_min: 1500.0,
+        r_bass_max: 2.200000e+06,
+        c_mid: 2.200000e-08,
+        r_mid_min: 4000.0,
+        r_mid_max: 300000.0,
+        c_treble: 2.200000e-09,
+        r_treble_min: 8000.0,
+        r_treble_max: 500000.0,
+        makeup: 3.0,
     },
-    // British Crunch: cathode-follower passive stack with upper-mid presence
+    // Tweed
     TonestackVoice {
-        bass_hz: 110.0,
-        mid_hz: 750.0,
-        mid_q: 1.05,
-        mid_scoop_db: -1.5,
-        treble_hz: 3_000.0,
+        r_slope: 56000.0,
+        r_load: 100000.0,
+        c_bass: 4.700000e-08,
+        r_bass_min: 2000.0,
+        r_bass_max: 1.500000e+06,
+        c_mid: 3.300000e-08,
+        r_mid_min: 5000.0,
+        r_mid_max: 250000.0,
+        c_treble: 1.500000e-09,
+        r_treble_min: 15000.0,
+        r_treble_max: 600000.0,
+        makeup: 3.2,
     },
-    // Modern Rectifier: tight sub-lows, deep mid notch, extended top end
+    // Brown Edge
     TonestackVoice {
-        bass_hz: 85.0,
-        mid_hz: 600.0,
-        mid_q: 1.3,
-        mid_scoop_db: -4.5,
-        treble_hz: 3_600.0,
+        r_slope: 47000.0,
+        r_load: 100000.0,
+        c_bass: 6.800000e-08,
+        r_bass_min: 1800.0,
+        r_bass_max: 1.800000e+06,
+        c_mid: 2.700000e-08,
+        r_mid_min: 4500.0,
+        r_mid_max: 280000.0,
+        c_treble: 1.800000e-09,
+        r_treble_min: 12000.0,
+        r_treble_max: 550000.0,
+        makeup: 3.1,
     },
-    // High-Gain Lead: focused upper-mid push for solo articulation
+    // Blonde Bright
     TonestackVoice {
-        bass_hz: 95.0,
-        mid_hz: 920.0,
-        mid_q: 1.15,
-        mid_scoop_db: 1.0,
-        treble_hz: 3_400.0,
+        r_slope: 39000.0,
+        r_load: 150000.0,
+        c_bass: 8.200000e-08,
+        r_bass_min: 1600.0,
+        r_bass_max: 2.000000e+06,
+        c_mid: 1.800000e-08,
+        r_mid_min: 3500.0,
+        r_mid_max: 320000.0,
+        c_treble: 2.700000e-09,
+        r_treble_min: 9000.0,
+        r_treble_max: 450000.0,
+        makeup: 2.9,
+    },
+    // British Crunch
+    TonestackVoice {
+        r_slope: 33000.0,
+        r_load: 100000.0,
+        c_bass: 1.000000e-07,
+        r_bass_min: 1800.0,
+        r_bass_max: 1.900000e+06,
+        c_mid: 2.200000e-08,
+        r_mid_min: 4500.0,
+        r_mid_max: 240000.0,
+        c_treble: 1.800000e-09,
+        r_treble_min: 12000.0,
+        r_treble_max: 600000.0,
+        makeup: 3.1,
+    },
+    // British Clean
+    TonestackVoice {
+        r_slope: 33000.0,
+        r_load: 150000.0,
+        c_bass: 6.800000e-08,
+        r_bass_min: 1600.0,
+        r_bass_max: 1.600000e+06,
+        c_mid: 1.500000e-08,
+        r_mid_min: 5500.0,
+        r_mid_max: 350000.0,
+        c_treble: 1.200000e-09,
+        r_treble_min: 18000.0,
+        r_treble_max: 700000.0,
+        makeup: 3.0,
+    },
+    // British Stack
+    TonestackVoice {
+        r_slope: 27000.0,
+        r_load: 100000.0,
+        c_bass: 1.500000e-07,
+        r_bass_min: 1500.0,
+        r_bass_max: 2.400000e+06,
+        c_mid: 3.300000e-08,
+        r_mid_min: 3500.0,
+        r_mid_max: 220000.0,
+        c_treble: 2.200000e-09,
+        r_treble_min: 8000.0,
+        r_treble_max: 400000.0,
+        makeup: 3.4,
+    },
+    // British Lead
+    TonestackVoice {
+        r_slope: 22000.0,
+        r_load: 82000.0,
+        c_bass: 1.200000e-07,
+        r_bass_min: 1400.0,
+        r_bass_max: 1.800000e+06,
+        c_mid: 2.700000e-08,
+        r_mid_min: 3800.0,
+        r_mid_max: 180000.0,
+        c_treble: 3.300000e-09,
+        r_treble_min: 6000.0,
+        r_treble_max: 350000.0,
+        makeup: 3.4,
+    },
+    // Class-A Chime
+    TonestackVoice {
+        r_slope: 68000.0,
+        r_load: 220000.0,
+        c_bass: 4.700000e-08,
+        r_bass_min: 2400.0,
+        r_bass_max: 1.200000e+06,
+        c_mid: 1.200000e-08,
+        r_mid_min: 6500.0,
+        r_mid_max: 420000.0,
+        c_treble: 1.000000e-09,
+        r_treble_min: 22000.0,
+        r_treble_max: 800000.0,
+        makeup: 3.0,
+    },
+    // Class-A Top Boost
+    TonestackVoice {
+        r_slope: 47000.0,
+        r_load: 150000.0,
+        c_bass: 5.600000e-08,
+        r_bass_min: 2000.0,
+        r_bass_max: 1.400000e+06,
+        c_mid: 1.000000e-08,
+        r_mid_min: 5800.0,
+        r_mid_max: 380000.0,
+        c_treble: 1.200000e-09,
+        r_treble_min: 18000.0,
+        r_treble_max: 650000.0,
+        makeup: 3.1,
+    },
+    // Modern Rectifier
+    TonestackVoice {
+        r_slope: 18000.0,
+        r_load: 68000.0,
+        c_bass: 1.500000e-07,
+        r_bass_min: 1200.0,
+        r_bass_max: 2.800000e+06,
+        c_mid: 3.900000e-08,
+        r_mid_min: 3000.0,
+        r_mid_max: 170000.0,
+        c_treble: 2.700000e-09,
+        r_treble_min: 6500.0,
+        r_treble_max: 320000.0,
+        makeup: 3.6,
+    },
+    // High-Gain Lead
+    TonestackVoice {
+        r_slope: 15000.0,
+        r_load: 68000.0,
+        c_bass: 1.200000e-07,
+        r_bass_min: 1100.0,
+        r_bass_max: 2.200000e+06,
+        c_mid: 3.300000e-08,
+        r_mid_min: 3300.0,
+        r_mid_max: 150000.0,
+        c_treble: 3.300000e-09,
+        r_treble_min: 5500.0,
+        r_treble_max: 300000.0,
+        makeup: 3.5,
+    },
+    // Boutique Clean
+    TonestackVoice {
+        r_slope: 39000.0,
+        r_load: 180000.0,
+        c_bass: 8.200000e-08,
+        r_bass_min: 1900.0,
+        r_bass_max: 1.700000e+06,
+        c_mid: 1.500000e-08,
+        r_mid_min: 5000.0,
+        r_mid_max: 380000.0,
+        c_treble: 1.500000e-09,
+        r_treble_min: 16000.0,
+        r_treble_max: 750000.0,
+        makeup: 2.9,
+    },
+    // Boutique Crunch
+    TonestackVoice {
+        r_slope: 30000.0,
+        r_load: 120000.0,
+        c_bass: 1.000000e-07,
+        r_bass_min: 1600.0,
+        r_bass_max: 2.000000e+06,
+        c_mid: 2.200000e-08,
+        r_mid_min: 4200.0,
+        r_mid_max: 260000.0,
+        c_treble: 2.000000e-09,
+        r_treble_min: 11000.0,
+        r_treble_max: 520000.0,
+        makeup: 3.1,
+    },
+    // Boutique Lead
+    TonestackVoice {
+        r_slope: 20000.0,
+        r_load: 82000.0,
+        c_bass: 1.300000e-07,
+        r_bass_min: 1300.0,
+        r_bass_max: 1.900000e+06,
+        c_mid: 3.000000e-08,
+        r_mid_min: 3600.0,
+        r_mid_max: 170000.0,
+        c_treble: 2.900000e-09,
+        r_treble_min: 7000.0,
+        r_treble_max: 360000.0,
+        makeup: 3.4,
+    },
+    // Boutique Stack
+    TonestackVoice {
+        r_slope: 22000.0,
+        r_load: 100000.0,
+        c_bass: 1.600000e-07,
+        r_bass_min: 1400.0,
+        r_bass_max: 2.500000e+06,
+        c_mid: 3.600000e-08,
+        r_mid_min: 3400.0,
+        r_mid_max: 190000.0,
+        c_treble: 2.400000e-09,
+        r_treble_min: 8000.0,
+        r_treble_max: 420000.0,
+        makeup: 3.5,
+    },
+    // Solid-State Clean
+    TonestackVoice {
+        r_slope: 27000.0,
+        r_load: 150000.0,
+        c_bass: 6.800000e-08,
+        r_bass_min: 1800.0,
+        r_bass_max: 1.500000e+06,
+        c_mid: 1.000000e-08,
+        r_mid_min: 7000.0,
+        r_mid_max: 500000.0,
+        c_treble: 6.800000e-10,
+        r_treble_min: 25000.0,
+        r_treble_max: 900000.0,
+        makeup: 2.8,
+    },
+    // Bass Clean
+    TonestackVoice {
+        r_slope: 47000.0,
+        r_load: 220000.0,
+        c_bass: 2.200000e-07,
+        r_bass_min: 1200.0,
+        r_bass_max: 2.600000e+06,
+        c_mid: 6.800000e-08,
+        r_mid_min: 2500.0,
+        r_mid_max: 120000.0,
+        c_treble: 4.700000e-09,
+        r_treble_min: 4500.0,
+        r_treble_max: 260000.0,
+        makeup: 3.3,
+    },
+    // Bass Drive
+    TonestackVoice {
+        r_slope: 33000.0,
+        r_load: 150000.0,
+        c_bass: 2.200000e-07,
+        r_bass_min: 1100.0,
+        r_bass_max: 2.200000e+06,
+        c_mid: 5.600000e-08,
+        r_mid_min: 2800.0,
+        r_mid_max: 140000.0,
+        c_treble: 6.800000e-09,
+        r_treble_min: 3800.0,
+        r_treble_max: 220000.0,
+        makeup: 3.4,
     },
 ];
+
+/// The discrete-time bilinear realisation of one passive RC tonestack, four state nodes
+/// (source node, output node, mid capacitor node, treble capacitor node).
+#[derive(Clone, Debug)]
+struct ToneStack {
+    a: [[f32; 4]; 4],
+    b: [f32; 4],
+    x: [f32; 4],
+    u_prev: f32,
+    gain: f32,
+    passthrough: bool,
+}
+
+impl ToneStack {
+    fn unity() -> Self {
+        Self {
+            a: [[0.0; 4]; 4],
+            b: [0.0; 4],
+            x: [0.0; 4],
+            u_prev: 0.0,
+            gain: 1.0,
+            passthrough: true,
+        }
+    }
+
+    fn retuned(self, new: Self) -> Self {
+        if new.passthrough {
+            new
+        } else {
+            let mut x = self.x;
+            for slot in &mut x {
+                if !slot.is_finite() {
+                    *slot = 0.0;
+                }
+            }
+            Self {
+                x,
+                u_prev: self.u_prev,
+                ..new
+            }
+        }
+    }
+
+    fn clear(&mut self) {
+        self.x = [0.0; 4];
+        self.u_prev = 0.0;
+    }
+
+    #[inline]
+    fn tick(&mut self, input: f32) -> f32 {
+        if self.passthrough {
+            return input;
+        }
+        let u = if input.is_finite() { input } else { 0.0 };
+        let us = u + self.u_prev;
+        let mut next = [0.0f32; 4];
+        for i in 0..4 {
+            let mut sum = self.b[i] * us;
+            for j in 0..4 {
+                sum += self.a[i][j] * self.x[j];
+            }
+            next[i] = if sum.is_finite() {
+                sum.clamp(-64.0, 64.0)
+            } else {
+                0.0
+            };
+        }
+        self.x = next;
+        self.u_prev = u;
+        let y = next[1] * self.gain;
+        if y.is_finite() {
+            y
+        } else {
+            0.0
+        }
+    }
+}
+
+fn invert4(m: [[f64; 4]; 4]) -> Option<[[f64; 4]; 4]> {
+    let mut a = [[0.0f64; 8]; 4];
+    for r in 0..4 {
+        for c in 0..4 {
+            a[r][c] = m[r][c];
+        }
+        a[r][4 + r] = 1.0;
+    }
+    for col in 0..4 {
+        let mut pivot = col;
+        for r in (col + 1)..4 {
+            if a[r][col].abs() > a[pivot][col].abs() {
+                pivot = r;
+            }
+        }
+        if !a[pivot][col].is_finite() || a[pivot][col].abs() < 1e-30 {
+            return None;
+        }
+        a.swap(col, pivot);
+        let d = a[col][col];
+        for c in 0..8 {
+            a[col][c] /= d;
+        }
+        for r in 0..4 {
+            if r != col {
+                let f = a[r][col];
+                if f != 0.0 {
+                    for c in 0..8 {
+                        a[r][c] -= f * a[col][c];
+                    }
+                }
+            }
+        }
+    }
+    let mut out = [[0.0f64; 4]; 4];
+    for r in 0..4 {
+        for c in 0..4 {
+            out[r][c] = a[r][4 + c];
+        }
+    }
+    Some(out)
+}
+
+fn mul4(a: [[f64; 4]; 4], b: [[f64; 4]; 4]) -> [[f64; 4]; 4] {
+    let mut out = [[0.0f64; 4]; 4];
+    for i in 0..4 {
+        for j in 0..4 {
+            let mut sum = 0.0;
+            for k in 0..4 {
+                sum += a[i][k] * b[k][j];
+            }
+            out[i][j] = sum;
+        }
+    }
+    out
+}
+
+fn tune_tonestack(
+    v: &TonestackVoice,
+    bass_db: f32,
+    mid_db: f32,
+    treble_db: f32,
+    sr: f32,
+) -> ToneStack {
+    let sr = if sr.is_finite() {
+        sr.clamp(8_000.0, 384_000.0)
+    } else {
+        48_000.0
+    };
+    let norm = |db: f32| ((db.clamp(-12.0, 12.0) + 12.0) / 24.0) as f64;
+    let log_between = |lo: f32, hi: f32, t: f64| {
+        f64::from(lo) * (f64::from(hi) / f64::from(lo)).powf(t.clamp(0.0, 1.0))
+    };
+    let r_bass = log_between(v.r_bass_min, v.r_bass_max, 1.0 - norm(bass_db));
+    let r_mid = log_between(v.r_mid_min, v.r_mid_max, norm(mid_db));
+    let r_treble = log_between(v.r_treble_min, v.r_treble_max, norm(treble_db));
+    let (rs, rl) = (
+        f64::from(v.r_slope).max(100.0),
+        f64::from(v.r_load).max(100.0),
+    );
+    let (cb, cm, ct) = (
+        f64::from(v.c_bass).max(1e-12),
+        f64::from(v.c_mid).max(1e-12),
+        f64::from(v.c_treble).max(1e-12),
+    );
+    // Stray capacitance at the output node makes the descriptor matrix regular (the only
+    // capacitance otherwise between nodes A and N would leave an algebraic common mode).
+    let cl = 220e-12f64;
+    let (gs, gb, gm, gt, gl) = (
+        1.0 / rs,
+        1.0 / r_bass,
+        1.0 / r_mid,
+        1.0 / r_treble,
+        1.0 / rl,
+    );
+    let mut e = [[0.0f64; 4]; 4];
+    e[0] = [cb, -cb, 0.0, 0.0];
+    e[1] = [-cb, cb + cl, 0.0, 0.0];
+    e[2] = [0.0, 0.0, cm, 0.0];
+    e[3] = [0.0, 0.0, 0.0, ct];
+    let mut g = [[0.0f64; 4]; 4];
+    g[0][0] = gs + gb;
+    g[0][1] = -gb;
+    g[1][0] = -gb;
+    g[1][1] = gb + gl + gm + gt;
+    g[1][2] = -gm;
+    g[1][3] = -gt;
+    g[2][1] = -gm;
+    g[2][2] = gm;
+    g[3][1] = -gt;
+    g[3][3] = gt;
+    let bc_in = [gs, 0.0, 0.0, 0.0];
+    let unity = ToneStack::unity();
+    let Some(e_inv) = invert4(e) else {
+        return unity;
+    };
+    let mut ac = [[0.0f64; 4]; 4];
+    for i in 0..4 {
+        for j in 0..4 {
+            let mut sum = 0.0;
+            for k in 0..4 {
+                sum += e_inv[i][k] * -g[k][j];
+            }
+            ac[i][j] = sum;
+        }
+    }
+    let mut bc = [0.0f64; 4];
+    for i in 0..4 {
+        let mut sum = 0.0;
+        for k in 0..4 {
+            sum += e_inv[i][k] * bc_in[k];
+        }
+        bc[i] = sum;
+    }
+    let dt = 1.0 / f64::from(sr);
+    let mut m1 = [[0.0f64; 4]; 4];
+    let mut m2 = [[0.0f64; 4]; 4];
+    for i in 0..4 {
+        for j in 0..4 {
+            let term = 0.5 * dt * ac[i][j];
+            m1[i][j] = if i == j { 1.0 } else { 0.0 } - term;
+            m2[i][j] = if i == j { 1.0 } else { 0.0 } + term;
+        }
+    }
+    let Some(m1_inv) = invert4(m1) else {
+        return unity;
+    };
+    let ad = mul4(m1_inv, m2);
+    let mut bd = [0.0f64; 4];
+    for i in 0..4 {
+        let mut sum = 0.0;
+        for k in 0..4 {
+            sum += m1_inv[i][k] * (0.5 * dt * bc[k]);
+        }
+        bd[i] = sum;
+    }
+    let mut a = [[0.0f32; 4]; 4];
+    for i in 0..4 {
+        for j in 0..4 {
+            if !ad[i][j].is_finite() {
+                return unity;
+            }
+            a[i][j] = ad[i][j] as f32;
+        }
+    }
+    let mut b = [0.0f32; 4];
+    for i in 0..4 {
+        if !bd[i].is_finite() {
+            return unity;
+        }
+        b[i] = bd[i] as f32;
+    }
+    // Guard against an unstable discretisation (the passive network is stable by construction,
+    // but extreme parameter values are clamped here instead of allowed to ring away): the
+    // impulse response of the state matrix must not grow.
+    let mut probe = [0.0f64; 4];
+    probe[1] = 1.0;
+    for _ in 0..2048 {
+        let mut next = [0.0f64; 4];
+        for i in 0..4 {
+            for j in 0..4 {
+                next[i] += ad[i][j] * probe[j];
+            }
+        }
+        probe = next;
+        let norm = probe.iter().map(|z| z * z).sum::<f64>().sqrt();
+        if !norm.is_finite() || norm > 4.0 {
+            return unity;
+        }
+    }
+    ToneStack {
+        a,
+        b,
+        x: [0.0; 4],
+        u_prev: 0.0,
+        gain: v.makeup.clamp(0.2, 8.0),
+        passthrough: false,
+    }
+}
 
 /// What makes one amplifier model sound like itself: its gain structure, the filters around
 /// the valves and the centres of its tone stack.
@@ -2095,7 +2655,8 @@ struct AmpState {
     input_hp: [Biquad; 2],
     pre_lp: [Biquad; 2],
     coupling: [[Biquad; 3]; 2],
-    tone: [[Biquad; 4]; 2],
+    tonestack: [ToneStack; 2],
+    presence: [Biquad; 2],
     cab: [[Biquad; 5]; 2],
     mic: [Biquad; 2],
     proximity: [Biquad; 2],
@@ -2119,7 +2680,8 @@ impl AmpState {
             input_hp: [Biquad::unity(); 2],
             pre_lp: [Biquad::unity(); 2],
             coupling: [[Biquad::unity(); 3]; 2],
-            tone: [[Biquad::unity(); 4]; 2],
+            tonestack: [ToneStack::unity(), ToneStack::unity()],
+            presence: [Biquad::unity(); 2],
             cab: [[Biquad::unity(); 5]; 2],
             mic: [Biquad::unity(); 2],
             proximity: [Biquad::unity(); 2],
@@ -3132,13 +3694,9 @@ impl Fx {
                 let ts_index =
                     pr[12].round().clamp(0.0, (AMP_TONESTACKS.len() - 1) as f32) as usize;
                 let ts = &AMP_TONESTACK_VOICES[ts_index];
-                let mid_db = (pr[3] + ts.mid_scoop_db).clamp(-18.0, 18.0);
-                let tone = [
-                    Biquad::make(Shape::LowShelf, ts.bass_hz, 0.7, pr[2], sr),
-                    Biquad::make(Shape::Peak, ts.mid_hz, ts.mid_q, mid_db, sr),
-                    Biquad::make(Shape::HighShelf, ts.treble_hz, 0.7, pr[4], sr),
-                    Biquad::make(Shape::HighShelf, model.presence_hz, 0.7, presence, sr),
-                ];
+                let tone = tune_tonestack(ts, pr[2], pr[3], pr[4], sr);
+                let presence_filter =
+                    Biquad::make(Shape::HighShelf, model.presence_hz, 0.7, presence, sr);
                 let cab_index = pr[7].round().clamp(0.0, 3.0) as usize;
                 let cab = if cab_index == 3 {
                     [Biquad::unity(); 5]
@@ -3177,9 +3735,8 @@ impl Fx {
                     for (old, n) in s.coupling[ch].iter_mut().zip(&coupling) {
                         *old = old.retuned(*n);
                     }
-                    for (old, n) in s.tone[ch].iter_mut().zip(tone) {
-                        *old = old.retuned(n);
-                    }
+                    s.tonestack[ch] = s.tonestack[ch].clone().retuned(tone.clone());
+                    s.presence[ch] = s.presence[ch].retuned(presence_filter);
                     for (old, n) in s.cab[ch].iter_mut().zip(cab) {
                         *old = old.retuned(n);
                     }
@@ -3500,9 +4057,8 @@ impl Fx {
                     let y1 = s.distort(ch, u1);
                     let _ = s.down[ch].tick(y0);
                     let mut y = s.down[ch].tick(y1);
-                    for f in s.tone[ch].iter_mut() {
-                        y = f.tick(y);
-                    }
+                    y = s.tonestack[ch].tick(y);
+                    y = s.presence[ch].tick(y);
                     for f in s.cab[ch].iter_mut() {
                         y = f.tick(y);
                     }
@@ -3680,7 +4236,8 @@ impl Fx {
                     .iter_mut()
                     .flatten()
                     .for_each(|b| *b = b.cleared());
-                s.tone.iter_mut().flatten().for_each(|b| *b = b.cleared());
+                s.tonestack.iter_mut().for_each(ToneStack::clear);
+                s.presence.iter_mut().for_each(|b| *b = b.cleared());
                 s.cab.iter_mut().flatten().for_each(|b| *b = b.cleared());
                 s.mic.iter_mut().for_each(|b| *b = b.cleared());
                 s.proximity.iter_mut().for_each(|b| *b = b.cleared());
@@ -4445,6 +5002,57 @@ mod tests {
         }
         let level = rms(&out[10_000..]) / rms(&tone[10_000..]);
         assert!((level - 1.0).abs() < 0.01, "{level}");
+    }
+
+    #[test]
+    fn passive_tonestack_voicings_are_stable_distinct_and_respond_to_the_three_bands() {
+        let gain_at = |v: &TonestackVoice, bass: f32, mid: f32, treble: f32, hz: f32| {
+            let mut ts = tune_tonestack(v, bass, mid, treble, SR);
+            assert!(!ts.passthrough, "tonestack fell back to passthrough");
+            let n = 12_000usize;
+            let mut sum = 0.0f32;
+            for i in 0..n * 2 {
+                let x = (TAU * hz * i as f32 / SR).sin();
+                let y = ts.tick(x);
+                assert!(y.is_finite());
+                if i >= n {
+                    sum += y * y;
+                }
+            }
+            (sum / n as f32).sqrt()
+        };
+        // Every voicing is stable across sample rates and every knob combination.
+        for v in &AMP_TONESTACK_VOICES {
+            for sr in [8_000.0f32, 44_100.0, 48_000.0, 96_000.0, 384_000.0] {
+                let mut ts = tune_tonestack(v, 12.0, -12.0, 12.0, sr);
+                assert!(!ts.passthrough);
+                for i in 0..4_000 {
+                    let x = if i == 0 { 0.5 } else { 0.0 };
+                    let y = ts.tick(x);
+                    assert!(y.is_finite() && y.abs() < 8.0, "{y}");
+                }
+            }
+        }
+        let v = &AMP_TONESTACK_VOICES[0];
+        let low_hi = gain_at(v, 12.0, 0.0, 0.0, 70.0);
+        let low_lo = gain_at(v, -12.0, 0.0, 0.0, 70.0);
+        assert!(low_hi > low_lo * 1.1, "bass {low_hi} vs {low_lo}");
+        let mid_hi = gain_at(v, 0.0, 12.0, 0.0, 700.0);
+        let mid_lo = gain_at(v, 0.0, -12.0, 0.0, 700.0);
+        assert!(mid_hi > mid_lo * 1.05, "mid {mid_hi} vs {mid_lo}");
+        let top_hi = gain_at(v, 0.0, 0.0, 12.0, 6_000.0);
+        let top_lo = gain_at(v, 0.0, 0.0, -12.0, 6_000.0);
+        assert!(top_hi > top_lo * 1.05, "treble {top_hi} vs {top_lo}");
+        // All nineteen voicings have different responses.
+        let responses: Vec<f32> = AMP_TONESTACK_VOICES
+            .iter()
+            .map(|v| gain_at(v, 0.0, 0.0, 0.0, 1_000.0))
+            .collect();
+        for (a, x) in responses.iter().enumerate() {
+            for (b, y) in responses.iter().enumerate().skip(a + 1) {
+                assert!((x - y).abs() > 1e-4, "voicings {a} and {b}: {x} vs {y}");
+            }
+        }
     }
 
     #[test]

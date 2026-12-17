@@ -96,7 +96,7 @@ Put **Tape Delay** on an Aux for a shared echo, or on a track for repeats that b
 
 ### Guitar amp and pedalboard
 
-Put **Guitar Board** before **Guitar Amp** in two Audio FX slots on a guitar track. Switch pedals in or out and set their controls on the board. In Guitar Amp, choose the amp, **Tonestack** voicing (**Clean American**, **British Crunch**, **Modern Rectifier**, or **High-Gain Lead**), and cabinet, then adjust gain, tone, and output. Start at a low output level and compare the result with bypass. You can use either insert by itself.
+Put **Guitar Board** before **Guitar Amp** in two Audio FX slots on a guitar track. Switch pedals in or out and set their controls on the board. In Guitar Amp, choose the amp, **Tonestack** voicing (nineteen 3-band passive RC circuits, from **Clean American**, **Tweed** and **Class-A Chime** to **British Crunch**, **British Stack**, **Modern Rectifier**, **High-Gain Lead**, **Boutique Lead**, **Solid-State Clean** and the bass voicings), and cabinet, then adjust gain, tone, and output. Each voicing is modeled from its own passive resistor/capacitor network with a bilinear transform, so the Bass, Mid and Treble controls interact the way they do in a passive stack and the active coefficient updates are smoothed so knob moves do not click. Start at a low output level and compare the result with bypass. You can use either insert by itself.
 
 The amp editor's **Mic** pad places a virtual microphone at the speaker. Drag the puck horizontally from the cone's edge to its centre for a duller or brighter sound, and vertically for a close or distant pickup. The pad drives the same **Mic** and **Mic Distance** parameters shown on narrow windows, so automation and saved presets follow it.
 

@@ -1844,7 +1844,7 @@ fn amp_faceplate(ui: &mut Ui, face: &mut RigFace<'_>) {
         });
         ui.horizontal(|ui| {
             ui.label(tr("Tonestack"));
-            face.choose(ui, 12, &tonestacks, 124.0);
+            face.choose(ui, 12, &tonestacks, 148.0);
         });
         ui.horizontal(|ui| {
             ui.label(tr("Cabinet"));
