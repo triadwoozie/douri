@@ -3,6 +3,7 @@
 ## Unreleased
 - **Amp Designer tonestacks:** expanded the passive **Tonestack** selector from four approximations to nineteen generic voicings (including **Clean American**, **Tweed**, **British Crunch**, **British Stack**, **Class-A Chime**, **Modern Rectifier**, **High-Gain Lead**, **Boutique Lead** and **Solid-State Clean**), each derived from its own passive RC network and bilinear transform with smoothed coefficient updates and stability guards.
 - **Electric Piano:** added a **Mechanics** dial for independent key/action and damper noise, deterministic per-key tuning, brightness and level spread, and low-note velocity pitch excursion; old projects load with backwards-compatible defaults.
+- **Credits & attributions:** updated the README, NOTICE, ATTRIBUTION.md, THIRD_PARTY_LICENSES.md, About dialog and module headers to credit Echoes Pro Studio (Musical Typing pads, Stomp Board pedals, amp voicings, passive tonestack family, studio instrument controls) and OpenWurli (Electric Piano).
 
 - **Musical Typing Pads Mode:** the Musical Typing window now switches between **Keys** and **Pads** with a four-by-four vector pad grid, Echoes Pro Studio's bottom-left-first pad keys (`Z X C V`, `A S D F`, `Q W E R`, `1 2 3 4`), sixteen-note banks from C1 (`,` and `.`), velocity (`-` and `=`), sustain recording, drum/sampler-track names and context, and held-pad release on focus loss or key-repeat suppression.
 

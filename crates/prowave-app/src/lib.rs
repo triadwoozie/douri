@@ -3105,6 +3105,7 @@ fn show_about_dialog(ctx: &egui::Context, ui_state: &mut UiState) {
                 ui.add_space(8.0);
                 ui.label("Based on fabox-os/Pro-Wave, with contributions and donor code from:");
                 ui.label("• bramble-apps/echoes-pro-studio (Bramble Office, GPL-3.0)");
+                ui.label("• hal0zer0/openwurli (GPL-3.0) - Electric Piano reed and pickup model");
                 ui.label("• cadencii/cadencii (kbinani, GPL-3.0) & stakira/OpenUtau (MIT)");
                 ui.label("• yuribeats/prowave");
                 ui.label("• storytold/soundcraft");

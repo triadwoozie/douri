@@ -151,7 +151,7 @@ Dōri is built on the work of the open-source community. Thank you to:
 - **Pro Wave** and its contributors, for the upstream DAW architecture this project grew from.
 - **Dicky Jiang** — *DAW UI Design* (CC BY 4.0), the flat-bevel rotary knob styling used across Dōri's hardware-inspired controls.
 - **g200kg** and the *webaudio-controls* contributors (Apache-2.0), for the hardware control ergonomics — rotary, slider and keyboard — that inform the knob and fader behaviour.
-- **OpenWurli** (GPL-3.0) for its Wurlitzer electric-piano reed, hammer, pickup and speaker model, which the Electric Piano instrument ports for Dōri's allocation-free engine.
+- **OpenWurli** (GPL-3.0) for its classic reed electric-piano reed, hammer, pickup and speaker model, which the Electric Piano instrument ports for Dōri's allocation-free engine.
 - **faderframe** (MIT / Apache-2.0) for the virtual-mic XY pad interaction patterns behind the Amp Designer.
 - **DAWproject** — the public `.dawproject` exchange-format specification (MIT), which Dōri reads and writes without any of its code.
 - The **community contributors** whose reports and patches shaped the interface, including `Reaper10` and `setanarut`.
@@ -165,7 +165,8 @@ Copyright (C) 2026 Dōri contributors. Original work Copyright (C) 2026 Pro-Wave
 Dōri is free software licensed under the **GNU General Public License v3.0 or later** (**GPL-3.0-or-later**). Per **Section 5 of GPLv3**, Dōri attributes and builds upon:
 
 - **[fabox-os/Pro-Wave](https://github.com/fabox-os/Pro-Wave)** (GPL-3.0-or-later): Upstream DAW architecture, lock-free engine, egui UI, DSP effects, and the Eddy, Chartroom, and Tidegauge contributions adapted for region loops, Command Finder, and MultiMeter.
-- **[bramble-apps/echoes-pro-studio](https://github.com/bramble-apps/echoes-pro-studio)** (GPL-3.0, Bramble Office): Plug-in Manager hiding/filtering, `.logicx`/`.band` parameter conversion curves (`logicmap.rs`), and dual-bus Stomp Board / Amp-Cabinet split routing (`split_routing.rs`).
+- **[bramble-apps/echoes-pro-studio](https://github.com/bramble-apps/echoes-pro-studio)** (GPL-3.0, Bramble Office): Plug-in Manager hiding/filtering, `.logicx`/`.band` parameter conversion curves (`logicmap.rs`) and native bundle writeback (`bundle_edit.rs`), dual-bus Stomp Board routing and pedal/amp voicings (`split_routing.rs`, `guitar_board.rs`, `fx.rs`), Musical Typing Keys/Pads mode (`musical_typing.rs`), studio instruments and controls (`studio_instrument.rs`, `studio_ui.rs`, `studio_playback.rs`), mastering analysis, chord and live-loop tools, Hydrogen pattern columns, and linked AAF export.
+- **[hal0zer0/openwurli](https://github.com/hal0zer0/openwurli)** (GPL-3.0): Electric Piano reed, hammer, electrostatic pickup and speaker model, ported for the allocation-free engine (`epiano.rs`).
 - **[transit-audio/transit](https://github.com/transit-audio/transit)** (MIT / Apache-2.0): Windows ASIO/WASAPI backends, PipeWire discovery, privacy-redacted diagnostics, latency calibrator, Modal Voice, and Compressor.
 - **[LMMS/lmms](https://github.com/LMMS/lmms)** (GPL-2.0-or-later): TripleOscillator (`TriOsc`), WaveDraw wavetable synth, Peak Follower & LFO modulators, and CC-0 waveforms (`shapes/`).
 - **[yuribeats/prowave](https://github.com/yuribeats/prowave)** (GPL-3.0-or-later): Arranging tools (Marquee, snap grid, Option-drag), crash recovery, and 808 Bass synth.

@@ -1,9 +1,9 @@
 //! Musical Typing (Window > Show Musical Typing, Cmd+K): the computer keyboard as a MIDI
+//! keyboard, with a small window that shows it.
 //!
 //! Adapted from bramble-apps/echoes-pro-studio (GPL-3.0): the Keys | Pads mode toggle,
 //! four-by-four pad grid, bottom-left-first pad key bindings and bank offset follow the
 //! Play Surface drum pads.
-//! keyboard, with a small window that shows it.
 //!
 //! - **Notes:** the home row plays the white keys (A S D F G H J K L ; ' from C) and the row
 //!   above plays the black ones (W E T Y U O P), 18 semitones in all.

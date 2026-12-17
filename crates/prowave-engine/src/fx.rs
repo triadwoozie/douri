@@ -1,5 +1,8 @@
-//! Effects for the mixer's Audio FX slots (Logic: Channel EQ, Compressor, Space Designer, Tape
+//! Effects for the mixer's Audio FX slots (Channel EQ, Compressor, Space Designer, Tape
 //! Delay, Chorus, Phaser, Overdrive and a filter).
+//!
+//! Adapted in part from bramble-apps/echoes-pro-studio (GPL-3.0): amp/cab voicings,
+//! pedalboard stages and the derived passive RC tonestack family.
 //!
 //! An [`Fx`] is made on the UI thread (its delay lines are allocated there) and sent to the
 //! audio thread inside a [`Chain`]; `process` then runs sample by sample without allocating.
