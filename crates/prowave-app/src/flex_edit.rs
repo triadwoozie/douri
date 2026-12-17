@@ -16,7 +16,10 @@ use crate::model::{AudioRegion, Note, Project, Region, Track, TrackKind};
 use crate::UiState;
 use prowave_engine::{AudioFile, FlexMode, PitchShift, TempoMap, WarpPoint};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// The Flex edit of an audio region.
 #[derive(Clone, Debug)]
@@ -36,7 +39,139 @@ pub struct FlexEdit {
     pub rendered: u64,
     /// The Pitch Editor's note edits, made before the Flex markers and pitch moves.
     pub melody: Option<crate::pitch_editor::MelodyEdit>,
+    /// Follow Tempo: the recording's own beats are known, and its markers are made again from
+    /// them whenever the project's tempo (or the region's place) changes, so every beat stays
+    /// on the project's beats.
+    pub follow: Option<TempoFollow>,
+    /// While the sound for new `markers` is being made: the markers of the sound the region
+    /// still plays (None: it plays the sound of `markers`, or the recording when they are
+    /// empty). The region's offset is in the time of the sound it plays, so it never plays one
+    /// sound from a place in another; [`FlexEdit::target_offset`] takes it to the new one.
+    pub played: Option<Vec<WarpPoint>>,
 }
+
+/// The beats of a recording that follows the project's tempo: where its beat 1 is and where
+/// each beat after (or before) it falls, seconds into the file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TempoFollow {
+    /// Seconds into the recording of its beat 1 (the One); before the file's start when the
+    /// recording begins later in the song.
+    pub one_secs: f64,
+    /// Seconds into the recording of whole beats in a row, rising: `beats[k]` is quarter note
+    /// `first + k` counted from the One (the One is 0).
+    pub beats: Vec<f64>,
+    pub first: i64,
+    /// The recording's tempo before its first beat and after its last one.
+    pub bpm: f64,
+}
+
+impl TempoFollow {
+    /// Quarter notes from the One to moment `src` of the recording, through its beats.
+    /// Before the first beat and after the last, the beat next to it goes on at its own length
+    /// (`bpm` when there is only one).
+    pub fn beat_of(&self, src: f64) -> f64 {
+        let b = &self.beats;
+        let n = b.len();
+        let fallback = 60.0 / self.bpm.max(1.0);
+        let len = |i: usize| match (b.get(i), b.get(i + 1)) {
+            (Some(x), Some(y)) if y > x => y - x,
+            _ => fallback,
+        };
+        let first = self.first as f64;
+        let k = b.partition_point(|x| *x <= src);
+        match k.checked_sub(1) {
+            Some(i) if i + 1 < n => first + i as f64 + (src - b[i]) / len(i),
+            Some(i) => first + i as f64 + (src - b[i]) / len(i.saturating_sub(1)),
+            None => first - (b.first().copied().unwrap_or(0.0) - src) / len(0),
+        }
+    }
+
+    /// Whether it has enough beats to follow a tempo.
+    pub fn is_usable(&self) -> bool {
+        self.beats.len() >= 2
+            && self.bpm.is_finite()
+            && self.bpm > 0.0
+            && self.one_secs.is_finite()
+            && self
+                .beats
+                .windows(2)
+                .all(|w| w[1] > w[0] && w[0].is_finite())
+    }
+
+    /// The Flex markers that put each beat on the project's beats when the One is on quarter
+    /// note `one` and the recording starts `s0` seconds into the project. Empty when nothing
+    /// would move.
+    pub fn markers(
+        &self,
+        map: &TempoMap,
+        duration: f64,
+        _mode: FlexMode,
+        one: f64,
+        s0: f64,
+    ) -> Vec<WarpPoint> {
+        let beats = &self.beats;
+        let per_sec = self.bpm / 60.0;
+        let first_beat = one + self.first as f64;
+        // The recording's time as quarter notes of the project, through its beats.
+        let place = |src: f64| -> f64 {
+            let k = beats.partition_point(|b| *b <= src);
+            match (k.checked_sub(1), beats.get(k)) {
+                (Some(i), Some(next)) if next > &beats[i] => {
+                    first_beat + i as f64 + (src - beats[i]) / (next - beats[i])
+                }
+                (Some(i), _) => first_beat + i as f64 + (src - beats[i]) * per_sec,
+                (None, _) => first_beat - (beats.first().copied().unwrap_or(0.0) - src) * per_sec,
+            }
+        };
+        let dst = |q: f64| map.seconds_at(q) - s0;
+        let pairs: Vec<(f64, f64)> = beats
+            .iter()
+            .enumerate()
+            .map(|(k, b)| (*b, dst(first_beat + k as f64)))
+            .collect();
+        // Each marker a little before its beat, so the beat's whole attack moves with it.
+        let mut markers = markers_from(
+            pairs
+                .into_iter()
+                .map(|(src, dst)| (src - PRE_ATTACK, dst - PRE_ATTACK)),
+        );
+        let end = duration;
+        let tail_to = dst(place(end));
+        if markers
+            .last()
+            .is_none_or(|m| end > m.src + 0.002 && tail_to > m.dst + 0.002)
+        {
+            markers.push(WarpPoint {
+                src: end,
+                dst: tail_to,
+            });
+        }
+        // The tail after the last beat goes on at that beat's length.
+        if let Some(m) = markers
+            .last_mut()
+            .filter(|m| (m.src - duration).abs() < 1e-9)
+        {
+            m.dst = map.seconds_at(one + self.beat_of(duration)) - s0;
+        }
+        if markers
+            .iter()
+            .all(|m| (m.dst - m.src).abs() < FOLLOW_NEUTRAL)
+        {
+            Vec::new()
+        } else {
+            markers
+        }
+    }
+}
+
+/// A Follow Tempo region whose beats all land within this of where they were recorded (seconds)
+/// plays its recording as it is.
+const FOLLOW_NEUTRAL: f64 = 0.0004;
+/// How far before a beat its marker sits, in seconds: the beat's attack moves with it.
+const PRE_ATTACK: f64 = 0.002;
+/// How long the tempo and the Follow Tempo regions' places stay the same before their markers
+/// are made again (a tempo being dragged changes every frame).
+const FOLLOW_REST: Duration = Duration::from_millis(300);
 
 impl FlexEdit {
     pub fn new(original: AudioFile, mode: FlexMode) -> Self {
@@ -48,17 +183,57 @@ impl FlexEdit {
             original,
             rendered: 0,
             melody: None,
+            follow: None,
+            played: None,
         }
     }
 
+    /// Which moment of the recording plays `dst` seconds into the result (the inverse of
+    /// [`FlexEdit::place_of`]).
+    pub fn source_of(&self, dst: f64) -> f64 {
+        source_through(&self.markers, dst)
+    }
+
+    /// The markers of the sound the region plays now (see [`FlexEdit::played`]).
+    pub fn played_markers(&self) -> &[WarpPoint] {
+        self.played.as_deref().unwrap_or(&self.markers)
+    }
+
+    /// Where a region that starts `offset` seconds into the sound it plays now starts in the
+    /// sound of `markers` (the same moment of the recording).
     pub fn target_offset(&self, offset: f64) -> f64 {
-        offset
+        match &self.played {
+            None => offset,
+            Some(old) => {
+                let src = source_through(old, offset.max(0.0));
+                if src <= 0.0 {
+                    0.0
+                } else {
+                    place_through(&self.markers, src)
+                }
+            }
+        }
+    }
+
+    /// Puts in new markers, whose sound is made in the background: until it is ready the
+    /// region plays the sound it has (see [`FlexEdit::played`]).
+    pub fn set_markers(&mut self, markers: Vec<WarpPoint>) {
+        if self.played.is_none() {
+            self.played = Some(std::mem::take(&mut self.markers));
+        }
+        self.markers = markers;
+        if self.played.as_deref() == Some(&self.markers[..]) {
+            self.played = None;
+        }
     }
 
     /// A number that changes with anything that changes the sound.
     pub fn fingerprint(&self) -> u64 {
         let mut h = 0xcbf2_9ce4_8422_2325u64;
         let mut mix = |w: u64| h = (h ^ w).wrapping_mul(0x0000_0100_0000_01b3);
+        // The stretcher's version: sound kept from an older one is made again (2: pieces
+        // that fade into each other, first WSOLA piece kept whole at its start).
+        mix(2);
         for b in self.original.path.to_string_lossy().bytes() {
             mix(u64::from(b));
         }
@@ -118,20 +293,42 @@ impl FlexEdit {
 
     /// Where moment `src` of the recording plays, in seconds from the region's start.
     pub fn place_of(&self, src: f64) -> f64 {
-        let mut prev = WarpPoint { src: 0.0, dst: 0.0 };
-        for m in &self.markers {
-            if src < m.src {
-                let span = m.src - prev.src;
-                return if span > 0.0 {
-                    prev.dst + (src - prev.src) * (m.dst - prev.dst) / span
-                } else {
-                    m.dst
-                };
-            }
-            prev = *m;
-        }
-        prev.dst + (src - prev.src)
+        place_through(&self.markers, src)
     }
+}
+
+/// Which moment of the recording plays `dst` seconds into a sound made with `markers`.
+fn source_through(markers: &[WarpPoint], dst: f64) -> f64 {
+    let mut prev = WarpPoint { src: 0.0, dst: 0.0 };
+    for m in markers {
+        if dst < m.dst {
+            let span = m.dst - prev.dst;
+            return if span > 0.0 {
+                prev.src + (dst - prev.dst) * (m.src - prev.src) / span
+            } else {
+                m.src
+            };
+        }
+        prev = *m;
+    }
+    prev.src + (dst - prev.dst)
+}
+
+/// Where moment `src` of the recording plays in a sound made with `markers`.
+fn place_through(markers: &[WarpPoint], src: f64) -> f64 {
+    let mut prev = WarpPoint { src: 0.0, dst: 0.0 };
+    for m in markers {
+        if src < m.src {
+            let span = m.src - prev.src;
+            return if span > 0.0 {
+                prev.dst + (src - prev.src) * (m.dst - prev.dst) / span
+            } else {
+                m.dst
+            };
+        }
+        prev = *m;
+    }
+    prev.dst + (src - prev.src)
 }
 
 /// What a command does once the recording has been read.
@@ -179,6 +376,15 @@ struct Task {
 struct Render {
     fingerprint: u64,
     result: Receiver<Result<AudioFile, String>>,
+    /// Set when no region wants the sound any more: the thread stops at its next step and
+    /// writes nothing. It keeps its place among [`MAX_RENDERS`] until it has stopped.
+    cancel: Arc<AtomicBool>,
+}
+
+impl Render {
+    fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
 }
 
 /// The Flex work running in the background.
@@ -188,6 +394,14 @@ pub struct FlexState {
     renders: Vec<Render>,
     /// Regions whose edits are to be removed (it needs the context, which the menus lack).
     removals: Vec<(usize, usize)>,
+    /// What the Follow Tempo regions were last made for (see [`follow_key`]).
+    followed: u64,
+    /// A [`follow_key`] not followed yet and when it was first seen: the markers are made
+    /// again once it has rested for [`FOLLOW_REST`] (a dragged tempo makes one render, not one
+    /// per frame).
+    waiting: Option<(u64, Instant)>,
+    /// Audio Follows Tempo's choice and what it saw last.
+    pub auto: crate::audio_follow::Auto,
     /// A Flex marker is being dragged with the pointer: the sound is made once it is let go,
     /// not for every position on the way there.
     pub marker_dragging: bool,
@@ -196,7 +410,10 @@ pub struct FlexState {
 impl FlexState {
     /// Whether anything is still being worked on.
     pub fn busy(&self) -> bool {
-        !self.tasks.is_empty() || !self.renders.is_empty() || !self.removals.is_empty()
+        !self.tasks.is_empty()
+            || !self.renders.is_empty()
+            || !self.removals.is_empty()
+            || self.waiting.is_some()
     }
 
     /// Removes the Flex edits of region `r` of track `t` on the next [`poll`].
@@ -509,10 +726,147 @@ pub fn follow_beats(p: &mut Project, t: usize, r: usize, beats: &[f64]) {
     let bar_end = p.beats_to_bar(end);
     let region = &mut p.tracks[t].regions[r];
     if let Some(f) = region.audio.as_mut().and_then(|a| a.flex.as_mut()) {
-        f.markers = markers;
+        f.set_markers(markers);
+        f.follow = None;
     }
     region.len_bars = (bar_end as f32 - (region.start_bar - 1.0)).max(1.0 / 64.0);
     p.song_rev += 1;
+}
+
+/// Makes the markers of a Follow Tempo region (region `r` of track `t`) again for the project's
+/// tempo and the region's place: its beats land on the project's beats, the One where it was.
+/// Returns whether anything changed.
+pub fn follow(p: &mut Project, t: usize, r: usize) -> bool {
+    let Some(region) = p.tracks.get(t).and_then(|x| x.regions.get(r)) else {
+        return false;
+    };
+    let Some(f) = region.audio.as_ref().and_then(|a| a.flex.as_ref()) else {
+        return false;
+    };
+    let Some(fol) = f.follow.as_ref().filter(|x| x.is_usable()) else {
+        return false;
+    };
+    let duration = f.original.duration_secs();
+    if duration <= 0.0 {
+        return false;
+    }
+    // The moment of the recording at the region's start is the same whatever the tempo: the
+    // One's quarter note comes from it, so a moved or trimmed region keeps its beats. The
+    // offset is in the time of the sound the region plays now.
+    let start = p.region_start_beats(region);
+    let src_at_start = source_through(f.played_markers(), region.params.offset_secs.max(0.0));
+    let one = start - fol.beat_of(src_at_start);
+    let file_start = one + fol.beat_of(0.0);
+    let map = p.tempo_map();
+    let s0 = map.seconds_at(file_start);
+    let markers = fol.markers(&map, duration, f.mode, one, s0);
+    let probe = FlexEdit {
+        markers: markers.clone(),
+        ..FlexEdit::new(f.original.clone(), f.mode)
+    };
+    let offset = if src_at_start <= 0.0 {
+        0.0
+    } else {
+        probe.place_of(src_at_start)
+    };
+    let same = f.markers.len() == markers.len()
+        && f.markers
+            .iter()
+            .zip(&markers)
+            .all(|(a, b)| (a.src - b.src).abs() < 1e-7 && (a.dst - b.dst).abs() < 1e-7)
+        && (f.target_offset(region.params.offset_secs) - offset).abs() < 1e-7;
+    if same {
+        return false;
+    }
+    let region = &mut p.tracks[t].regions[r];
+    if let Some(f) = region.audio.as_mut().and_then(|a| a.flex.as_mut()) {
+        // Until the sound for the new markers is made, the region plays the sound it has
+        // from the place it has; the new place comes with the new sound (`poll_renders`).
+        f.set_markers(markers);
+        if f.played.is_none() {
+            region.params.offset_secs = offset;
+        }
+    }
+    p.song_rev += 1;
+    true
+}
+
+/// A number that changes with anything a Follow Tempo region's markers depend on: the tempo
+/// and signature tracks and each such region's place. 0 when there are none.
+fn follow_key(p: &Project) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    let mut mix = |w: u64| h = (h ^ w).wrapping_mul(0x0000_0100_0000_01b3);
+    let mut any = false;
+    for (t, track) in p.tracks.iter().enumerate() {
+        for (r, region) in track.regions.iter().enumerate() {
+            let follows = region
+                .audio
+                .as_ref()
+                .and_then(|a| a.flex.as_ref())
+                .is_some_and(|f| f.follow.is_some());
+            if follows {
+                any = true;
+                mix(t as u64);
+                mix(r as u64);
+                mix(u64::from(region.start_bar.to_bits()));
+                mix(region.params.offset_secs.to_bits());
+            }
+        }
+    }
+    if !any {
+        return 0;
+    }
+    for pt in p.tempo_points() {
+        mix(pt.beat.to_bits());
+        mix(u64::from(pt.bpm.to_bits()));
+        mix(u64::from(pt.ramp));
+    }
+    mix(u64::from(p.sig.0) << 8 | u64::from(p.sig.1));
+    for c in &p.sig_changes {
+        mix(u64::from(c.bar) << 16 | u64::from(c.num) << 8 | u64::from(c.den));
+    }
+    h.max(1)
+}
+
+/// Makes the markers of every Follow Tempo region again when the tempo or a place changed and
+/// has rested for [`FOLLOW_REST`].
+fn follow_all(p: &mut Project, st: &mut FlexState) {
+    let key = follow_key(p);
+    if key == st.followed {
+        st.waiting = None;
+        return;
+    }
+    match st.waiting {
+        Some((k, since)) if k == key => {
+            if since.elapsed() < FOLLOW_REST {
+                return;
+            }
+        }
+        _ => {
+            st.waiting = Some((key, Instant::now()));
+            return;
+        }
+    }
+    follow_now(p, st);
+}
+
+/// Makes the markers of every Follow Tempo region again now if the tempo or a place changed
+/// since they were made (no waiting: an Undo step is about to be kept, so the tempo and its
+/// markers go in it together). Returns whether any changed.
+pub fn follow_now(p: &mut Project, st: &mut FlexState) -> bool {
+    st.waiting = None;
+    if follow_key(p) == st.followed {
+        return false;
+    }
+    let mut changed = false;
+    for t in 0..p.tracks.len() {
+        for r in 0..p.tracks[t].regions.len() {
+            changed |= follow(p, t, r);
+        }
+    }
+    // The markers' own changes do not move the key (the offset may: take it as it is now).
+    st.followed = follow_key(p);
+    changed
 }
 
 /// The nearest MIDI note to `pitch` that is in the key with `fifths` sharps or flats.
@@ -673,7 +1027,9 @@ pub fn poll(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
         remove(p, t, r, ctx);
     }
     poll_tasks(p, s);
-    start_renders(p, s);
+    s.flex.auto.look(p);
+    follow_all(p, &mut s.flex);
+    start_renders(ctx, p, s);
     poll_renders(ctx, p, s);
     if s.flex.busy() {
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -748,7 +1104,8 @@ fn poll_tasks(p: &mut Project, s: &mut UiState) {
                 let bar_end = p.beats_to_bar(end);
                 let region = &mut p.tracks[t].regions[r];
                 if let Some(f) = region.audio.as_mut().and_then(|a| a.flex.as_mut()) {
-                    f.markers = markers;
+                    f.set_markers(markers);
+                    f.follow = None;
                 }
                 // The region covers the whole result.
                 region.len_bars = (bar_end as f32 - (region.start_bar - 1.0)).max(1.0 / 64.0);
@@ -861,6 +1218,10 @@ fn midi_track_from(
 /// temporary folder could be prepared by another user), the temporary one only when there is
 /// none.
 pub(crate) fn cache_dir() -> PathBuf {
+    // Test runs keep their sounds out of the user's folder: they filled it with gigabytes.
+    if cfg!(test) {
+        return std::env::temp_dir().join(format!("prowave-flex-test-{}", std::process::id()));
+    }
     crate::recent_files::config_dir()
         .map(|d| d.join("flex-cache"))
         .unwrap_or_else(|| {
@@ -897,12 +1258,39 @@ pub(crate) fn clean_cache(dir: &std::path::Path, days: u64) {
     }
 }
 
-fn start_renders(p: &mut Project, s: &mut UiState) {
+/// The sounds the regions wait for: the fingerprints of the edits not made yet that are not
+/// neutral.
+fn wanted(p: &Project) -> Vec<u64> {
+    p.tracks
+        .iter()
+        .flat_map(|t| &t.regions)
+        .filter_map(|r| r.audio.as_ref()?.flex.as_ref())
+        .filter(|f| !f.is_neutral())
+        .map(FlexEdit::fingerprint)
+        .collect()
+}
+
+/// Stops the renders no region waits for any more (a tempo moved on, an edit changed again):
+/// they write nothing and free their place when their thread has stopped.
+fn cancel_stale(p: &Project, st: &mut FlexState) {
+    if st.renders.iter().all(Render::cancelled) {
+        return;
+    }
+    let wanted = wanted(p);
+    for r in &st.renders {
+        if !wanted.contains(&r.fingerprint) {
+            r.cancel.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+fn start_renders(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
     // Wait for marker or note edits to settle before rendering the sound.
     if s.flex.marker_dragging || s.crest.dragging() {
         return;
     }
     static CLEANED: std::sync::Once = std::sync::Once::new();
+    cancel_stale(p, &mut s.flex);
     for track in &mut p.tracks {
         for region in &mut track.regions {
             let Some(a) = region.audio.as_mut() else {
@@ -910,18 +1298,29 @@ fn start_renders(p: &mut Project, s: &mut UiState) {
             };
             let Some(f) = a.flex.as_mut() else { continue };
             let fp = f.fingerprint();
-            if f.rendered == fp || s.flex.renders.iter().any(|r| r.fingerprint == fp) {
+            if f.rendered == fp
+                || s.flex
+                    .renders
+                    .iter()
+                    .any(|r| r.fingerprint == fp && !r.cancelled())
+            {
                 continue;
             }
             if f.is_neutral() {
-                // Nothing moved: the recording itself plays.
+                // Nothing moved: the recording itself plays, with its own waveform, from the
+                // place in it the region had in the sound before.
+                region.params.offset_secs = f.target_offset(region.params.offset_secs);
+                f.played = None;
                 if a.file.path != f.original.path {
-                    a.file = f.original.clone();
-                    p.song_rev += 1;
+                    if let Some(flex) = a.flex.take() {
+                        *a = crate::import::audio_region(flex.original.clone(), ctx);
+                        a.flex = Some(flex);
+                    }
                 }
                 if let Some(f) = a.flex.as_mut() {
                     f.rendered = fp;
                 }
+                p.song_rev += 1;
                 continue;
             }
             if s.flex.renders.len() >= MAX_RENDERS {
@@ -930,29 +1329,44 @@ fn start_renders(p: &mut Project, s: &mut UiState) {
             }
             CLEANED.call_once(|| clean_cache(&cache_dir(), CACHE_DAYS));
             let edit = f.clone();
+            let cancel = Arc::new(AtomicBool::new(false));
+            let stop = cancel.clone();
             let (tx, result) = channel();
             let spawned = std::thread::Builder::new()
                 .name("prowave-flex-render".into())
                 .spawn(move || {
-                    let _ = tx.send(render(&edit, fp));
+                    let _ = tx.send(render_unless(&edit, fp, &stop));
                 });
             if spawned.is_ok() {
                 s.flex.renders.push(Render {
                     fingerprint: fp,
                     result,
+                    cancel,
                 });
             }
         }
     }
 }
 
-/// Makes the sound of an edit (or finds it already made).
-fn render(edit: &FlexEdit, fingerprint: u64) -> Result<AudioFile, String> {
+/// What a render stopped by its `cancel` flag returns.
+const CANCELLED: &str = "cancelled";
+
+/// Makes the sound of an edit (or finds it already made), stopped between its steps (and
+/// before anything is written) once `cancel` is set.
+fn render_unless(
+    edit: &FlexEdit,
+    fingerprint: u64,
+    cancel: &AtomicBool,
+) -> Result<AudioFile, String> {
+    let stopped = || cancel.load(Ordering::Relaxed);
     let dir = cache_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!("{fingerprint:016x}.wav"));
     if let Ok(f) = AudioFile::open(&path) {
         return Ok(f);
+    }
+    if stopped() {
+        return Err(CANCELLED.into());
     }
     let sr = edit.original.sample_rate;
     let input = edit.original.read_stereo().map_err(|e| e.to_string())?;
@@ -960,17 +1374,26 @@ fn render(edit: &FlexEdit, fingerprint: u64) -> Result<AudioFile, String> {
         Some(m) if !m.is_neutral() => crate::pitch_editor::render(&edit.original, input, m)?,
         _ => input,
     };
+    if stopped() {
+        return Err(CANCELLED.into());
+    }
     let timed = if edit.markers.is_empty() {
         input
     } else {
         prowave_engine::warp(&input, sr, &edit.markers, edit.mode)
     };
+    if stopped() {
+        return Err(CANCELLED.into());
+    }
     let pitched = if edit.pitch.is_empty() {
         timed
     } else {
         // Pitch moves keep the time; every mode moves pitch with Tideway.
         prowave_engine::shift_pitch_keeping(&timed, sr, &edit.pitch, edit.keep_formants)
     };
+    if stopped() {
+        return Err(CANCELLED.into());
+    }
     prowave_engine::write_wav(&path, &pitched, sr).map_err(|e| e.to_string())?;
     AudioFile::open(&path).map_err(|e| e.to_string())
 }
@@ -981,31 +1404,34 @@ fn poll_renders(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
         Err(TryRecvError::Empty) => true,
         Err(TryRecvError::Disconnected) => false,
         Ok(result) => {
-            done.push((job.fingerprint, result));
+            done.push((job.fingerprint, job.cancelled(), result));
             false
         }
     });
-    for (fp, result) in done {
+    for (fp, cancelled, result) in done {
         let file = match result {
             Ok(f) => f,
+            Err(_) if cancelled => continue,
             Err(e) => {
                 s.status = Some(trf("Flex: cannot make the sound: {}", &[&e]));
                 continue;
             }
         };
+        // Only the regions whose edit this sound is made for; every other keeps its own.
         for track in &mut p.tracks {
             for region in &mut track.regions {
                 let Some(a) = region.audio.as_mut() else {
                     continue;
                 };
-                // Only the region whose edit was rendered takes the sound; an edit changed since
-                // then stays as it is (taking it first would drop its pitch and markers).
-                if !a.flex.as_ref().is_some_and(|f| f.fingerprint() == fp) {
+                if a.flex.as_ref().is_none_or(|f| f.fingerprint() != fp) {
                     continue;
                 }
                 let Some(mut f) = a.flex.take() else {
                     continue;
                 };
+                // The new sound comes with its own place for the region's start.
+                region.params.offset_secs = f.target_offset(region.params.offset_secs);
+                f.played = None;
                 f.rendered = fp;
                 *a = crate::import::audio_region(file.clone(), ctx);
                 a.flex = Some(f);
@@ -1090,7 +1516,7 @@ pub(crate) mod tests {
         std::fs::write(path, b).unwrap();
     }
 
-    fn project_with(path: &std::path::Path) -> (Project, usize) {
+    pub(crate) fn project_with(path: &std::path::Path) -> (Project, usize) {
         let mut p = Project::empty();
         p.tempo = 120.0;
         crate::import::import_audio(&mut p, path, &egui::Context::default()).unwrap();
@@ -1101,7 +1527,7 @@ pub(crate) mod tests {
     }
 
     /// Polls until nothing is running.
-    fn settle(p: &mut Project, s: &mut UiState) {
+    pub(crate) fn settle(p: &mut Project, s: &mut UiState) {
         let ctx = egui::Context::default();
         let began = std::time::Instant::now();
         loop {

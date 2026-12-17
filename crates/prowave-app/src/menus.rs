@@ -108,6 +108,7 @@ const SUBMENUS: &[(&str, &[&str])] = &[
         ],
     ),
     ("Movie", &["Open Movie…", "Remove Movie"]),
+    (crate::audio_follow::MENU, &crate::audio_follow::MENU_ITEMS),
     (
         "Import",
         &[
@@ -279,6 +280,7 @@ const EDIT: &[&str] = &[
     "Set Region End to Playhead",
     "Repeat…",
     "Cut/Insert Time",
+    "Audio Follows Tempo",
     "-",
     "Mute On/Off",
     "Loop On/Off",
@@ -619,6 +621,7 @@ pub(crate) fn is_checkable(label: &str) -> bool {
     CHECKABLE.contains(&label)
         || Lang::from_native_name(label).is_some()
         || crate::arrange_nav::checkable(label)
+        || crate::audio_follow::menu_handles(label)
 }
 
 /// Whether the menu bar is drawn inside the window. On macOS the menus go in the system menu
@@ -1315,6 +1318,7 @@ pub(crate) fn implemented(label: &str) -> bool {
         || crate::arrange_nav::handles(label)
         || crate::select_similar::handles(label)
         || crate::marker_number::handles(label)
+        || crate::audio_follow::menu_handles(label)
         || buffer_frames(label).is_some()
 }
 
@@ -1352,6 +1356,9 @@ fn region_starts(p: &Project) -> Vec<f64> {
 pub(crate) fn checked(label: &str, p: &Project, s: &crate::UiState) -> bool {
     if let Some(on) = crate::arrange_nav::checked(label, &s.tracks) {
         return on;
+    }
+    if crate::audio_follow::menu_handles(label) {
+        return crate::audio_follow::menu_checked(label, s);
     }
     match label {
         "Show Editor" => matches!(
@@ -1429,6 +1436,9 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
         return;
     }
     if crate::marker_number::apply(label, p, s) {
+        return;
+    }
+    if crate::audio_follow::menu_apply(label, s) {
         return;
     }
     match label {
@@ -2580,7 +2590,7 @@ mod tests {
                     s.tracks.grid.relative,
                     s.arrange.colors,
                 ),
-                (i18n::chosen(), i18n::current()),
+                (i18n::chosen(), i18n::current(), s.flex.auto.how,),
                 (
                     s.status.as_deref(),
                     s.show_sound_library_manager,
@@ -2691,6 +2701,8 @@ mod tests {
                 "Select Equal Regions",
                 "Select Same Colored Regions",
                 "Go to Beginning",
+                // Tempo Only is already chosen by default.
+                "Follow Tempo, Keep Pitch",
             ]
             .contains(&label);
             assert!(

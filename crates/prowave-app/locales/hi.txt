@@ -1829,3 +1829,7 @@ Tonestack = टोनस्टैक
 Clean American = क्लीन अमेरिकन
 Modern Rectifier = मॉडर्न रेक्टिफायर
 High-Gain Lead = हाई-गेन लीड
+Audio Follows Tempo = ऑडियो टेम्पो का अनुसरण करे
+Follow Tempo, Keep Pitch = टेम्पो का अनुसरण, पिच बनाए रखें
+Follow Tempo, Varispeed = टेम्पो का अनुसरण, वैरीस्पीड
+Don't Follow Tempo = टेम्पो का अनुसरण न करें

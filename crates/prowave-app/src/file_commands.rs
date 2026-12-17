@@ -513,6 +513,7 @@ impl App {
         self.bundle = None;
         self.saved = content(&self.project);
         self.ui.reset_views();
+        self.ui.flex.auto.forget();
         // Undo stays within one project.
         self.history.reset(&self.project);
         // A project is open now, so the Project Chooser has done its job.

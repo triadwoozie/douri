@@ -1829,3 +1829,7 @@ Tonestack = 音色堆栈
 Clean American = 美式清音
 Modern Rectifier = 现代整流
 High-Gain Lead = 高增益主音
+Audio Follows Tempo = 音频跟随速度
+Follow Tempo, Keep Pitch = 跟随速度，保持音高
+Follow Tempo, Varispeed = 跟随速度，变速
+Don't Follow Tempo = 不跟随速度

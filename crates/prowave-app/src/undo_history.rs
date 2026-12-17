@@ -10,6 +10,7 @@ use crate::UiState;
 
 pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState, history: &mut History) {
     let mut open = s.show_undo_history;
+    let flex = &mut s.flex;
     egui::Window::new(tr("Undo History…"))
         .id(egui::Id::unique("undo_history"))
         .open(&mut open)
@@ -43,10 +44,18 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState, history: &mut
                 ui.label(tr("Nothing to undo yet"));
             }
             if let Some(steps) = undo_to {
-                history.undo_steps(p, steps);
+                for _ in 0..steps {
+                    if !history.undo_followed(p, flex) {
+                        break;
+                    }
+                }
             }
             if let Some(steps) = redo_to {
-                history.redo_steps(p, steps);
+                for _ in 0..steps {
+                    if !history.redo_followed(p, flex) {
+                        break;
+                    }
+                }
             }
         });
     s.show_undo_history = open;

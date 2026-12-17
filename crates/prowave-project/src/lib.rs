@@ -250,9 +250,27 @@ pub struct FlexDoc {
     pub pitch: Vec<FlexPitchDoc>,
     /// The Pitch Editor's note edits, when the region has any.
     pub melody: Option<MelodyDoc>,
+    /// Follow Tempo: the recording's own beats, from which its markers are made again when
+    /// the project's tempo changes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub follow: Option<FollowDoc>,
     /// Flex Pitch keeps the formants of a voice in place (older files: off, the formants
     /// move with the pitch).
     pub keep_formants: bool,
+}
+
+/// The beats of a recording that follows the project's tempo.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct FollowDoc {
+    /// Seconds into the recording of its beat 1 (may be before the file's start).
+    pub one_secs: f64,
+    /// Seconds into the recording of whole beats in a row.
+    pub beats: Vec<f64>,
+    /// The quarter note of the first of `beats`, counted from beat 1 (0).
+    pub first: i64,
+    /// The tempo before the first beat and after the last.
+    pub bpm: f64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]

@@ -16,6 +16,7 @@ mod aria_voice;
 pub mod arrange_nav;
 mod arrange_select;
 pub mod arrange_zoom;
+mod audio_follow;
 mod audio_prefs;
 mod audio_rec;
 mod automation;
@@ -1707,11 +1708,16 @@ impl App {
             && (gesture_ended || undo_cmd.is_some() || self.frames_since_record >= 30)
         {
             self.frames_since_record = 0;
-            self.history.record(&self.project);
+            self.history
+                .record_followed(&mut self.project, &mut self.ui.flex);
         }
         let changed = match undo_cmd {
-            Some(undo::UndoCmd::Undo) => self.history.undo(&mut self.project),
-            Some(undo::UndoCmd::Redo) => self.history.redo(&mut self.project),
+            Some(undo::UndoCmd::Undo) => self
+                .history
+                .undo_followed(&mut self.project, &mut self.ui.flex),
+            Some(undo::UndoCmd::Redo) => self
+                .history
+                .redo_followed(&mut self.project, &mut self.ui.flex),
             Some(undo::UndoCmd::Clear) => {
                 self.history.clear(&self.project);
                 false
@@ -4082,6 +4088,7 @@ pub fn run() -> eframe::Result {
                 app.ui.update_auto = updater::auto_enabled();
                 app.updater.check_at_startup();
                 app.ui.simplified_mode = project_settings::load_simplified_mode();
+                app.ui.flex.auto.how = audio_follow::setting();
             }
             #[cfg(target_os = "macos")]
             {

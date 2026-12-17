@@ -1818,3 +1818,7 @@ Tonestack = Tonestack
 Clean American = Clean American
 Modern Rectifier = Modern Rectifier
 High-Gain Lead = High-Gain Lead
+Audio Follows Tempo = Audio ikut tempo
+Follow Tempo, Keep Pitch = Ikut tempo, kekalkan nada
+Follow Tempo, Varispeed = Ikut tempo, Varispeed
+Don't Follow Tempo = Jangan ikut tempo

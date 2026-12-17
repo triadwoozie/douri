@@ -104,10 +104,22 @@ fn flex_from_doc(d: &prowave_project::FlexDoc, original: AudioFile) -> crate::fl
             semitones: p.semitones.clamp(-24.0, 24.0),
         })
         .collect();
+    let follow = d.follow.as_ref().and_then(|f| {
+        let beats: Vec<f64> = f.beats.iter().take(MAX_FLEX_POINTS).copied().collect();
+        let follow = crate::flex_edit::TempoFollow {
+            one_secs: f.one_secs,
+            beats,
+            first: f.first.clamp(-100_000, 100_000),
+            bpm: f.bpm,
+        };
+        (follow.is_usable() && (1.0..=999.0).contains(&follow.bpm) && ok(follow.one_secs.abs()))
+            .then_some(follow)
+    });
     crate::flex_edit::FlexEdit {
         markers,
         pitch,
         melody: d.melody.as_ref().and_then(crate::pitch_editor::from_doc),
+        follow,
         keep_formants: d.keep_formants,
         ..crate::flex_edit::FlexEdit::new(original, mode)
     }
@@ -754,6 +766,12 @@ fn track_document(
                             })
                             .collect(),
                         melody: f.melody.as_ref().map(crate::pitch_editor::to_doc),
+                        follow: f.follow.as_ref().map(|x| prowave_project::FollowDoc {
+                            one_secs: x.one_secs,
+                            beats: x.beats.clone(),
+                            first: x.first,
+                            bpm: x.bpm,
+                        }),
                         keep_formants: f.keep_formants,
                     }
                 }),
@@ -1308,6 +1326,17 @@ pub fn from_doc(doc: &ProjectDoc, media_dir: &Path, ctx: &egui::Context) -> (Pro
                     ..RegionParams::default()
                 },
             };
+            // A Flex edit plays its recording until its sound is made again: from the same
+            // moment of it.
+            if let Some(f) = region
+                .audio
+                .as_mut()
+                .and_then(|a| a.flex.as_mut())
+                .filter(|f| !f.markers.is_empty())
+            {
+                region.params.offset_secs = f.source_of(region.params.offset_secs).max(0.0);
+                f.played = Some(Vec::new());
+            }
             // A take folder's notes are what its comp plays.
             if let Some(folder) = folder {
                 folder.apply(&mut region.notes, &mut region.controls);
@@ -3241,9 +3270,16 @@ pub(crate) mod tests {
                 },
             ],
             melody: None,
+            follow: Some(prowave_project::FollowDoc {
+                one_secs: 0.0,
+                beats: vec![1.0, 0.5, f64::NAN],
+                first: 0,
+                bpm: 120.0,
+            }),
             keep_formants: false,
         };
         let f = flex_from_doc(&doc, original);
+        assert!(f.follow.is_none(), "beats out of order are not followed");
         assert_eq!(f.mode, prowave_engine::FlexMode::default());
         assert_eq!(f.markers.len(), 1);
         assert_eq!(f.pitch.len(), 1);

@@ -210,9 +210,13 @@ fn varispeed(input: &[f32], sr: f64, map: &[WarpPoint], out_frames: usize) -> Ve
     out
 }
 
-/// Each piece between two points stretched on its own with WSOLA, starting exactly at its
-/// point: the points are usually on the hits, and a hit then lands where it was asked to go
-/// instead of being lost between two windows.
+/// How much of a piece plays on past its end and fades into the next one, in seconds.
+const PIECE_FADE: f64 = 0.003;
+
+/// Each piece between two points stretched on its own, starting exactly at its point: the
+/// points are usually on the hits, and a hit then lands where it was asked to go instead of
+/// being lost between two windows. A piece goes on a little past its end and fades into the
+/// next one, so the sound has no jump where they meet.
 fn stretch_pieces(
     input: &[f32],
     sr: f64,
@@ -222,6 +226,9 @@ fn stretch_pieces(
 ) -> Vec<f32> {
     let src_frames = input.len() / 2;
     let mut out = vec![0.0f32; out_frames * 2];
+    let fade = (PIECE_FADE * sr) as usize;
+    // The piece before, played on past its end: (the frame it ends at, the frames after).
+    let mut tail: Option<(usize, Vec<f32>)> = None;
     for (k, a) in map.iter().enumerate() {
         let (s0, d0) = ((a.src * sr) as usize, (a.dst * sr) as usize);
         let (s1, d1) = match map.get(k + 1) {
@@ -234,14 +241,40 @@ fn stretch_pieces(
         if d1 <= d0 || s1 <= s0 || s0 >= src_frames {
             continue;
         }
+        let n = d1 - d0;
+        let over = fade.min(out_frames - d1);
         let piece = if mode == FlexMode::Polyphonic {
-            let time = (d1 - d0) as f64 / (s1 - s0) as f64;
-            tideway_piece(input, sr, s0, s1.min(src_frames), time, 1.0, false, d1 - d0)
+            let time = n as f64 / (s1 - s0) as f64;
+            tideway_piece(
+                input,
+                sr,
+                s0,
+                s1.min(src_frames),
+                time,
+                1.0,
+                false,
+                n + over,
+            )
         } else {
-            let ratio = (s1 - s0) as f64 / (d1 - d0) as f64;
-            wsola(&input[2 * s0..], sr, d1 - d0, mode, |t| t * ratio)
+            let ratio = (s1 - s0) as f64 / n as f64;
+            wsola(&input[2 * s0..], sr, n + over, mode, |t| t * ratio)
         };
-        out[2 * d0..2 * d1].copy_from_slice(&piece[..2 * (d1 - d0)]);
+        out[2 * d0..2 * d1].copy_from_slice(&piece[..2 * n]);
+        if let Some((at, before)) = tail.take() {
+            let m = (before.len() / 2).min(n / 2);
+            if at == d0 && m > 0 {
+                for i in 0..m {
+                    let g = (i as f32 + 0.5) / m as f32;
+                    for c in 0..2 {
+                        let j = 2 * (d0 + i) + c;
+                        out[j] = before[2 * i + c] * (1.0 - g) + out[j] * g;
+                    }
+                }
+            }
+        }
+        if over > 0 {
+            tail = Some((d1, piece[2 * n..2 * (n + over)].to_vec()));
+        }
     }
     out
 }
@@ -349,7 +382,10 @@ fn wsola(
                 continue;
             }
             let (l, r) = frame_at(input, s as usize);
-            let g = hann[i];
+            // The first piece keeps its start whole (it is often a hit, and a join to the
+            // piece before): no fade in, which the evening-out below could not undo for the
+            // first samples.
+            let g = if o == 0 && i < hop { 1.0 } else { hann[i] };
             out[2 * (o + i)] += l * g;
             out[2 * (o + i) + 1] += r * g;
             norm[o + i] += g;

@@ -1829,3 +1829,7 @@ Tonestack = トーンスタック
 Clean American = クリーン・アメリカン
 Modern Rectifier = モダン・レクティファイア
 High-Gain Lead = ハイゲイン・リード
+Audio Follows Tempo = オーディオをテンポに追従
+Follow Tempo, Keep Pitch = テンポに追従（ピッチを維持）
+Follow Tempo, Varispeed = テンポに追従（バリスピード）
+Don't Follow Tempo = テンポに追従しない
