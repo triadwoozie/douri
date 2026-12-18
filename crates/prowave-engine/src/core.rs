@@ -569,6 +569,13 @@ pub enum Command {
         track: u16,
         player: Option<Box<SfPlayer>>,
     },
+    /// Replaces the track's physical-modeling piano with a rebuilt one without cutting its
+    /// sounding notes: the previous engine retires and finishes its voices. Made off the audio
+    /// thread.
+    SwapPhysicalPiano {
+        track: u16,
+        player: Box<SfPlayer>,
+    },
     /// New settings for pad `pad` of the Drum Machine on `track` while it plays (no allocation).
     /// Ignored when the track's instrument is not a Drum Machine.
     SetDrumPad {
@@ -675,6 +682,7 @@ impl Command {
                 | Self::SetAutomation(_)
                 | Self::SetInput(_)
                 | Self::SetTrackSoundFont { .. }
+                | Self::SwapPhysicalPiano { .. }
                 | Self::SetPlugins { .. }
                 | Self::SetMasterPlugins(_)
                 | Self::StartAudition(_)
@@ -834,6 +842,9 @@ pub enum Garbage {
     Automation(Vec<AutoLane>),
     Input(Box<InputFeed>),
     SoundFont(Box<SfPlayer>),
+    /// A retired physical-piano engine to be dropped on the UI thread.
+    #[cfg(feature = "studio-instruments")]
+    PhysicalEngine(Box<prowave_piano::Engine>),
     /// A finished bounce's capture sink, handed back to the UI thread to be dropped there.
     Capture(Box<CaptureSink>),
     /// Plug-in tracks handed back to the UI thread.
@@ -880,6 +891,9 @@ pub struct EngineState {
     pub master_true_peak_db: f32,
     /// Left and right K-System average levels in dB, calibrated to a full-scale sine.
     pub master_k_average_db: [f32; 2],
+    /// A physical piano's pedal positions per track, in the order sustain (CC 64), sostenuto
+    /// (CC 66), una corda (CC 67), 0..=127, for the Studio Piano view's live indicators.
+    pub piano_pedals: [[u8; 3]; MAX_TRACKS],
 }
 
 impl Default for EngineState {
@@ -904,6 +918,7 @@ impl Default for EngineState {
             master_lufs_integrated: crate::meter::MIN_DB,
             master_true_peak_db: crate::meter::MIN_DB,
             master_k_average_db: [crate::meter::MIN_DB; 2],
+            piano_pedals: [[0; 3]; MAX_TRACKS],
         }
     }
 }
@@ -1617,15 +1632,30 @@ impl EngineCore {
         self.shown.output_latency_us = output_latency_us;
     }
 
+    /// Index of a physical piano pedal controller: sustain (CC 64), sostenuto (CC 66) or una
+    /// corda (CC 67).
+    pub(crate) fn pedal_slot(number: u8) -> Option<usize> {
+        match number {
+            64 => Some(0),
+            66 => Some(1),
+            67 => Some(2),
+            _ => None,
+        }
+    }
+
     /// Sends a controller change to the external instrument of its track (once; the sustain
     /// pedal is remembered so a stop can let it up).
     fn send_control(&mut self, c: ControlEvent) {
-        if !self
-            .track_external
-            .get(c.track as usize)
-            .copied()
-            .unwrap_or(false)
-        {
+        let t = c.track as usize;
+        if !self.track_external.get(t).copied().unwrap_or(false) {
+            if let Some(slot) = Self::pedal_slot(c.number) {
+                if let Some(row) = self.shown.piano_pedals.get_mut(t) {
+                    row[slot] = c.value.min(127) as u8;
+                }
+            }
+            if let Some(Some(player)) = self.sf.get_mut(t) {
+                player.control(c.number.min(127) as u8, c.value);
+            }
             return;
         }
         if c.number == 64 {
@@ -2449,6 +2479,26 @@ impl EngineCore {
                         let _ = self.trash.push(Garbage::SoundFont(p));
                     }
                 }
+                Command::SwapPhysicalPiano { track, player } => {
+                    #[cfg(feature = "studio-instruments")]
+                    let mut player = player;
+                    let t = track as usize;
+                    if t < MAX_TRACKS {
+                        let old = self.sf[t].take();
+                        if let Some(mut old) = old {
+                            #[cfg(feature = "studio-instruments")]
+                            player.adopt_physical_from(&mut old);
+                            old.all_notes_off();
+                            let _ = self.trash.push(Garbage::SoundFont(old));
+                        }
+                        self.sf[t] = Some(player);
+                        if !self.sf_tracks.contains(&track) {
+                            self.sf_tracks.push(track);
+                        }
+                    } else {
+                        let _ = self.trash.push(Garbage::SoundFont(player));
+                    }
+                }
                 Command::SetDrumPad {
                     track,
                     pad,
@@ -2934,6 +2984,11 @@ impl EngineCore {
             });
         } else if let Some(Some(player)) = self.sf.get_mut(track as usize) {
             player.control(number, value);
+            if let Some(slot) = Self::pedal_slot(number) {
+                if let Some(row) = self.shown.piano_pedals.get_mut(track as usize) {
+                    row[slot] = value.min(127) as u8;
+                }
+            }
         }
     }
 
@@ -3089,16 +3144,39 @@ impl EngineCore {
     fn sf_render(&mut self) {
         for k in 0..self.sf_tracks.len() {
             let t = self.sf_tracks[k] as usize;
-            let Some(Some(player)) = self.sf.get_mut(t) else {
+            #[cfg(feature = "studio-instruments")]
+            let mut dead: [Option<Box<prowave_piano::Engine>>; 4] = std::array::from_fn(|_| None);
+            let rendered = match self.sf.get_mut(t) {
+                Some(Some(player)) => {
+                    let out = player.render();
+                    #[cfg(feature = "studio-instruments")]
+                    player.drain_physical_retired(&mut dead);
+                    Some(out)
+                }
+                _ => None,
+            };
+            let Some((x, y)) = rendered else {
                 continue;
             };
-            let (x, y) = player.render();
             if self.track_audible[t] {
                 self.in_l[t] += finite_or_zero(x) as f64;
                 self.in_r[t] += finite_or_zero(y) as f64;
                 if !self.touched[t] {
                     self.touched[t] = true;
                     self.dirty.push(t as u16);
+                }
+            }
+            #[cfg(feature = "studio-instruments")]
+            for engine in dead.into_iter().flatten() {
+                match self.trash.push(Garbage::PhysicalEngine(engine)) {
+                    Ok(()) => {}
+                    Err(rtrb::PushError::Full(Garbage::PhysicalEngine(engine))) => {
+                        if let Some(Some(player)) = self.sf.get_mut(t) {
+                            player.requeue_physical_retired(engine);
+                        }
+                        break;
+                    }
+                    Err(_) => break,
                 }
             }
         }

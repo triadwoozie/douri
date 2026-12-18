@@ -473,6 +473,8 @@ pub struct UiState {
     /// The track whose Marbble Synth / Sampler window is open.
     pub show_marbble_inst: Option<usize>,
     pub studio_editor: studio_ui::Editor,
+    /// The open physical piano's live pedal positions (sustain, sostenuto, una corda).
+    pub(crate) studio_pedals: [u8; 3],
     /// MultiMeter analyzer window is open.
     pub show_multimeter: bool,
     pub(crate) command_finder: command_finder::Finder,
@@ -709,6 +711,7 @@ impl UiState {
             show_bass808: None,
             show_marbble_inst: None,
             studio_editor: studio_ui::Editor::default(),
+            studio_pedals: [0; 3],
             show_multimeter: false,
             command_finder: command_finder::Finder::default(),
             manual_viewer: manual_viewer::ManualViewer::default(),
@@ -2959,6 +2962,21 @@ impl eframe::App for App {
         {
             self.ui.studio_editor.open(track);
         }
+        let pedal_track = self
+            .ui
+            .studio_editor
+            .owner()
+            .and_then(|id| {
+                self.project
+                    .tracks
+                    .iter()
+                    .position(|t| t.live_cells.id() == id)
+            })
+            .unwrap_or(self.project.selected_track);
+        self.ui.studio_pedals = self
+            .sync
+            .as_mut()
+            .map_or([0; 3], |sync| sync.piano_pedals(pedal_track));
         studio_ui::show(&ctx, &mut self.project, &mut self.ui);
         multimeter::show(&ctx, &mut self.ui.show_multimeter, &meters, &mut self.sync);
         command_finder::show(&ctx, &mut self.project, &mut self.ui);
@@ -3106,6 +3124,7 @@ fn show_about_dialog(ctx: &egui::Context, ui_state: &mut UiState) {
                 ui.label("Based on fabox-os/Pro-Wave, with contributions and donor code from:");
                 ui.label("• bramble-apps/echoes-pro-studio (Bramble Office, GPL-3.0)");
                 ui.label("• hal0zer0/openwurli (GPL-3.0) - Electric Piano reed and pickup model");
+                ui.label("• mgth/unsampled-piano (GPL-3.0-or-later) - Physical Piano engine");
                 ui.label("• cadencii/cadencii (kbinani, GPL-3.0) & stakira/OpenUtau (MIT)");
                 ui.label("• yuribeats/prowave");
                 ui.label("• storytold/soundcraft");

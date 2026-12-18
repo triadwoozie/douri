@@ -5,6 +5,7 @@ This product includes software developed by:
 - Pro-Wave contributors (https://github.com/fabox-os/Pro-Wave, GPL-3.0-or-later)
 - Bramble Office / Echoes Pro Studio contributors (https://github.com/bramble-apps/echoes-pro-studio, GPL-3.0) — plug-in manager, Logic bundle conversion, guitar routing and effects, studio instruments, Musical Typing pads, chord and live-loop tools
 - OpenWurli contributors (https://github.com/hal0zer0/openwurli, GPL-3.0) — Electric Piano reed, hammer, pickup and speaker model
+- Mathieu GRENET / unsampled-piano (https://github.com/mgth/unsampled-piano, GPL-3.0-or-later) — Physical Piano physical-modeling engine (`crates/prowave-piano`)
 - Yuri Beats contributors (https://github.com/yuribeats/prowave, GPL-3.0-or-later)
 - storytold / SoundCraft contributors (https://github.com/storytold/soundcraft, MIT/Apache-2.0)
 - Transit audio contributors (https://github.com/transit-audio/transit, MIT/Apache-2.0)

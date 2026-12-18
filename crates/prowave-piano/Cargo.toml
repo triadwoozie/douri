@@ -1,0 +1,15 @@
+[package]
+name = "prowave-piano"
+version = "0.1.0-alpha.17"
+edition = "2024"
+description = "Zero-dependency physical-modeling piano engine adapted from mgth/unsampled-piano (GPL-3.0-or-later)"
+license = "GPL-3.0-or-later"
+
+[features]
+serde = ["dep:serde"]
+
+[dependencies]
+serde = { version = "1", optional = true }
+
+[dev-dependencies]
+assert_no_alloc = "1.1.2"

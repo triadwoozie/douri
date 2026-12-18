@@ -66,6 +66,8 @@ pub mod native_inst;
 pub mod note_render;
 pub mod offline;
 mod output;
+#[cfg(feature = "studio-instruments")]
+pub mod physical_piano;
 pub mod pitch_tracker;
 pub mod plugin;
 pub mod plugin_track;

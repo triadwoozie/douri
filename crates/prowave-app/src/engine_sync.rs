@@ -2206,6 +2206,17 @@ impl EngineSync {
             .load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    /// A track's live physical-piano pedal positions: sustain (CC 64), sostenuto (CC 66), una
+    /// corda (CC 67), 0..=127.
+    pub fn piano_pedals(&mut self, track: usize) -> [u8; 3] {
+        self.engine
+            .state()
+            .piano_pedals
+            .get(track)
+            .copied()
+            .unwrap_or([0; 3])
+    }
+
     /// Post-fader stereo peaks for the first `n` tracks (linear), for the mixer meters.
     pub fn track_meters(&mut self, n: usize) -> Vec<(f32, f32)> {
         let state = self.engine.state();

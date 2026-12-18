@@ -5,7 +5,10 @@ use crate::daw_knob::{self, DawKnobConfig, DawKnobStyle};
 use crate::i18n::{tr, trf};
 use crate::model::{Project, Track, TrackKind};
 use crate::{theme, widgets, UiState};
-use egui::{vec2, Context, RichText, Sense, Ui};
+use egui::{
+    pos2, vec2, Align2, Context, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Ui,
+};
+use prowave_engine::physical_piano as piano;
 use prowave_engine::studio_instrument::{self as instrument, Kind, Unit};
 use prowave_project::StudioInstrumentDoc;
 use std::collections::BTreeMap;
@@ -31,6 +34,7 @@ pub fn name(kind: Kind) -> &'static str {
         Kind::Strings => tr("Studio Strings"),
         Kind::Horns => tr("Studio Horns"),
         Kind::Bass => tr("Studio Bass"),
+        Kind::PhysicalPiano => tr("Physical Piano"),
     }
 }
 
@@ -147,6 +151,10 @@ impl Editor {
         }
     }
 
+    pub fn owner(&self) -> Option<u64> {
+        self.owner
+    }
+
     pub fn open(&mut self, track: &Track) {
         let owner = track.live_cells.id();
         if self.owner != Some(owner) {
@@ -178,6 +186,7 @@ impl Editor {
 }
 
 pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
+    let pedals = s.studio_pedals;
     let editor = &mut s.studio_editor;
     let Some(owner) = editor.owner else { return };
     let Some(track) = project
@@ -216,6 +225,7 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
     }
     let mut open = true;
     let is_alchemist = kind == Kind::Alchemist;
+    let is_physical = kind == Kind::PhysicalPiano;
     let view = if is_alchemist {
         crate::website_shots::Window::Alchemist
     } else {
@@ -231,7 +241,7 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
     // sections compact and scroll as a fallback.
     let preferred = if is_alchemist && crate::website_shots::is_scene(ctx, "alchemist") {
         vec2(872.0, 650.0)
-    } else if is_alchemist {
+    } else if is_alchemist || is_physical {
         vec2(900.0, 710.0)
     } else {
         vec2(640.0, 640.0)
@@ -294,6 +304,8 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
             }
             if kind == Kind::Alchemist {
                 alchemist(ui, editor, doc);
+            } else if kind == Kind::PhysicalPiano {
+                physical_piano(ui, doc, pedals);
             } else if kind.accepts_sample_map()
                 && sample_source(
                     ui,
@@ -436,6 +448,17 @@ pub(crate) fn set(doc: &mut StudioInstrumentDoc, kind: Kind, id: u32, v: f32) {
 }
 
 fn knob(ui: &mut Ui, doc: &mut StudioInstrumentDoc, kind: Kind, id: u32, title: &str) {
+    knob_with_help(ui, doc, kind, id, title, None);
+}
+
+fn knob_with_help(
+    ui: &mut Ui,
+    doc: &mut StudioInstrumentDoc,
+    kind: Kind,
+    id: u32,
+    title: &str,
+    help: Option<&str>,
+) {
     let Some(param) = kind.parameter(id) else {
         return;
     };
@@ -493,7 +516,23 @@ fn knob(ui: &mut Ui, doc: &mut StudioInstrumentDoc, kind: Kind, id: u32, title: 
     if result.changed {
         set(doc, kind, id, result.value);
     }
-    result.response.on_hover_text(title);
+    let tip = match (param.unit, help) {
+        (Unit::Ratio, Some(help)) => format!("{title}\n{help}"),
+        (_, Some(help)) => {
+            let unit = match param.unit {
+                Unit::Percent => "%",
+                Unit::Db => "dB",
+                Unit::Seconds => "s",
+                Unit::Hz => "Hz",
+                Unit::Ms => "ms",
+                _ => "",
+            };
+            format!("{title} ({}): {help}", unit)
+        }
+        (Unit::Ratio, None) => format!("{title} (ratio)"),
+        (_, None) => title.to_owned(),
+    };
+    result.response.on_hover_text(tip);
 }
 
 fn knobs(ui: &mut Ui, doc: &mut StudioInstrumentDoc, kind: Kind, controls: &[(u32, &str)]) {
@@ -942,6 +981,612 @@ fn route_choice(ui: &mut Ui, doc: &mut StudioInstrumentDoc, id: u32, options: &[
         });
 }
 
+const LID_LABELS: [&str; 4] = ["Open", "Half", "Closed", "Removed"];
+const ROOM_LABELS: [&str; 4] = ["Concert Hall", "Studio", "Small Hall", "Dry"];
+const PRESET_LABELS: [&str; 4] = [
+    "Studio Grand",
+    "Concert Grand",
+    "Vintage Upright",
+    "Studio Grand Mono",
+];
+
+/// Loads one of the four compact starting presets into the document. The preset id stays
+/// stored so the header shows the current character; the upright and mono presets also set
+/// their characterful parameter overrides, while the underlying model presets carry the rest.
+fn apply_physical_preset(doc: &mut StudioInstrumentDoc, index: usize) {
+    let kind = Kind::PhysicalPiano;
+    doc.params.clear();
+    if index == 0 {
+        return;
+    }
+    set(doc, kind, piano::PRESET, index as f32);
+    match index {
+        2 => {
+            set(doc, kind, piano::UNA_CORDA_SHIFT, 0.0);
+            set(doc, kind, piano::HALF_BLOW, 25.0);
+            set(doc, kind, piano::REPETITION_TIME, 0.08);
+            set(doc, kind, piano::ROOM, 2.0);
+        }
+        3 => {
+            set(doc, kind, piano::MIC_A_ON, 0.0);
+            set(doc, kind, piano::MIC_B_ON, 0.0);
+            set(doc, kind, piano::MIC_C_ON, 1.0);
+        }
+        _ => {}
+    }
+}
+
+fn physical_piano(ui: &mut Ui, doc: &mut StudioInstrumentDoc, pedals: [u8; 3]) {
+    let kind = Kind::PhysicalPiano;
+    let mode_id = ui.scope_id().with("physical-piano-details");
+    let mut details: bool = ui
+        .ctx()
+        .data_mut(|d| *d.get_temp_mut_or_insert_with(mode_id, || false));
+
+    ui.horizontal_wrapped(|ui| {
+        // Header: instrument preset, Main | Details toggle, and quality.
+        ui.label(RichText::new(tr("Instrument Preset")).color(theme::TEXT_MUTED));
+        let current = value(doc, kind, piano::PRESET).round() as usize;
+        egui::ComboBox::from_id_salt(ui.scope_id().with("physical-preset"))
+            .selected_text(tr(PRESET_LABELS
+                .get(current)
+                .copied()
+                .unwrap_or("Studio Grand")))
+            .show_ui(ui, |ui| {
+                for (i, label) in PRESET_LABELS.iter().enumerate() {
+                    if ui.selectable_label(current == i, tr(label)).clicked() {
+                        apply_physical_preset(doc, i);
+                    }
+                }
+            });
+        ui.separator();
+        if ui.selectable_label(!details, tr("Main")).clicked() {
+            details = false;
+        }
+        if ui.selectable_label(details, tr("Details")).clicked() {
+            details = true;
+        }
+        ui.separator();
+        ui.label(RichText::new(tr("Quality")).color(theme::TEXT_MUTED));
+        let quality = value(doc, kind, piano::QUALITY).round() as i32;
+        for (i, label) in ["Light", "Balanced", "Full"].iter().enumerate() {
+            if ui
+                .selectable_label(quality == i as i32, tr(label))
+                .clicked()
+            {
+                set(doc, kind, piano::QUALITY, i as f32);
+            }
+        }
+    });
+    ui.ctx().data_mut(|d| d.insert_temp(mode_id, details));
+    ui.add_space(4.0);
+    if details {
+        physical_details(ui, doc);
+    } else {
+        physical_main(ui, doc, pedals);
+    }
+}
+
+fn physical_main(ui: &mut Ui, doc: &mut StudioInstrumentDoc, pedals: [u8; 3]) {
+    let kind = Kind::PhysicalPiano;
+    section(ui, tr("Piano"), |ui| {
+        physical_silhouette(ui, doc, pedals);
+    });
+    ui.add_space(4.0);
+    section(ui, tr("Mechanics & Resonance"), |ui| {
+        ui.horizontal_wrapped(|ui| {
+            for (id, title, help) in [
+                (
+                    piano::PEDAL_NOISE,
+                    tr("Pedal Noise"),
+                    tr("Mechanical pedal and damper-bar noise, % of the modeled level (0-200%)."),
+                ),
+                (
+                    piano::KEY_NOISE,
+                    tr("Key Noise"),
+                    tr("Keybed and action noise, % of the modeled level (0-200%)."),
+                ),
+                (
+                    piano::DAMPER_RELEASE,
+                    tr("Damper Release"),
+                    tr("Damper landing mass and release thump, % of the modeled level (0-200%)."),
+                ),
+                (
+                    piano::SYMPATHETIC,
+                    tr("Sympathetic Resonance"),
+                    tr("Undamped strings answering sympathetically, % of the modeled level (0-200%)."),
+                ),
+            ] {
+                knob_with_help(ui, doc, kind, id, title, Some(help));
+            }
+        });
+    });
+    ui.add_space(4.0);
+    section(ui, tr("Mic Mixer"), |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(78.0);
+                piano_fader(
+                    ui,
+                    doc,
+                    kind,
+                    piano::MAIN_VOLUME,
+                    tr("Main Volume"),
+                    Some(tr("Post-room, post-EQ output level (dB).")),
+                );
+            });
+            ui.add_space(8.0);
+            ui.separator();
+            ui.add_space(8.0);
+            for (gain_id, on_id, label, help) in [
+                (
+                    piano::MIC_A_GAIN,
+                    piano::MIC_A_ON,
+                    tr("Stereo Mic A"),
+                    tr("Close stereo pair, hard left and right, after room and EQ."),
+                ),
+                (
+                    piano::MIC_B_GAIN,
+                    piano::MIC_B_ON,
+                    tr("Stereo Mic B"),
+                    tr("Room stereo pair, hard left and right, after room and EQ."),
+                ),
+                (
+                    piano::MIC_C_GAIN,
+                    piano::MIC_C_ON,
+                    tr("Mono Mic"),
+                    tr("Mono omni microphone panned to the centre, after room and EQ."),
+                ),
+            ] {
+                ui.vertical(|ui| {
+                    ui.set_width(84.0);
+                    piano_fader(ui, doc, kind, gain_id, label, Some(help));
+                    let on = value(doc, kind, on_id) >= 0.5;
+                    let text = if on { tr("On") } else { tr("Off") };
+                    if ui
+                        .add(egui::Button::selectable(on, text))
+                        .on_hover_text(tr("Enable or mute this microphone"))
+                        .clicked()
+                    {
+                        set(doc, kind, on_id, if on { 0.0 } else { 1.0 });
+                    }
+                });
+            }
+        });
+    });
+}
+
+fn physical_details(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
+    let kind = Kind::PhysicalPiano;
+    ui.columns(2, |cols| {
+        section(&mut cols[0], tr("Hammer & Action"), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (id, title, help) in [
+                    (
+                        piano::FELT_HAMMER,
+                        tr("Felt / Hammer"),
+                        tr("Hammer felt hardness, % of the modeled level (25-200%)."),
+                    ),
+                    (
+                        piano::STRIKE_POINT,
+                        tr("Strike Point"),
+                        tr("String strike position as a fraction of speaking length (0.05-0.30)."),
+                    ),
+                    (
+                        piano::INHARMONICITY,
+                        tr("Inharmonicity"),
+                        tr("String stiffness/inharmonicity, % of the modeled level (50-200%)."),
+                    ),
+                    (
+                        piano::UNA_CORDA_SHIFT,
+                        tr("Una Corda Shift"),
+                        tr("Una corda hammer shift, % of full shift (0-100%)."),
+                    ),
+                    (
+                        piano::HALF_BLOW,
+                        tr("Half Blow"),
+                        tr("Half-blow lost action motion, % (0-100%)."),
+                    ),
+                    (
+                        piano::REPETITION_TIME,
+                        tr("Repetition Time"),
+                        tr("Minimum repetition time in seconds (0-0.5 s)."),
+                    ),
+                ] {
+                    knob_with_help(ui, doc, kind, id, title, Some(help));
+                }
+            });
+        });
+        section(&mut cols[1], tr("Body & Room"), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (id, title, help) in [
+                    (
+                        piano::SOUNDBOARD_ON,
+                        tr("Soundboard"),
+                        tr("Soundboard radiation and bridge coupling."),
+                    ),
+                    (
+                        piano::FRAME_ON,
+                        tr("Frame"),
+                        tr("Cast-iron frame modes and bridge support."),
+                    ),
+                    (piano::RIM_ON, tr("Rim"), tr("Rim and case reflections.")),
+                ] {
+                    knob_with_help(ui, doc, kind, id, title, Some(help));
+                }
+            });
+            ui.add_space(4.0);
+            choices(
+                ui,
+                doc,
+                kind,
+                piano::LID,
+                tr("Lid"),
+                &[tr("Open"), tr("Half"), tr("Closed"), tr("Removed")],
+            );
+            choices(
+                ui,
+                doc,
+                kind,
+                piano::ROOM,
+                tr("Room"),
+                &[
+                    tr("Concert Hall"),
+                    tr("Studio"),
+                    tr("Small Hall"),
+                    tr("Dry"),
+                ],
+            );
+        });
+    });
+    ui.add_space(4.0);
+    section(ui, tr("Output EQ"), |ui| {
+        let bands = [
+            (piano::EQ_LOW, tr("Low")),
+            (piano::EQ_B1, tr("Low Mid 1")),
+            (piano::EQ_B2, tr("Low Mid 2")),
+            (piano::EQ_B3, tr("High Mid 1")),
+            (piano::EQ_B4, tr("High Mid 2")),
+            (piano::EQ_HIGH, tr("High")),
+        ];
+        ui.columns(2, |cols| {
+            for (col_index, col) in cols.iter_mut().enumerate() {
+                col.horizontal_wrapped(|ui| {
+                    for &(id, title) in &bands[col_index * 3..col_index * 3 + 3] {
+                        knob_with_help(
+                            ui,
+                            doc,
+                            kind,
+                            id,
+                            title,
+                            Some(tr("Six-band output EQ gain in dB (-12 to +12 dB).")),
+                        );
+                    }
+                });
+            }
+        });
+    });
+}
+
+fn piano_fader(
+    ui: &mut Ui,
+    doc: &mut StudioInstrumentDoc,
+    kind: Kind,
+    id: u32,
+    label: &str,
+    help: Option<&str>,
+) {
+    let Some(param) = kind.parameter(id) else {
+        return;
+    };
+    let value_now = value(doc, kind, id);
+    let width = 78.0;
+    let height = if compact(ui) { 132.0 } else { 152.0 };
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let painter = ui.painter().clone();
+    painter.text(
+        pos2(rect.center().x, rect.top() + 8.0),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(9.0),
+        theme::TEXT_MUTED,
+    );
+    let track = Rect::from_center_size(
+        pos2(rect.center().x, rect.top() + 26.0 + (height - 62.0) * 0.5),
+        vec2(6.0, height - 62.0),
+    );
+    painter.rect_filled(track, 3.0, theme::CANVAS_BG);
+    painter.rect_stroke(track, 3.0, theme::BORDER_STROKE, StrokeKind::Inside);
+    let norm = ((value_now - param.min) / (param.max - param.min)).clamp(0.0, 1.0);
+    let y = track.bottom() - norm * track.height();
+    let fill = Rect::from_min_max(pos2(track.left(), y), track.max);
+    painter.rect_filled(fill, 3.0, theme::accent().gamma_multiply(0.75));
+    let zero_norm = ((0.0 - param.min) / (param.max - param.min)).clamp(0.0, 1.0);
+    let zero_y = track.bottom() - zero_norm * track.height();
+    if param.min < 0.0 && param.max > 0.0 {
+        painter.line_segment(
+            [
+                pos2(track.left() - 5.0, zero_y),
+                pos2(track.right() + 5.0, zero_y),
+            ],
+            Stroke::new(1.0, theme::TEXT_MUTED),
+        );
+    }
+    let thumb = Rect::from_center_size(pos2(track.center().x, y), vec2(18.0, 7.0));
+    painter.rect_filled(thumb, 2.0, theme::TEXT);
+    painter.rect_stroke(thumb, 2.0, theme::BORDER_STROKE, StrokeKind::Inside);
+    painter.text(
+        pos2(rect.center().x, rect.bottom() - 10.0),
+        Align2::CENTER_CENTER,
+        format!("{:+.1} dB", value_now),
+        FontId::monospace(9.0),
+        theme::TEXT,
+    );
+    let resp = ui.interact(
+        track.expand2(vec2(14.0, 8.0)),
+        ui.scope_id().with(("piano-fader", id)),
+        Sense::click_and_drag(),
+    );
+    if resp.double_clicked() {
+        set(doc, kind, id, param.default);
+    } else if resp.dragged() || resp.clicked() {
+        if let Some(p) = resp.interact_pointer_pos() {
+            let n = ((track.bottom() - p.y) / track.height()).clamp(0.0, 1.0);
+            set(doc, kind, id, param.min + n * (param.max - param.min));
+        }
+    }
+    if let Some(help) = help {
+        resp.on_hover_text(format!("{label}: {:+.1} dB\\n{help}", value_now));
+    }
+}
+
+fn physical_silhouette(ui: &mut Ui, doc: &mut StudioInstrumentDoc, pedals: [u8; 3]) {
+    let kind = Kind::PhysicalPiano;
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 156.0), Sense::hover());
+    let painter = ui.painter().clone();
+    painter.rect_filled(rect, 6.0, theme::CANVAS_BG);
+    painter.rect_stroke(rect, 6.0, theme::BORDER_STROKE, StrokeKind::Inside);
+
+    let preset = value(doc, kind, piano::PRESET).round() as usize;
+    let upright = preset == 2;
+    let lid = value(doc, kind, piano::LID).round() as usize;
+    let area = rect.shrink2(vec2(14.0, 10.0));
+    let p = |x: f32, y: f32| -> Pos2 {
+        pos2(
+            area.left() + x * area.width(),
+            area.top() + y * area.height(),
+        )
+    };
+    let wood = theme::CARD_BG;
+    let wood_edge = theme::BORDER;
+    let key_ivory = theme::BONE2;
+    let key_ink = theme::INK;
+    let lid_fill = theme::CARD_HOVER;
+
+    if upright {
+        // Cabinet, fallboard and keybed.
+        let cabinet = Rect::from_min_max(p(0.25, 0.16), p(0.68, 0.72));
+        painter.rect_filled(cabinet, 4.0, wood);
+        painter.rect_stroke(
+            cabinet,
+            4.0,
+            Stroke::new(1.2, wood_edge),
+            StrokeKind::Inside,
+        );
+        painter.rect_filled(
+            Rect::from_min_max(p(0.23, 0.68), p(0.70, 0.78)),
+            2.0,
+            theme::BONE2,
+        );
+        for i in 0..14 {
+            let x = 0.245 + i as f32 * (0.45 / 14.0);
+            let line_x = area.left() + x * area.width();
+            painter.line_segment(
+                [
+                    pos2(line_x, area.top() + 0.69 * area.height()),
+                    pos2(line_x, area.top() + 0.775 * area.height()),
+                ],
+                Stroke::new(0.8, key_ink),
+            );
+            if i % 2 == 1 && i < 13 {
+                painter.rect_filled(
+                    Rect::from_min_max(
+                        pos2(line_x + 2.0, area.top() + 0.69 * area.height()),
+                        pos2(line_x + 6.0, area.top() + 0.74 * area.height()),
+                    ),
+                    1.0,
+                    key_ink,
+                );
+            }
+        }
+        // Legs and pedal lyre.
+        for x in [0.30, 0.63] {
+            painter.rect_filled(
+                Rect::from_min_max(p(x, 0.78), p(x + 0.025, 0.88)),
+                1.0,
+                wood_edge,
+            );
+        }
+        painter.rect_filled(
+            Rect::from_min_max(p(0.455, 0.78), p(0.48, 0.86)),
+            1.0,
+            wood_edge,
+        );
+        match lid {
+            0 => {
+                // Top lid hinged open.
+                let flap = vec![p(0.25, 0.16), p(0.28, 0.02), p(0.64, 0.05), p(0.68, 0.16)];
+                painter.add(Shape::convex_polygon(
+                    flap,
+                    lid_fill,
+                    Stroke::new(1.0, wood_edge),
+                ));
+                painter.line_segment([p(0.36, 0.16), p(0.31, 0.05)], Stroke::new(1.0, wood_edge));
+            }
+            1 => {
+                let flap = vec![p(0.25, 0.16), p(0.27, 0.11), p(0.65, 0.12), p(0.68, 0.16)];
+                painter.add(Shape::convex_polygon(
+                    flap,
+                    lid_fill,
+                    Stroke::new(1.0, wood_edge),
+                ));
+            }
+            2 => {
+                painter.rect_filled(
+                    Rect::from_min_max(p(0.25, 0.14), p(0.68, 0.17)),
+                    1.0,
+                    lid_fill,
+                );
+            }
+            _ => {
+                // Lid removed: exposed top rim.
+                painter.line_segment([p(0.25, 0.16), p(0.68, 0.16)], Stroke::new(1.0, wood_edge));
+            }
+        }
+    } else {
+        // Grand body and curved tail.
+        let body = Rect::from_min_max(p(0.08, 0.42), p(0.70, 0.68));
+        painter.rect_filled(body, 6.0, wood);
+        painter.rect_stroke(body, 6.0, Stroke::new(1.2, wood_edge), StrokeKind::Inside);
+        let tail = vec![p(0.70, 0.42), p(0.86, 0.54), p(0.80, 0.68), p(0.70, 0.68)];
+        painter.add(Shape::convex_polygon(
+            tail,
+            wood,
+            Stroke::new(1.2, wood_edge),
+        ));
+        // Keybed.
+        painter.rect_filled(
+            Rect::from_min_max(p(0.06, 0.66), p(0.74, 0.76)),
+            2.0,
+            theme::BONE2,
+        );
+        for i in 0..18 {
+            let x = 0.075 + i as f32 * (0.65 / 18.0);
+            let line_x = area.left() + x * area.width();
+            painter.line_segment(
+                [
+                    pos2(line_x, area.top() + 0.67 * area.height()),
+                    pos2(line_x, area.top() + 0.755 * area.height()),
+                ],
+                Stroke::new(0.8, key_ink),
+            );
+            if i % 2 == 1 && i < 17 {
+                painter.rect_filled(
+                    Rect::from_min_max(
+                        pos2(line_x + 2.0, area.top() + 0.67 * area.height()),
+                        pos2(line_x + 6.0, area.top() + 0.72 * area.height()),
+                    ),
+                    1.0,
+                    key_ink,
+                );
+            }
+        }
+        // Legs.
+        for x in [0.13, 0.64] {
+            painter.rect_filled(
+                Rect::from_min_max(p(x, 0.76), p(x + 0.025, 0.88)),
+                1.0,
+                wood_edge,
+            );
+        }
+        // String line inside the open body.
+        if lid != 3 {
+            for i in 0..5 {
+                let y = 0.46 + i as f32 * 0.035;
+                painter.line_segment(
+                    [p(0.14, y), p(0.66, y)],
+                    Stroke::new(0.6, theme::TEXT_MUTED),
+                );
+            }
+        }
+        match lid {
+            0 => {
+                // Open lid raised on its prop stick.
+                let flap = vec![p(0.09, 0.42), p(0.15, 0.16), p(0.86, 0.28), p(0.86, 0.54)];
+                painter.add(Shape::convex_polygon(
+                    flap,
+                    lid_fill,
+                    Stroke::new(1.0, wood_edge),
+                ));
+                painter.line_segment([p(0.48, 0.42), p(0.31, 0.27)], Stroke::new(1.2, wood_edge));
+            }
+            1 => {
+                let flap = vec![p(0.09, 0.42), p(0.12, 0.34), p(0.86, 0.44), p(0.86, 0.54)];
+                painter.add(Shape::convex_polygon(
+                    flap,
+                    lid_fill,
+                    Stroke::new(1.0, wood_edge),
+                ));
+            }
+            2 => {
+                painter.add(Shape::convex_polygon(
+                    vec![p(0.09, 0.42), p(0.86, 0.42), p(0.86, 0.54)],
+                    lid_fill,
+                    Stroke::new(1.0, wood_edge),
+                ));
+            }
+            _ => {}
+        }
+    }
+
+    // Three pedals below the case: soft, sostenuto, sustain. They light while their CC
+    // (67, 66, 64) is held.
+    let soft = pedals[2] >= 64;
+    let sost = pedals[1] >= 64;
+    let sustain = pedals[0] >= 64;
+    for (i, (lit, name)) in [(soft, "Soft"), (sost, "Sost."), (sustain, "Sustain")]
+        .into_iter()
+        .enumerate()
+    {
+        let x = 0.43 + i as f32 * 0.055;
+        let pedal_rect = Rect::from_min_max(p(x, 0.885), p(x + 0.038, 0.925));
+        let color = if lit { theme::accent() } else { theme::BORDER };
+        painter.rect_filled(pedal_rect, 2.0, color);
+        painter.rect_stroke(pedal_rect, 2.0, theme::BORDER_STROKE, StrokeKind::Inside);
+        painter.text(
+            pos2(pedal_rect.center().x, area.bottom() - 2.0),
+            Align2::CENTER_BOTTOM,
+            tr(name),
+            FontId::proportional(7.5),
+            if lit {
+                theme::accent()
+            } else {
+                theme::TEXT_MUTED
+            },
+        );
+    }
+
+    // Lid and character readout in the upper right.
+    let lid_text = tr(LID_LABELS.get(lid).copied().unwrap_or("Open"));
+    let title = if upright {
+        tr("Vintage Upright")
+    } else {
+        tr("Grand Piano")
+    };
+    painter.text(
+        p(0.80, 0.12),
+        Align2::RIGHT_CENTER,
+        title,
+        FontId::proportional(11.0),
+        theme::TEXT,
+    );
+    painter.text(
+        p(0.80, 0.22),
+        Align2::RIGHT_CENTER,
+        format!("{}: {}", tr("Lid"), lid_text),
+        FontId::proportional(9.0),
+        theme::TEXT_MUTED,
+    );
+    let preset_name = tr(PRESET_LABELS.get(preset).copied().unwrap_or("Studio Grand"));
+    painter.text(
+        p(0.80, 0.31),
+        Align2::RIGHT_CENTER,
+        preset_name,
+        FontId::proportional(9.0),
+        theme::accent(),
+    );
+}
+
 fn modeled(ui: &mut Ui, doc: &mut StudioInstrumentDoc, kind: Kind) {
     use Kind::*;
     let attack = tr("Attack");
@@ -1236,7 +1881,7 @@ fn modeled(ui: &mut Ui, doc: &mut StudioInstrumentDoc, kind: Kind) {
             (21, tr("Treble")),
             (44, tr("Articulation")),
         ],
-        Alchemist | Sculptor | RetroPoly => Vec::new(),
+        Alchemist | Sculptor | RetroPoly | PhysicalPiano => Vec::new(),
     };
     section(ui, tr("Instrument Controls"), |ui| {
         knobs(ui, doc, kind, &controls)

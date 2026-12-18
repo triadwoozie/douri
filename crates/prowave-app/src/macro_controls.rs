@@ -181,6 +181,19 @@ fn studio_macros(kind: prowave_engine::studio_instrument::Kind) -> [MacroSpec; 8
                 tr("Resonance"),
             ],
         ),
+        Kind::PhysicalPiano => (
+            [2, 9, 10, 11, 12, 13, 14, 15],
+            [
+                tr("Volume"),
+                tr("Pedal Noise"),
+                tr("Key Noise"),
+                tr("Damper Release"),
+                tr("Sympathetic Resonance"),
+                tr("Felt / Hammer"),
+                tr("Strike Point"),
+                tr("Inharmonicity"),
+            ],
+        ),
         _ => (
             [36, 37, 26, 33, 61, 62, 63, 64],
             [
@@ -204,6 +217,7 @@ fn studio_macros(kind: prowave_engine::studio_instrument::Kind) -> [MacroSpec; 8
             Some(Unit::Seconds) => "s",
             Some(Unit::Db) => "dB",
             Some(Unit::Percent) => "%",
+            Some(Unit::Seconds) => "s",
             _ => "",
         };
         MacroSpec {

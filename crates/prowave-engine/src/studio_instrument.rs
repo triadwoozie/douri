@@ -29,10 +29,11 @@ pub enum Kind {
     Strings,
     Horns,
     Bass,
+    PhysicalPiano,
 }
 
 impl Kind {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Alchemist,
         Self::Sculptor,
         Self::RetroPoly,
@@ -50,6 +51,7 @@ impl Kind {
         Self::Strings,
         Self::Horns,
         Self::Bass,
+        Self::PhysicalPiano,
     ];
 
     /// Stable project identifier, independent of the display language.
@@ -72,6 +74,7 @@ impl Kind {
             Self::Strings => "studio-strings",
             Self::Horns => "studio-horns",
             Self::Bass => "studio-bass",
+            Self::PhysicalPiano => "physical-piano",
         }
     }
 
@@ -100,6 +103,7 @@ impl Kind {
             Self::Strings => studio::params(studio::Kind::Strings),
             Self::Horns => studio::params(studio::Kind::Horns),
             Self::Bass => studio_bass::params(),
+            Self::PhysicalPiano => crate::physical_piano::PARAMS,
         }
     }
 
@@ -171,6 +175,9 @@ impl Kind {
                 false,
             )),
             Self::Bass => Box::new(studio_bass::StudioBassInst::with_samples(rate, false)),
+            Self::PhysicalPiano => Box::new(crate::physical_piano::PhysicalPiano::build_default(
+                (rate.round() as u32).max(16_000),
+            )),
         }
     }
 
@@ -192,6 +199,7 @@ impl Kind {
             // Changing the room model constructs new delay lines.
             Self::Tonewheel => id != 115,
             Self::Piano | Self::Strings | Self::Horns | Self::Bass => id != 0,
+            Self::PhysicalPiano => crate::physical_piano::live_parameter(id),
             Self::Sculptor => {
                 matches!(id, 9..=12 | 26 | 27 | 37 | 38 | 41 | 43..=45 | 200 | 201 | 203 | 204 | 207)
             }

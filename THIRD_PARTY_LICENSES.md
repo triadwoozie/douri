@@ -11,6 +11,11 @@ Dōri builds upon and incorporates open-source software, artwork, and resources 
 - **Description**: Real-time lock-free audio engine, egui user interface, mixer, and DSP effects. Includes adaptations of Eddy region looping, Chartroom command search, and Tidegauge K-System metering by Fabio and the Pro-Wave contributors.
 - **Loop metadata**: The streaming parser extends the existing Pro-Wave CAF reader. The upstream `apple-loops-tags` branch was also consulted.
 
+- **Project**: unsampled-piano ([mgth/unsampled-piano](https://github.com/mgth/unsampled-piano))
+- **Authors**: Mathieu GRENET
+- **License**: GNU General Public License v3.0 or later (GPL-3.0-or-later)
+- **Description**: Zero-dependency physical-modeling piano engine (`piano-core`, commit `a592fbc`) adapted as `crates/prowave-piano` with plugin, host, analysis and render layers trimmed, and a fixed-block multi-microphone adapter in `crates/prowave-engine/src/physical_piano.rs` and the Physical Piano instrument in `crates/prowave-app/src/studio_ui.rs`.
+
 - **Project**: Echoes Pro Studio ([bramble-apps/echoes-pro-studio](https://github.com/bramble-apps/echoes-pro-studio))
 - **Authors**: Bramble Office
 - **License**: GNU General Public License v3.0 (GPL-3.0)

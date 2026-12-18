@@ -244,6 +244,10 @@ pub struct SfPlayer {
     plugin: Option<Box<dyn PluginInstrument>>,
     #[cfg(feature = "studio-instruments")]
     studio: Option<Box<crate::studio_instrument::Player>>,
+    /// The physical-modeling piano, when this player is one
+    /// (`SfPlayer::physical`).
+    #[cfg(feature = "studio-instruments")]
+    physical: Option<Box<crate::physical_piano::PhysicalPiano>>,
     /// Deepwater, when this player is one (`SfPlayer::deepwater`).
     deep: Option<Box<Deepwater>>,
     channel: i32,
@@ -366,8 +370,49 @@ impl SfPlayer {
         }
     }
 
+    /// Wraps a prepared physical-modeling piano on the loading thread.
+    #[cfg(feature = "studio-instruments")]
+    pub fn physical(piano: crate::physical_piano::PhysicalPiano, rate: u32) -> Self {
+        Self {
+            physical: Some(Box::new(piano)),
+            sample_rate: rate as i32,
+            ..Self::default()
+        }
+    }
+
+    /// Moves `old`'s playing physical piano into this player's retiring slots without cutting
+    /// notes (the old player is handed to the garbage queue afterwards).
+    #[cfg(feature = "studio-instruments")]
+    pub(crate) fn adopt_physical_from(&mut self, old: &mut SfPlayer) {
+        if let (Some(new), Some(old)) = (self.physical.as_deref_mut(), old.physical.as_deref_mut())
+        {
+            new.adopt(old);
+        }
+    }
+
+    #[cfg(feature = "studio-instruments")]
+    pub(crate) fn drain_physical_retired(
+        &mut self,
+        out: &mut [Option<Box<prowave_piano::Engine>>],
+    ) {
+        if let Some(p) = self.physical.as_deref_mut() {
+            p.drain_retired(out);
+        }
+    }
+
+    #[cfg(feature = "studio-instruments")]
+    pub(crate) fn requeue_physical_retired(&mut self, engine: Box<prowave_piano::Engine>) {
+        if let Some(p) = self.physical.as_deref_mut() {
+            p.requeue_retired(engine);
+        }
+    }
+
     #[cfg(feature = "studio-instruments")]
     pub(crate) fn set_studio_parameter(&mut self, id: u32, value: f32) {
+        if let Some(player) = &mut self.physical {
+            player.set_parameter(id, value);
+            return;
+        }
         if let Some(player) = &mut self.studio {
             player.set_parameter(id, value);
         }
@@ -375,6 +420,9 @@ impl SfPlayer {
 
     #[cfg(feature = "studio-instruments")]
     pub(crate) fn set_studio_tempo(&mut self, bpm: f64) {
+        if self.physical.is_some() {
+            return;
+        }
         if let Some(player) = &mut self.studio {
             player.set_tempo(bpm);
         }
@@ -436,6 +484,11 @@ impl SfPlayer {
     /// Starts `pitch` (MIDI note number) at velocity `vel` (1-127; 0 is treated as 1).
     pub fn note_on(&mut self, pitch: u8, vel: u8) {
         #[cfg(feature = "studio-instruments")]
+        if let Some(player) = &mut self.physical {
+            player.note_on(pitch, vel);
+            return;
+        }
+        #[cfg(feature = "studio-instruments")]
         if let Some(player) = &mut self.studio {
             player.note_on(pitch, vel);
             return;
@@ -466,6 +519,11 @@ impl SfPlayer {
 
     /// Releases the sounding `pitch`; it fades out with its release time.
     pub fn note_off(&mut self, pitch: u8) {
+        #[cfg(feature = "studio-instruments")]
+        if let Some(player) = &mut self.physical {
+            player.note_off(pitch);
+            return;
+        }
         #[cfg(feature = "studio-instruments")]
         if let Some(player) = &mut self.studio {
             player.note_off(pitch);
@@ -498,6 +556,11 @@ impl SfPlayer {
     /// (1 is the modulation wheel, 64 the sustain pedal), [`PITCH_BEND_CONTROL`] is the pitch
     /// bend with a 14-bit `value` (8192 is the centre). Allocation free.
     pub fn control(&mut self, number: u8, value: u16) {
+        #[cfg(feature = "studio-instruments")]
+        if let Some(player) = &mut self.physical {
+            player.control(number, value);
+            return;
+        }
         #[cfg(feature = "studio-instruments")]
         if let Some(player) = &mut self.studio {
             player.control(number, value);
@@ -542,6 +605,11 @@ impl SfPlayer {
     /// Releases every sounding note at once.
     pub fn all_notes_off(&mut self) {
         #[cfg(feature = "studio-instruments")]
+        if let Some(player) = &mut self.physical {
+            player.all_notes_off();
+            return;
+        }
+        #[cfg(feature = "studio-instruments")]
         if let Some(player) = &mut self.studio {
             player.all_notes_off();
             return;
@@ -571,6 +639,10 @@ impl SfPlayer {
 
     /// One frame of the instrument's output, `(left, right)`. Does not allocate.
     pub fn render(&mut self) -> (f32, f32) {
+        #[cfg(feature = "studio-instruments")]
+        if let Some(player) = &mut self.physical {
+            return player.render();
+        }
         #[cfg(feature = "studio-instruments")]
         if let Some(player) = &mut self.studio {
             return player.render();

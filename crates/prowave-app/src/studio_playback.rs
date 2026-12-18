@@ -47,6 +47,10 @@ impl Build {
     }
 
     fn prepare(&self, rate: u32, params: &BTreeMap<u32, f32>) -> (Box<SfPlayer>, Option<String>) {
+        if self.kind == Kind::PhysicalPiano {
+            let piano = prowave_engine::physical_piano::PhysicalPiano::build(rate, params);
+            return (Box::new(SfPlayer::physical(piano, rate)), None);
+        }
         let sampled = match &self.source {
             Some(Source::User(path)) => Some((|| {
                 let base = path.parent().ok_or("the sample map has no parent folder")?;
@@ -172,10 +176,15 @@ impl Playback {
             if let Some((job, rx)) = self.pending.take() {
                 match rx.try_recv() {
                     Ok((player, problem, params)) if job == build => {
-                        if !send(Command::SetTrackSoundFont {
-                            track,
-                            player: Some(player),
-                        }) {
+                        let command = if kind == Kind::PhysicalPiano {
+                            Command::SwapPhysicalPiano { track, player }
+                        } else {
+                            Command::SetTrackSoundFont {
+                                track,
+                                player: Some(player),
+                            }
+                        };
+                        if !send(command) {
                             return (Progress::QueueFull, None);
                         }
                         self.sent = Some(job);

@@ -4385,6 +4385,7 @@ dependencies = [
  "mi-dsp",
  "mi-plaits-dsp",
  "prost",
+ "prowave-piano",
  "prowave-stretch",
  "rtrb",
  "rustysynth",
@@ -4456,6 +4457,14 @@ version = "0.1.0-alpha.17"
 dependencies = [
  "quick-xml 0.42.0",
  "zip",
+]
+
+[[package]]
+name = "prowave-piano"
+version = "0.1.0-alpha.17"
+dependencies = [
+ "assert_no_alloc",
+ "serde",
 ]
 
 [[package]]
