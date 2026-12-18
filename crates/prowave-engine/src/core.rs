@@ -957,6 +957,22 @@ impl StateReader {
     }
 }
 
+/// How the realtime audio path has kept up, for the UI and for stress runs: since the
+/// output opened or since the last [`Shared::take_health`].
+/// Adapted from SoundCraft (PR #1074; MIT OR Apache-2.0).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct AudioHealth {
+    /// Device callbacks rendered.
+    pub callbacks: u64,
+    /// Underruns the device reported.
+    pub xruns: u64,
+    /// Callbacks that overran their buffer period. Not every one is an audible gap, and the
+    /// device may report the same overrun as an xrun too.
+    pub late_callbacks: u64,
+    /// The slowest callback's render time as a share of its buffer period (1.0 = it overran).
+    pub worst_load: f32,
+}
+
 /// Engine -> UI counters, all lock-free. The per-block state is in [`EngineState`].
 pub struct Shared {
     pub xruns: AtomicU32,
@@ -966,6 +982,12 @@ pub struct Shared {
     dsp_load_max: AtomicU32,
     worker_load_max: AtomicU32,
     pub heaviest: std::sync::atomic::AtomicU64,
+    /// Monotonic audio-callback counter that is never reset, so the UI can tell whether the
+    /// device has stopped calling back (a health take resets the other counters).
+    callback_seq: AtomicU64,
+    callbacks: AtomicU64,
+    late_callbacks: AtomicU64,
+    worst_load: AtomicU32,
 }
 
 impl Shared {
@@ -976,6 +998,47 @@ impl Shared {
             dsp_load_max: AtomicU32::new(0),
             worker_load_max: AtomicU32::new(0),
             heaviest: std::sync::atomic::AtomicU64::new(0),
+            callback_seq: AtomicU64::new(0),
+            callbacks: AtomicU64::new(0),
+            late_callbacks: AtomicU64::new(0),
+            worst_load: AtomicU32::new(0),
+        }
+    }
+
+    /// Audio thread: report one device callback and its DSP load. Lock- and alloc-free.
+    pub fn record_callback(&self, load: f32) {
+        let load = if load.is_finite() { load.max(0.0) } else { 0.0 };
+        self.callback_seq.fetch_add(1, Ordering::Relaxed);
+        self.callbacks.fetch_add(1, Ordering::Relaxed);
+        if load > 1.0 {
+            self.late_callbacks.fetch_add(1, Ordering::Relaxed);
+        }
+        self.worst_load.fetch_max(load.to_bits(), Ordering::Relaxed);
+        self.record_dsp_load(load);
+    }
+
+    /// The audio callbacks rendered since the device opened, never reset. Lock-free.
+    pub fn callback_seq(&self) -> u64 {
+        self.callback_seq.load(Ordering::Relaxed)
+    }
+
+    /// Callback health so far, counting afresh from here.
+    pub fn take_health(&self) -> AudioHealth {
+        AudioHealth {
+            callbacks: self.callbacks.swap(0, Ordering::Relaxed),
+            xruns: u64::from(self.xruns.swap(0, Ordering::Relaxed)),
+            late_callbacks: self.late_callbacks.swap(0, Ordering::Relaxed),
+            worst_load: f32::from_bits(self.worst_load.swap(0, Ordering::Relaxed)),
+        }
+    }
+
+    /// Callback health so far, without resetting the counters.
+    pub fn health(&self) -> AudioHealth {
+        AudioHealth {
+            callbacks: self.callbacks.load(Ordering::Relaxed),
+            xruns: u64::from(self.xruns.load(Ordering::Relaxed)),
+            late_callbacks: self.late_callbacks.load(Ordering::Relaxed),
+            worst_load: f32::from_bits(self.worst_load.load(Ordering::Relaxed)),
         }
     }
 
@@ -5361,6 +5424,33 @@ mod tests {
         assert_eq!(s.take_dsp_load(), 0.0);
         s.record_dsp_load(1.5);
         assert_eq!(s.take_dsp_load(), 1.5, "overloads above 100% are reported");
+    }
+
+    #[test]
+    fn callback_health_counts_late_callbacks_until_taken() {
+        let s = Shared::new();
+        s.xruns.fetch_add(2, Ordering::Relaxed);
+        assert_no_alloc::assert_no_alloc(|| {
+            s.record_callback(0.25);
+            s.record_callback(1.5);
+        });
+        let h = s.health();
+        assert_eq!(h.callbacks, 2);
+        assert_eq!(h.xruns, 2);
+        assert_eq!(h.late_callbacks, 1);
+        assert!((h.worst_load - 1.5).abs() < 1e-6, "{}", h.worst_load);
+        assert_eq!(s.callback_seq(), 2);
+        assert_eq!(s.take_health(), h);
+        assert_eq!(s.health(), AudioHealth::default());
+        assert_eq!(s.take_health(), AudioHealth::default());
+        assert_eq!(
+            s.callback_seq(),
+            2,
+            "the monotonic sequence is not reset by a health take"
+        );
+        s.record_callback(0.1);
+        assert_eq!(s.health().callbacks, 1);
+        assert_eq!(s.callback_seq(), 3);
     }
 
     #[test]

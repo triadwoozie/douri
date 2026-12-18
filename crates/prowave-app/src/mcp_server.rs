@@ -16,6 +16,9 @@ use std::net::{TcpListener, TcpStream};
 use std::thread;
 
 pub const DEFAULT_MCP_PORT: u16 = 38420;
+/// Most operations one `douri_exec` transaction may carry; larger batches are rejected
+/// before any operation runs. Adapted from SoundCraft (PR #460; MIT OR Apache-2.0).
+const MAX_BATCH_CALLS: usize = 1000;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JsonRpcRequest {
@@ -523,7 +526,7 @@ impl McpEngine {
             }),
             json!({
                 "name": "douri_exec",
-                "description": "Execute a DAW operation ('op' + 'args') or an atomic multi-step transaction ('steps': [{op, args}]). Optional 'fields' trims output.",
+                "description": "Execute a DAW operation ('op' + 'args') or an atomic multi-step transaction ('steps': [{op, args}], at most 1000). Optional 'fields' trims output.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -531,6 +534,7 @@ impl McpEngine {
                         "args": { "type": "object" },
                         "steps": {
                             "type": "array",
+                            "maxItems": MAX_BATCH_CALLS,
                             "items": {
                                 "type": "object",
                                 "properties": {
@@ -1720,6 +1724,11 @@ impl McpEngine {
                 .collect()
         });
         let raw = if let Some(steps) = args["steps"].as_array() {
+            if steps.len() > MAX_BATCH_CALLS {
+                return Err(format!(
+                    "`steps` must contain at most {MAX_BATCH_CALLS} operations; no operations were executed"
+                ));
+            }
             let backup = p.clone();
             let mut results = Vec::with_capacity(steps.len());
             for (idx, step) in steps.iter().enumerate() {
@@ -3403,6 +3412,28 @@ mod tests {
         assert!(idx["domains"].as_array().unwrap().len() >= 11);
         let act = McpEngine::douri_discover(json!({ "action": "aria.set_lyrics" })).unwrap();
         assert_eq!(act["action"], "aria.set_lyrics");
+        let exec = tools
+            .iter()
+            .find(|tool| tool["name"] == "douri_exec")
+            .unwrap();
+        assert_eq!(exec["inputSchema"]["properties"]["steps"]["maxItems"], 1000);
+    }
+
+    #[test]
+    fn test_douri_exec_rejects_oversized_batches_before_mutation() {
+        let mut p = Project::demo();
+        let mut s = UiState::new();
+        let before = p.tracks.len();
+        let mut steps = vec![json!({ "op": "transport.stop", "args": {} }); 1001];
+        steps[0] = json!({ "op": "tracks.create", "args": { "name": "Must not be created", "kind": "instrument" } });
+        let err =
+            McpEngine::douri_exec(json!({ "steps": steps }), &mut p, &mut s, None).unwrap_err();
+        assert!(err.contains("1000"), "{err}");
+        assert_eq!(
+            p.tracks.len(),
+            before,
+            "no operation may run in an oversized batch"
+        );
     }
 
     #[test]

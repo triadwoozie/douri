@@ -9,6 +9,34 @@ use prowave_engine::{
     MAX_TRACKS,
 };
 
+/// How long the meters keep their last readings while no audio callback arrives. Longer than
+/// the longest device buffer plus a slow meter poll, so a large buffer never reads as silence
+/// between callbacks; once it has passed, the device has stopped calling back (switched off,
+/// unplugged, stalled) and the meters fall to silence. Adapted from SoundCraft (PR #1826;
+/// MIT OR Apache-2.0).
+pub(crate) const METER_STALE_SECS: f64 = 0.5;
+
+/// Watches the engine's monotonic audio-callback counter so the UI can tell when the audio
+/// device has stopped calling back.
+#[derive(Default)]
+pub(crate) struct MeterWatch {
+    seq: u64,
+    seen: Option<std::time::Instant>,
+}
+
+impl MeterWatch {
+    /// Note `seq` (the engine's current callback sequence) at `now`; returns `true` once no
+    /// new callback has arrived for [`METER_STALE_SECS`].
+    pub(crate) fn stale(&mut self, seq: u64, now: std::time::Instant) -> bool {
+        if self.seen.is_none() || seq != self.seq {
+            self.seq = seq;
+            self.seen = Some(now);
+            return false;
+        }
+        now.duration_since(self.seen.unwrap_or(now)).as_secs_f64() >= METER_STALE_SECS
+    }
+}
+
 /// The player for a track's SoundFont preset. The file's first preset plays if it has none
 /// with the saved bank and program.
 fn soundfont_player(sf: &SoundFontUse, sample_rate: f32) -> Result<Box<SfPlayer>, String> {
@@ -2253,6 +2281,21 @@ impl EngineSync {
         self.engine.shared().take_dsp_load()
     }
 
+    /// Monotonic audio-callback count since the output device opened.
+    pub fn audio_callback_seq(&self) -> u64 {
+        self.engine.callback_seq()
+    }
+
+    /// Live audio-callback health since the output opened.
+    pub fn audio_health(&self) -> prowave_engine::AudioHealth {
+        self.engine.health()
+    }
+
+    /// Live audio-callback health so far, then count afresh.
+    pub fn take_audio_health(&self) -> prowave_engine::AudioHealth {
+        self.engine.take_health()
+    }
+
     /// How busy the disk streaming thread has been lately, 0 to 1 (the LCD's HD meter).
     pub fn disk_load(&self) -> f32 {
         self.engine.disk_load()
@@ -2978,6 +3021,22 @@ mod tests {
             program: 0,
         };
         assert!(soundfont_player(&sf, 48_000.0).is_ok());
+    }
+
+    #[test]
+    fn meter_watch_marks_meters_stale_only_after_callbacks_stop() {
+        let t0 = std::time::Instant::now();
+        let mut watch = MeterWatch::default();
+        assert!(!watch.stale(1, t0));
+        assert!(!watch.stale(1, t0 + std::time::Duration::from_millis(490)));
+        assert!(
+            !watch.stale(2, t0 + std::time::Duration::from_millis(490)),
+            "a new block restarts the timer"
+        );
+        assert!(watch.stale(2, t0 + std::time::Duration::from_millis(1000)));
+        assert!(!watch.stale(3, t0 + std::time::Duration::from_millis(1000)));
+        // A large 8192-frame buffer at 44.1 kHz plus a slow poll stays below the stale time.
+        assert!(METER_STALE_SECS > 8192.0 / 44_100.0 + 0.05);
     }
 
     #[test]

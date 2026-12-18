@@ -130,9 +130,9 @@ pub use crate::convolver::{
     Convolver, BLOCK as CONVOLVER_BLOCK, IR_NAMES, IR_PARAMS, MAX_IR_SECONDS,
 };
 pub use crate::core::{
-    dsp_load, AudioClip, AuditionPlayer, AuditionProgress, CaptureSink, ClipEdit, Command,
-    ControlEvent, EngineCore, EngineState, FadeCurve, Garbage, LiveMidiEvent, MidiOutEvent,
-    NoteEvent, Shared, Song, StateReader, TrackMix, MASTER_TRACK, MAX_TRACKS,
+    dsp_load, AudioClip, AudioHealth, AuditionPlayer, AuditionProgress, CaptureSink, ClipEdit,
+    Command, ControlEvent, EngineCore, EngineState, FadeCurve, Garbage, LiveMidiEvent,
+    MidiOutEvent, NoteEvent, Shared, Song, StateReader, TrackMix, MASTER_TRACK, MAX_TRACKS,
 };
 pub use crate::disk::{
     ring_blocks_for, AudioError, AudioFile, DiskThread, FileSpan, RING_BLOCKS, RING_BLOCKS_MAX,

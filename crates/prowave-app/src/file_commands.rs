@@ -599,6 +599,7 @@ pub(crate) mod tests {
             autosave: crate::autosave::Autosave::default(),
             window_pos: None,
             window_pos_saved: std::time::Instant::now(),
+            meter_watch: crate::engine_sync::MeterWatch::default(),
         }
     }
 

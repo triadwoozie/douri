@@ -173,7 +173,7 @@ Dōri is free software licensed under the **GNU General Public License v3.0 or l
 - **[transit-audio/transit](https://github.com/transit-audio/transit)** (MIT / Apache-2.0): Windows ASIO/WASAPI backends, PipeWire discovery, privacy-redacted diagnostics, latency calibrator, Modal Voice, and Compressor.
 - **[LMMS/lmms](https://github.com/LMMS/lmms)** (GPL-2.0-or-later): TripleOscillator (`TriOsc`), WaveDraw wavetable synth, Peak Follower & LFO modulators, and CC-0 waveforms (`shapes/`).
 - **[yuribeats/prowave](https://github.com/yuribeats/prowave)** (GPL-3.0-or-later): Arranging tools (Marquee, snap grid, Option-drag), crash recovery, and 808 Bass synth.
-- **[storytold/soundcraft](https://github.com/storytold/soundcraft)** (MIT / Apache-2.0): Offline mixdown architecture, TPDF dither, and ITU-R BS.1770 / EBU R128 metering.
+- **[storytold/soundcraft](https://github.com/storytold/soundcraft)** (MIT / Apache-2.0): Offline mixdown architecture, TPDF dither, ITU-R BS.1770 / EBU R128 metering, frequency shifter, audio-callback health telemetry and stopped-device meter watchdog, and MCP batch validation.
 - **[Ardour](https://github.com/Ardour/ardour)** (GPL-2.0-or-later): VST3/CLAP plugin hosting (`IPlugView`, X11/HWND embedding, plugin manager patterns), hardware MIDI patch definitions (`.midnam`), and Scala microtonal tuning references.
 - **[DAW UI Design](https://www.figma.com/community/file/1240550915764011777/daw-ui-design)** (CC BY 4.0, Dicky Jiang): Flat-bevel vector rotary knob styling.
 - **[webaudio-controls](https://github.com/g200kg/webaudio-controls)** (Apache-2.0, g200kg et al.): Hardware rotary, slider, and keyboard control ergonomics.

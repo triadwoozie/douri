@@ -353,7 +353,7 @@ impl Renderer {
             }
         }
         let load = dsp_load(started.elapsed(), data.len() / channels, self.sample_rate);
-        self.shared.record_dsp_load(load);
+        self.shared.record_callback(load);
     }
 }
 
@@ -832,6 +832,24 @@ impl Engine {
     /// when the project has no audio regions.
     pub fn disk_load(&self) -> f32 {
         self.disk.load()
+    }
+
+    /// How the realtime audio path has kept up since the output opened or the last
+    /// [`Engine::take_health`]: callbacks, device-reported underruns, late callbacks and the
+    /// worst callback load.
+    pub fn health(&self) -> crate::core::AudioHealth {
+        self.shared.health()
+    }
+
+    /// [`Engine::health`] so far, then count afresh. No event is lost between the reading and
+    /// the restart.
+    pub fn take_health(&self) -> crate::core::AudioHealth {
+        self.shared.take_health()
+    }
+
+    /// Monotonic count of audio callbacks rendered since the device opened. Lock-free.
+    pub fn callback_seq(&self) -> u64 {
+        self.shared.callback_seq()
     }
 
     /// Streams `file` from disk as an audio region on `track` starting at `start_beat`.

@@ -840,6 +840,8 @@ struct App {
     /// `window_place`): restoring it on the next start keeps the window where it was left.
     window_pos: Option<egui::Pos2>,
     window_pos_saved: std::time::Instant,
+    /// Detects when the audio device has stopped calling back so the meters can fall silent.
+    meter_watch: engine_sync::MeterWatch,
 }
 
 impl App {
@@ -2219,11 +2221,13 @@ impl eframe::App for App {
         if self.project.is_playhead_dragging && !ctx.input(|i| i.pointer.primary_down()) {
             tracks_area::end_playhead_drag(&mut self.project);
         }
+        let mut audio_stalled = false;
         if let Some(sync) = self.sync.as_mut() {
             sync.sync(&mut self.project);
             if sync.needs_retry() {
                 ctx.request_repaint();
             }
+            audio_stalled = self.meter_watch.stale(sync.audio_callback_seq(), now);
             let load = sync.take_dsp_load();
             self.ui.cpu_load = load.max(self.ui.cpu_load - dt as f32 * 0.8);
             // The HD meter holds its peak for about a second, like the CPU meter.
@@ -2275,6 +2279,9 @@ impl eframe::App for App {
             }
             None => mixer::Meters::default(),
         };
+        if audio_stalled {
+            meters.silence();
+        }
         self.ui
             .audio_rec
             .show_levels(&self.project, &mut meters.tracks);
@@ -3127,7 +3134,7 @@ fn show_about_dialog(ctx: &egui::Context, ui_state: &mut UiState) {
                 ui.label("• mgth/unsampled-piano (GPL-3.0-or-later) - Physical Piano engine");
                 ui.label("• cadencii/cadencii (kbinani, GPL-3.0) & stakira/OpenUtau (MIT)");
                 ui.label("• yuribeats/prowave");
-                ui.label("• storytold/soundcraft");
+                ui.label("• storytold/soundcraft (MIT OR Apache-2.0)");
                 ui.label("• Ardour");
                 ui.add_space(8.0);
                 ui.label("Icons & Artwork:");
@@ -4104,6 +4111,7 @@ pub fn run() -> eframe::Result {
                 autosave: autosave::Autosave::default(),
                 window_pos: None,
                 window_pos_saved: std::time::Instant::now(),
+                meter_watch: engine_sync::MeterWatch::default(),
             };
             if website.is_some() {
                 return Ok(Box::new(app));

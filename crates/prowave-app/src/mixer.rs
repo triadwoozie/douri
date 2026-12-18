@@ -215,6 +215,26 @@ impl Default for Meters {
     }
 }
 
+impl Meters {
+    /// Zero every live reading (keeping the entries) when the audio device has stopped calling
+    /// back, so the meters fall to silence instead of holding the last block's levels forever.
+    /// Integrated loudness and true peak stay as measured. Adapted from SoundCraft (PR #1826;
+    /// MIT OR Apache-2.0).
+    pub fn silence(&mut self) {
+        use prowave_engine::meter::MIN_DB;
+        self.tracks.fill((0.0, 0.0));
+        self.reduction.fill(0.0);
+        self.fx_input.fill(0.0);
+        self.pitch.fill([f32::NAN; 3]);
+        self.master_reduction = 0.0;
+        self.master_fx_input = 0.0;
+        self.master = (0.0, 0.0);
+        self.master_lufs_momentary = MIN_DB;
+        self.master_lufs_short = MIN_DB;
+        self.master_k_average_db = [MIN_DB; 2];
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum StripKey {
     Track(usize),
