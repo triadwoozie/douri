@@ -24,6 +24,11 @@ Dōri builds upon and incorporates open-source software, artwork, and resources 
 - **Loop and OSC references**: The same revision's AIFF loop fields and OSC transport/mixer workflow were consulted for Dōri's streaming reader and control surface.
 - **Optional recording data**: No recordings are distributed in the Dōri binary. The optional release archive retains the [source credits, conversion notes, and sample licenses](https://github.com/bramble-apps/echoes-pro-studio/blob/55d5f86d6c2c4f797e05e252fdf323df81599dd4/crates/lg-sounds/LICENSES.md). In particular, Alexander Holm's Salamander Grand Piano V3 is CC BY 3.0, the VS Chamber Orchestra 2 Community Edition recordings are CC0 1.0, and Karoryfer Samples' Fashionbass is CC0 1.0.
 
+- **Project**: NAM A2 Engine & Binary Loader ([tone-3000/nam-a2-engine](https://github.com/tone-3000/nam-a2-engine), [tone-3000/nam-binary-loader](https://github.com/tone-3000/nam-binary-loader))
+- **Authors**: TONE3000
+- **License**: MIT License
+- **Description**: A2-Lite / A2-Full WaveNet architecture specification and `.namb` binary container format with IEEE 802.3 CRC32 verification, reimplemented in pure Rust (`nam_a2.rs`, `nam_files.rs`).
+
 - **Project**: OpenWurli ([hal0zer0/openwurli](https://github.com/hal0zer0/openwurli))
 - **Authors**: OpenWurli contributors
 - **License**: GNU General Public License v3.0 (GPL-3.0)

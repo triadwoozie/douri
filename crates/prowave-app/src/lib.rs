@@ -106,6 +106,7 @@ pub mod modulation_drawer;
 mod mtc_in;
 mod multimeter;
 mod musical_typing;
+mod nam_files;
 mod native_menu;
 mod new_track_dialog;
 mod note_edit;
@@ -3138,6 +3139,7 @@ fn show_about_dialog(ctx: &egui::Context, ui_state: &mut UiState) {
                 ui.add_space(8.0);
                 ui.label("Based on fabox-os/Pro-Wave, with contributions and donor code from:");
                 ui.label("• bramble-apps/echoes-pro-studio (Bramble Office, GPL-3.0)");
+                ui.label("• tone-3000/nam-a2-engine & nam-binary-loader (MIT) - NAM A2 capture playback");
                 ui.label("• hal0zer0/openwurli (GPL-3.0) - Electric Piano reed and pickup model");
                 ui.label("• mgth/unsampled-piano (GPL-3.0-or-later) - Physical Piano engine");
                 ui.label("• cadencii/cadencii (kbinani, GPL-3.0) & stakira/OpenUtau (MIT)");

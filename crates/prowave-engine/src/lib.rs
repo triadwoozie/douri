@@ -61,6 +61,7 @@ pub mod modulators;
 mod monitor;
 pub mod mosaic;
 mod mtc;
+pub mod nam_a2;
 pub mod native_fx;
 pub mod native_inst;
 pub mod note_render;

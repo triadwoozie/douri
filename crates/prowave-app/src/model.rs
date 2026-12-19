@@ -401,6 +401,8 @@ pub struct Insert {
     pub params: [f32; prowave_engine::MAX_FX_PARAMS],
     /// For a Space Designer set to `IR Type` 2: the impulse-response file it plays.
     pub ir_file: Option<crate::ir_files::IrFileId>,
+    /// For Amp Designer in Capture mode: the `.nam` / `.namb` capture file.
+    pub nam_file: Option<crate::nam_files::NamFileId>,
     /// For a legacy LADSPA insert: its plug-in id (`params` stores normalized controls).
     pub plugin: Option<crate::plugins::PluginId>,
     /// A hosted plug-in: its number in `crate::hosted_plugins`, or 0 for anything else.
@@ -416,6 +418,7 @@ impl Insert {
             bypass: false,
             params: kind.defaults(),
             ir_file: None,
+            nam_file: None,
             plugin: None,
             hosted: 0,
         }
@@ -429,6 +432,7 @@ impl Insert {
             bypass: false,
             params: crate::plugins::default_params(plugin),
             ir_file: None,
+            nam_file: None,
             plugin: Some(plugin),
             hosted: 0,
         }

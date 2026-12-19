@@ -558,7 +558,7 @@ const PLUMBLINE_PARAMS: [ParamInfo; crate::plumbline::MIXER_PARAMS] = [
     p("Mix", 0.0, 100.0, 100.0, "%"),
     p("Output Gain", -24.0, 12.0, 0.0, "dB"),
 ];
-const AMP_PARAMS: [ParamInfo; 17] = [
+const AMP_PARAMS: [ParamInfo; 20] = [
     p("Amp", 0.0, AMP_MODELS.len() as f32 - 1.0, 0.0, ""),
     p("Gain", 0.0, 40.0, 12.0, "dB"),
     p("Bass", -12.0, 12.0, 0.0, "dB"),
@@ -576,6 +576,9 @@ const AMP_PARAMS: [ParamInfo; 17] = [
     p("IR Level", -24.0, 12.0, 0.0, "dB"),
     pl("IR Low Cut", 20.0, 500.0, 80.0, "Hz"),
     pl("IR High Cut", 1_000.0, 20_000.0, 12_000.0, "Hz"),
+    p("Head Mode", 0.0, 1.0, 0.0, ""),
+    p("Capture Drive", -18.0, 18.0, 0.0, "dB"),
+    p("Capture Level", -24.0, 12.0, 0.0, "dB"),
 ];
 const BOARD_PARAMS: [ParamInfo;
     crate::guitar_board::CONFIG
@@ -2686,6 +2689,10 @@ struct AmpState {
     ir_lp: [Biquad; 2],
     ir_gain: f32,
     ir_active: bool,
+    nam: Option<Box<crate::nam_a2::NamModel>>,
+    nam_drive: f32,
+    nam_level: f32,
+    nam_active: bool,
     up: [Halfband; 2],
     down: [Halfband; 2],
     dc_in: [f32; 2],
@@ -2716,6 +2723,10 @@ impl AmpState {
             ir_lp: [Biquad::unity(); 2],
             ir_gain: 1.0,
             ir_active: false,
+            nam: None,
+            nam_drive: 1.0,
+            nam_level: 1.0,
+            nam_active: false,
             up: [Halfband::default(); 2],
             down: [Halfband::default(); 2],
             dc_in: [0.0; 2],
@@ -3555,6 +3566,23 @@ impl Fx {
         }
     }
 
+    /// Amp Designer: swaps in a pre-built NAM A2 capture model (allocated and prewarmed off the
+    /// audio thread) and returns the previous one to be dropped off-thread. Passing `None` falls
+    /// back safely to the modeled amp head.
+    pub fn set_amp_nam(
+        &mut self,
+        nam: Option<Box<crate::nam_a2::NamModel>>,
+    ) -> Option<Box<crate::nam_a2::NamModel>> {
+        match &mut self.state {
+            State::Amp(s) => {
+                let old = std::mem::replace(&mut s.nam, nam);
+                s.nam_active = self.params[17] >= 0.5 && s.nam.is_some();
+                old
+            }
+            _ => nam,
+        }
+    }
+
     /// Space Designer: the level of the sound going into the convolver (linear, 0 for any other
     /// effect or while bypassed), for the Input meter.
     pub fn input_level(&self) -> f32 {
@@ -3778,6 +3806,9 @@ impl Fx {
                     Biquad::make(Shape::Low, pr[16].clamp(1_000.0, 20_000.0), 0.707, 0.0, sr);
                 s.ir_gain = 10f32.powf(pr[14].clamp(-24.0, 12.0) / 20.0);
                 s.ir_active = pr[13] >= 0.5 && s.ir_conv.is_some();
+                s.nam_drive = 10f32.powf(pr[18].clamp(-18.0, 18.0) / 20.0);
+                s.nam_level = 10f32.powf(pr[19].clamp(-24.0, 12.0) / 20.0);
+                s.nam_active = pr[17] >= 0.5 && s.nam.is_some();
                 for ch in 0..2 {
                     // Keep each filter's memory so a moving knob does not click.
                     s.input_hp[ch] = s.input_hp[ch].retuned(input_hp);
@@ -4098,19 +4129,27 @@ impl Fx {
             State::Amp(s) => {
                 let input = [l, r];
                 let mut pre = [0f32; 2];
-                for ch in 0..2 {
-                    let filtered = s.input_hp[ch].tick(input[ch]);
-                    let x = s.pre_lp[ch].tick(filtered);
-                    // Twice the rate around the valves, so their harmonics fold back far
-                    // above what is heard. The half-band filter restores the level.
-                    let u0 = s.up[ch].tick(x) * 2.0;
-                    let u1 = s.up[ch].tick(0.0) * 2.0;
-                    let y0 = s.distort(ch, u0);
-                    let y1 = s.distort(ch, u1);
-                    let _ = s.down[ch].tick(y0);
-                    let mut y = s.down[ch].tick(y1);
-                    y = s.tonestack[ch].tick(y);
-                    pre[ch] = s.presence[ch].tick(y);
+                if s.nam_active {
+                    if let Some(nam) = s.nam.as_mut() {
+                        let mono = 0.5 * (input[0] + input[1]) * s.nam_drive;
+                        let y = nam.process_sample(mono) * s.nam_level;
+                        pre = [y, y];
+                    }
+                } else {
+                    for ch in 0..2 {
+                        let filtered = s.input_hp[ch].tick(input[ch]);
+                        let x = s.pre_lp[ch].tick(filtered);
+                        // Twice the rate around the valves, so their harmonics fold back far
+                        // above what is heard. The half-band filter restores the level.
+                        let u0 = s.up[ch].tick(x) * 2.0;
+                        let u1 = s.up[ch].tick(0.0) * 2.0;
+                        let y0 = s.distort(ch, u0);
+                        let y1 = s.distort(ch, u1);
+                        let _ = s.down[ch].tick(y0);
+                        let mut y = s.down[ch].tick(y1);
+                        y = s.tonestack[ch].tick(y);
+                        pre[ch] = s.presence[ch].tick(y);
+                    }
                 }
                 let mut post = pre;
                 if s.ir_active {

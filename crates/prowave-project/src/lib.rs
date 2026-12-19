@@ -571,6 +571,9 @@ pub struct InsertDoc {
     pub params: Vec<f32>,
     /// A Space Designer's impulse-response file (its path), when it plays one.
     pub ir_file: Option<String>,
+    /// An Amp Designer's NAM A2 capture file (`.nam` / `.namb` path), when loaded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nam_file: Option<String>,
     /// A hosted plug-in (LADSPA, CLAP, VST3, Audio Unit) instead of one of Pro Wave's effects;
     /// `kind` is then its name. A LADSPA effect's settings are the insert's `params`; the other
     /// formats keep theirs in `PluginDoc::state`.

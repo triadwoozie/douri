@@ -639,6 +639,14 @@ pub enum Command {
         slot: u8,
         conv: Option<Box<crate::convolver::Convolver>>,
     },
+    /// Amp Designer: a new NAM A2 capture model for the effect in `slot` of `track`
+    /// (`None` clears it and falls back to the modeled head); the old one goes back through
+    /// the garbage queue.
+    SetAmpNam {
+        track: u16,
+        slot: u8,
+        nam: Option<Box<crate::nam_a2::NamModel>>,
+    },
     /// New parameters and bypass for effect `slot` of a strip's chain (no allocation, so
     /// knobs can move while it plays). Ignored when the slot does not exist.
     SetFx {
@@ -686,6 +694,7 @@ impl Command {
                 | Self::SetInserts { .. }
                 | Self::SetConvolver { .. }
                 | Self::SetAmpConvolver { .. }
+                | Self::SetAmpNam { .. }
                 | Self::SetMasterInserts(_)
                 | Self::SetPdc { .. }
                 | Self::SetAutomation(_)
@@ -847,6 +856,7 @@ pub enum Garbage {
     TempoMap(Box<TempoMap>),
     Chain(Box<Chain>),
     Convolver(Box<crate::convolver::Convolver>),
+    Nam(Box<crate::nam_a2::NamModel>),
     Pdc(Box<Pdc>),
     Automation(Vec<AutoLane>),
     Input(Box<InputFeed>),
@@ -2667,6 +2677,21 @@ impl EngineCore {
                     };
                     if let Some(old_conv) = old {
                         let _ = self.trash.push(Garbage::Convolver(old_conv));
+                    }
+                }
+                Command::SetAmpNam { track, slot, nam } => {
+                    let chain = if track == MASTER_TRACK {
+                        self.master_chain.as_mut()
+                    } else {
+                        self.chains.get_mut(track as usize).and_then(|c| c.as_mut())
+                    };
+                    let fx = chain.and_then(|c| c.fx.get_mut(slot as usize));
+                    let old = match fx {
+                        Some(fx) => fx.set_amp_nam(nam),
+                        None => nam,
+                    };
+                    if let Some(old_nam) = old {
+                        let _ = self.trash.push(Garbage::Nam(old_nam));
                     }
                 }
                 Command::SetFx {

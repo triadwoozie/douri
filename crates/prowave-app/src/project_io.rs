@@ -251,6 +251,7 @@ fn insert_doc(s: &crate::model::Insert) -> prowave_project::InsertDoc {
         bypass: s.bypass,
         params: s.params[..s.kind.params().len()].to_vec(),
         ir_file: s.ir_file.and_then(crate::ir_files::to_doc),
+        nam_file: s.nam_file.and_then(crate::nam_files::to_doc),
         plugin: hosted.or_else(|| s.plugin.and_then(crate::plugins::to_doc)),
     }
 }
@@ -353,6 +354,11 @@ fn inserts_from_fx_docs(fx: &[prowave_project::InsertDoc]) -> Vec<crate::model::
                         )
                     })
                     .and_then(crate::ir_files::from_doc),
+                nam_file: d
+                    .nam_file
+                    .as_deref()
+                    .filter(|_| kind == prowave_engine::FxKind::Amp)
+                    .and_then(crate::nam_files::from_doc),
                 plugin,
                 hosted: 0,
             })
@@ -2531,26 +2537,35 @@ pub(crate) mod tests {
         let (o, _) = from_doc(&doc, Path::new("."), &egui::Context::default());
         assert_eq!(o.tracks[0].inserts[0].ir_file, None);
 
-        // Amp Designer also persists its custom cabinet IR path and parameters.
+        // Amp Designer also persists its custom cabinet IR and NAM capture paths and parameters.
         let cab_file = crate::ir_files::intern(Path::new("/irs/cab_4x12.wav"));
+        let nam_file = crate::nam_files::intern(Path::new("/captures/amp_a2.namb"));
         let mut amp = Insert::new(prowave_engine::FxKind::Amp);
         amp.params[13] = 1.0; // Custom IR mode
         amp.params[14] = -3.0; // IR Level
         amp.params[15] = 90.0; // IR Low Cut
         amp.params[16] = 9_500.0; // IR High Cut
+        amp.params[17] = 1.0; // Capture head mode
         amp.ir_file = Some(cab_file);
+        amp.nam_file = Some(nam_file);
         p.tracks[0].inserts = vec![amp];
         let (amp_doc, _) = to_doc(&p);
         assert_eq!(
             amp_doc.tracks[0].fx[0].ir_file.as_deref(),
             Some("/irs/cab_4x12.wav")
         );
+        assert_eq!(
+            amp_doc.tracks[0].fx[0].nam_file.as_deref(),
+            Some("/captures/amp_a2.namb")
+        );
         let (amp_loaded, _) = from_doc(&amp_doc, Path::new("."), &egui::Context::default());
         assert_eq!(amp_loaded.tracks[0].inserts[0].ir_file, Some(cab_file));
+        assert_eq!(amp_loaded.tracks[0].inserts[0].nam_file, Some(nam_file));
         assert_eq!(amp_loaded.tracks[0].inserts[0].params[13], 1.0);
         assert_eq!(amp_loaded.tracks[0].inserts[0].params[14], -3.0);
         assert_eq!(amp_loaded.tracks[0].inserts[0].params[15], 90.0);
         assert_eq!(amp_loaded.tracks[0].inserts[0].params[16], 9_500.0);
+        assert_eq!(amp_loaded.tracks[0].inserts[0].params[17], 1.0);
     }
 
     #[test]

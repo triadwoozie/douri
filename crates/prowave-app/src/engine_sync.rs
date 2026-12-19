@@ -127,6 +127,7 @@ pub struct EngineSync {
     master_fx: Vec<Insert>,
     /// Space Designer responses being made off the UI thread, by track and slot.
     irs: std::collections::HashMap<(usize, usize), IrJob>,
+    nams: std::collections::HashMap<(usize, usize), NamJob>,
     routes: Vec<Route>,
     /// The compensation delays the engine has, by track.
     pdc: Vec<(usize, usize)>,
@@ -203,6 +204,13 @@ struct IrJob {
     )>,
     /// A finished response the engine did not take yet.
     ready: Option<Option<Box<prowave_engine::Convolver>>>,
+}
+
+/// An Amp Designer NAM A2 capture model being loaded and prewarmed on a background thread.
+struct NamJob {
+    running: Option<std::sync::mpsc::Receiver<Option<Box<prowave_engine::nam_a2::NamModel>>>>,
+    next: Option<(bool, Option<crate::nam_files::NamFileId>)>,
+    ready: Option<Option<Box<prowave_engine::nam_a2::NamModel>>>,
 }
 
 /// Play, or with Record and Count-in on, the bars of clicks set in Project Settings >
@@ -990,6 +998,7 @@ impl EngineSync {
             fx: Vec::new(),
             master_fx: Vec::new(),
             irs: std::collections::HashMap::new(),
+            nams: std::collections::HashMap::new(),
             routes: Vec::new(),
             pdc: Vec::new(),
             automation: Vec::new(),
@@ -1587,6 +1596,7 @@ impl EngineSync {
                 }
                 self.fx[i] = want.to_vec();
                 self.irs.retain(|(t, _), _| *t != i);
+                self.nams.retain(|(t, _), _| *t != i);
                 self.queue_file_irs(i, want);
             } else {
                 for (slot, (have, w)) in self.fx[i].iter_mut().zip(want).enumerate() {
@@ -1615,6 +1625,17 @@ impl EngineSync {
                             ready: None,
                         });
                         job.next = Some((w.params, w.ir_file));
+                    }
+                    if w.kind == prowave_engine::FxKind::Amp
+                        && (have.nam_file != w.nam_file
+                            || (have.params[17] >= 0.5) != (w.params[17] >= 0.5))
+                    {
+                        let job = self.nams.entry((i, slot)).or_insert(NamJob {
+                            running: None,
+                            next: None,
+                            ready: None,
+                        });
+                        job.next = Some((w.params[17] >= 0.5, w.nam_file));
                     }
                     *have = *w;
                 }
@@ -1659,6 +1680,7 @@ impl EngineSync {
             }
         }
         self.run_ir_jobs(sr);
+        self.run_nam_jobs();
         if !automation_unchanged(p, &self.automation) {
             let lanes = automation_lanes(p);
             if self.send(Command::SetAutomation(lanes.clone())) {
@@ -1687,6 +1709,7 @@ impl EngineSync {
             }
             self.master_fx = want.to_vec();
             self.irs.retain(|(t, _), _| *t != MASTER_KEY);
+            self.nams.retain(|(t, _), _| *t != MASTER_KEY);
             self.queue_file_irs(MASTER_KEY, want);
             return true;
         }
@@ -1715,6 +1738,17 @@ impl EngineSync {
                     ready: None,
                 });
                 job.next = Some((w.params, w.ir_file));
+            }
+            if w.kind == prowave_engine::FxKind::Amp
+                && (have.nam_file != w.nam_file
+                    || (have.params[17] >= 0.5) != (w.params[17] >= 0.5))
+            {
+                let job = self.nams.entry((MASTER_KEY, slot)).or_insert(NamJob {
+                    running: None,
+                    next: None,
+                    ready: None,
+                });
+                job.next = Some((w.params[17] >= 0.5, w.nam_file));
             }
             *have = *w;
         }
@@ -2106,6 +2140,18 @@ impl EngineSync {
                     },
                 );
             }
+            if ins.kind == prowave_engine::FxKind::Amp && ins.params[17] >= 0.5 {
+                if let Some(nam_file) = ins.nam_file {
+                    self.nams.insert(
+                        (key, slot),
+                        NamJob {
+                            running: None,
+                            next: Some((true, Some(nam_file))),
+                            ready: None,
+                        },
+                    );
+                }
+            }
         }
     }
 
@@ -2221,6 +2267,75 @@ impl EngineSync {
             }
         }
         self.irs
+            .retain(|_, j| j.running.is_some() || j.next.is_some() || j.ready.is_some());
+    }
+
+    fn run_nam_jobs(&mut self) {
+        let keys: Vec<(usize, usize)> = self.nams.keys().copied().collect();
+        for key in keys {
+            let strip = if key.0 == MASTER_KEY {
+                Some(&self.master_fx)
+            } else {
+                self.fx.get(key.0)
+            };
+            let still_there = strip
+                .and_then(|f| f.get(key.1))
+                .is_some_and(|i| i.kind == prowave_engine::FxKind::Amp);
+            let Some(job) = self.nams.get_mut(&key) else {
+                continue;
+            };
+            if !still_there {
+                self.nams.remove(&key);
+                continue;
+            }
+            if let Some(rx) = &job.running {
+                match rx.try_recv() {
+                    Ok(nam) => {
+                        job.running = None;
+                        job.ready = Some(nam);
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => job.running = None,
+                }
+            }
+            if let Some(nam) = job.ready.take() {
+                let track = if key.0 == MASTER_KEY {
+                    prowave_engine::MASTER_TRACK
+                } else {
+                    key.0 as u16
+                };
+                if !self.engine.send(Command::SetAmpNam {
+                    track,
+                    slot: key.1 as u8,
+                    nam,
+                }) {
+                    self.retry = true;
+                }
+            }
+            let Some(job) = self.nams.get_mut(&key) else {
+                continue;
+            };
+            if job.running.is_none() {
+                if let Some((enabled, file)) = job.next.take() {
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    let spawned = std::thread::Builder::new()
+                        .name("amp-nam-load".into())
+                        .spawn(move || {
+                            let nam = if enabled {
+                                file.and_then(|id| crate::nam_files::load(id).ok())
+                            } else {
+                                None
+                            };
+                            let _ = tx.send(nam);
+                        });
+                    job.running = spawned.is_ok().then_some(rx);
+                }
+            }
+            if job.running.is_some() || job.next.is_some() {
+                self.retry = true;
+            }
+        }
+        self.nams
             .retain(|_, j| j.running.is_some() || j.next.is_some() || j.ready.is_some());
     }
 

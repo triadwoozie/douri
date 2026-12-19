@@ -370,9 +370,13 @@ fn native_window(
                         match edited.kind {
                             FxKind::Amp => {
                                 let mut ir_file = edited.ir_file;
-                                amp_faceplate(ui, &mut face, &mut ir_file);
+                                let mut nam_file = edited.nam_file;
+                                amp_faceplate(ui, &mut face, &mut ir_file, &mut nam_file);
                                 if ir_file != edited.ir_file {
                                     edited.ir_file = ir_file;
+                                }
+                                if nam_file != edited.nam_file {
+                                    edited.nam_file = nam_file;
                                 }
                             }
                             FxKind::GuitarBoard => guitar_board_face(ui, &mut face),
@@ -1974,10 +1978,32 @@ fn draw_cab_ir_curve(ui: &mut Ui, curve: Option<&[f32]>, width: f32, height: f32
     ));
 }
 
+fn nam_siblings(path: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let Some(dir) = path.parent() else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<std::path::PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.is_file()
+                && p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                    e.eq_ignore_ascii_case("nam") || e.eq_ignore_ascii_case("namb")
+                })
+        })
+        .collect();
+    files.sort();
+    files
+}
+
 fn amp_faceplate(
     ui: &mut Ui,
     face: &mut RigFace<'_>,
     ir_file: &mut Option<crate::ir_files::IrFileId>,
+    nam_file: &mut Option<crate::nam_files::NamFileId>,
 ) {
     let amps = AMP_MODELS.map(tr);
     let cabs = AMP_CABS.map(tr);
@@ -1987,6 +2013,7 @@ fn amp_faceplate(
     // -----------------------------------------------------------------
     // Top — Amp Head Unit
     // -----------------------------------------------------------------
+    let mut capture_mode = face.value(17) >= 0.5;
     rig_card().show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.label(
@@ -1996,19 +2023,124 @@ fn amp_faceplate(
                     .color(theme::TEXT_MUTED),
             );
             ui.separator();
-            ui.horizontal(|ui| {
-                ui.label(tr("Amp"));
-                face.choose(ui, 0, &amps, if narrow { 112.0 } else { 136.0 });
-            });
-            ui.horizontal(|ui| {
-                ui.label(tr("Tonestack"));
-                face.choose(ui, 12, &tonestacks, if narrow { 128.0 } else { 164.0 });
-            });
+            if ui.selectable_label(!capture_mode, tr("Modeled")).clicked() && capture_mode {
+                capture_mode = false;
+                face.edit(17, 0.0, true);
+            }
+            if ui.selectable_label(capture_mode, tr("Capture")).clicked() && !capture_mode {
+                capture_mode = true;
+                face.edit(17, 1.0, true);
+            }
+            if !capture_mode {
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(tr("Amp"));
+                    face.choose(ui, 0, &amps, if narrow { 112.0 } else { 136.0 });
+                });
+                ui.horizontal(|ui| {
+                    ui.label(tr("Tonestack"));
+                    face.choose(ui, 12, &tonestacks, if narrow { 128.0 } else { 164.0 });
+                });
+            }
         });
         ui.add_space(4.0);
         ui.separator();
         ui.add_space(4.0);
-        if narrow {
+        if capture_mode {
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(tr("Load Capture (.nam)…")).clicked() {
+                    if let Some(path) = rfd::FileDialog::new()
+                        .add_filter(tr("NAM Capture"), &["nam", "namb", "NAM", "NAMB"])
+                        .pick_file()
+                    {
+                        let id = crate::nam_files::intern(&path);
+                        crate::nam_files::forget(id);
+                        *nam_file = Some(id);
+                    }
+                }
+                if let Some(current_id) = *nam_file {
+                    let current_path = crate::nam_files::path(current_id);
+                    let siblings = current_path
+                        .as_deref()
+                        .map(nam_siblings)
+                        .unwrap_or_default();
+                    let cur_idx = current_path
+                        .as_ref()
+                        .and_then(|cp| siblings.iter().position(|s| s == cp));
+                    let can_step = siblings.len() > 1 && cur_idx.is_some();
+                    if ui
+                        .add_enabled(can_step, egui::Button::new("◀"))
+                        .on_hover_text(tr("Previous capture in folder"))
+                        .clicked()
+                    {
+                        if let Some(idx) = cur_idx {
+                            let prev = if idx == 0 {
+                                siblings.len() - 1
+                            } else {
+                                idx - 1
+                            };
+                            *nam_file = Some(crate::nam_files::intern(&siblings[prev]));
+                        }
+                    }
+                    if ui
+                        .add_enabled(can_step, egui::Button::new("▶"))
+                        .on_hover_text(tr("Next capture in folder"))
+                        .clicked()
+                    {
+                        if let Some(idx) = cur_idx {
+                            let next = (idx + 1) % siblings.len();
+                            *nam_file = Some(crate::nam_files::intern(&siblings[next]));
+                        }
+                    }
+                    if ui.button(tr("Clear")).clicked() {
+                        *nam_file = None;
+                    }
+                }
+            });
+            if let Some(current_id) = *nam_file {
+                let filename = crate::nam_files::name(current_id);
+                match crate::nam_files::peek_meta(current_id) {
+                    Some(Ok(meta)) => {
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "{filename} · {} · {} Hz",
+                                meta.arch, meta.sample_rate
+                            ))
+                            .size(11.0)
+                            .color(theme::TEXT),
+                        );
+                    }
+                    Some(Err(err)) => {
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "{} ({err})",
+                                tr("Unsupported or missing capture — using Modeled head")
+                            ))
+                            .size(10.5)
+                            .color(theme::ACCENT_AMBER),
+                        );
+                    }
+                    None => {
+                        ui.label(
+                            egui::RichText::new(format!("{filename} · {}", tr("Loading…")))
+                                .size(11.0)
+                                .color(theme::TEXT_MUTED),
+                        );
+                    }
+                }
+            } else {
+                ui.label(
+                    egui::RichText::new(tr("No capture loaded — using Modeled head fallback."))
+                        .size(10.5)
+                        .color(theme::TEXT_MUTED),
+                );
+            }
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                face.knob(ui, 18, tr("Input"));
+                face.knob(ui, 19, tr("Level"));
+            });
+        } else if narrow {
             ui.horizontal_wrapped(|ui| {
                 for (idx, label) in [
                     (1, tr("Gain")),
