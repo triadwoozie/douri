@@ -4381,7 +4381,7 @@ pub fn run() -> eframe::Result {
                 }
                 if matches!(
                     scene.as_str(),
-                    "amp" | "guitar-board" | "mastering-assistant"
+                    "amp" | "amp-custom-ir" | "guitar-board" | "mastering-assistant"
                 ) {
                     use prowave_engine::FxKind;
                     if scene == "mastering-assistant" {
@@ -4393,12 +4393,15 @@ pub fn run() -> eframe::Result {
                             ]);
                         }
                     } else {
-                        let kind = if scene == "amp" {
+                        let kind = if scene == "amp" || scene == "amp-custom-ir" {
                             FxKind::Amp
                         } else {
                             FxKind::GuitarBoard
                         };
                         let mut insert = crate::model::Insert::new(kind);
+                        if scene == "amp-custom-ir" {
+                            insert.params[13] = 1.0;
+                        }
                         if kind == FxKind::GuitarBoard {
                             insert.params[0] = 2.0;
                             insert.params[15] = 2.0;

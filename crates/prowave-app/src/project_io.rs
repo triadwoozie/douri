@@ -342,11 +342,16 @@ fn inserts_from_fx_docs(fx: &[prowave_project::InsertDoc]) -> Vec<crate::model::
                 kind,
                 bypass: d.bypass,
                 params: kind.clamp_params(params),
-                // Only a Space Designer plays an impulse-response file.
+                // Only the convolution reverb and Amp Designer keep an impulse-response file.
                 ir_file: d
                     .ir_file
                     .as_deref()
-                    .filter(|_| kind == prowave_engine::FxKind::Reverb)
+                    .filter(|_| {
+                        matches!(
+                            kind,
+                            prowave_engine::FxKind::Reverb | prowave_engine::FxKind::Amp
+                        )
+                    })
                     .and_then(crate::ir_files::from_doc),
                 plugin,
                 hosted: 0,
@@ -2525,6 +2530,27 @@ pub(crate) mod tests {
         doc.tracks[0].fx[0].ir_file = None;
         let (o, _) = from_doc(&doc, Path::new("."), &egui::Context::default());
         assert_eq!(o.tracks[0].inserts[0].ir_file, None);
+
+        // Amp Designer also persists its custom cabinet IR path and parameters.
+        let cab_file = crate::ir_files::intern(Path::new("/irs/cab_4x12.wav"));
+        let mut amp = Insert::new(prowave_engine::FxKind::Amp);
+        amp.params[13] = 1.0; // Custom IR mode
+        amp.params[14] = -3.0; // IR Level
+        amp.params[15] = 90.0; // IR Low Cut
+        amp.params[16] = 9_500.0; // IR High Cut
+        amp.ir_file = Some(cab_file);
+        p.tracks[0].inserts = vec![amp];
+        let (amp_doc, _) = to_doc(&p);
+        assert_eq!(
+            amp_doc.tracks[0].fx[0].ir_file.as_deref(),
+            Some("/irs/cab_4x12.wav")
+        );
+        let (amp_loaded, _) = from_doc(&amp_doc, Path::new("."), &egui::Context::default());
+        assert_eq!(amp_loaded.tracks[0].inserts[0].ir_file, Some(cab_file));
+        assert_eq!(amp_loaded.tracks[0].inserts[0].params[13], 1.0);
+        assert_eq!(amp_loaded.tracks[0].inserts[0].params[14], -3.0);
+        assert_eq!(amp_loaded.tracks[0].inserts[0].params[15], 90.0);
+        assert_eq!(amp_loaded.tracks[0].inserts[0].params[16], 9_500.0);
     }
 
     #[test]

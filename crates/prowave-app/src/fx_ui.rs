@@ -122,7 +122,7 @@ fn window_width(kind: FxKind) -> f32 {
         FxKind::ChannelEq => 780.0,
         FxKind::MultiEq | FxKind::PultEq | FxKind::KestrelEq => 632.0,
         FxKind::Amp => AMP_W + 28.0,
-        FxKind::GuitarBoard => 640.0,
+        FxKind::GuitarBoard => 780.0,
         FxKind::MasteringAssistant => 514.0,
         FxKind::MultiComp => 604.0,
         FxKind::Plumbline => 872.0,
@@ -2365,95 +2365,102 @@ fn guitar_board_face(ui: &mut Ui, face: &mut RigFace<'_>) {
         tr("Slew Distortion"),
         tr("Half-Cycle Glitch"),
     ];
-    let gap = ui.spacing().item_spacing.x;
-    let total_width = ui.available_width();
-    let columns = (((total_width + gap) / (196.0 + gap)) as usize).clamp(1, 3);
-    let card_width = (total_width + gap) / columns as f32 - gap;
-    for (line, row) in order.chunks(columns).enumerate() {
-        ui.horizontal(|ui| {
-            for (j, &n) in row.iter().enumerate() {
-                let j = line * columns + j;
-                let base = CONFIG + n * STRIDE;
-                ui.push_id(n, |ui| {
-                    rig_card().show(ui, |ui| {
-                        ui.set_width((card_width - 18.0).max(154.0));
-                        ui.horizontal(|ui| {
-                            for (delta, icon) in [(-1, "<"), (1, ">")] {
-                                let swap = j
-                                    .checked_add_signed(delta)
-                                    .and_then(|index| order.get(index))
-                                    .map(|i| CONFIG + i * STRIDE + ORDER);
-                                let enabled = swap.is_some_and(|i| face.editable(i))
-                                    && face.editable(base + ORDER);
-                                if ui.add_enabled(enabled, egui::Button::new(icon)).clicked() {
-                                    if let Some(other) = swap {
-                                        face.edit(base + ORDER, face.value(other), true);
-                                        face.edit(other, face.value(base + ORDER), true);
-                                    }
-                                }
+    let draw_pedal_card = |ui: &mut Ui, face: &mut RigFace<'_>, j: usize, n: usize| {
+        let base = CONFIG + n * STRIDE;
+        ui.push_id(n, |ui| {
+            rig_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    for (delta, icon) in [(-1, "<"), (1, ">")] {
+                        let swap = j
+                            .checked_add_signed(delta)
+                            .and_then(|index| order.get(index))
+                            .map(|i| CONFIG + i * STRIDE + ORDER);
+                        let enabled =
+                            swap.is_some_and(|i| face.editable(i)) && face.editable(base + ORDER);
+                        if ui.add_enabled(enabled, egui::Button::new(icon)).clicked() {
+                            if let Some(other) = swap {
+                                face.edit(base + ORDER, face.value(other), true);
+                                face.edit(other, face.value(base + ORDER), true);
                             }
-                            if mode == 0 {
-                                let enabled = face.value(base + ROUTE) > 0.0;
-                                if ui
-                                    .add_enabled(
-                                        face.editable(base + ROUTE),
-                                        egui::Button::selectable(
-                                            enabled,
-                                            if enabled { tr("On") } else { tr("Off") },
-                                        ),
-                                    )
-                                    .clicked()
-                                {
-                                    face.edit(base + ROUTE, f32::from(!enabled), true);
-                                }
-                            } else {
-                                face.choose(
-                                    ui,
-                                    base + ROUTE,
-                                    &[tr("Off"), tr("Bus A"), tr("Bus B")],
-                                    68.0,
-                                );
-                            }
-                        });
-                        ui.vertical_centered(|ui| {
-                            face.knob(ui, base, label[n]);
-                            if n == 8 {
-                                ui.horizontal_wrapped(|ui| {
-                                    face.knob(
-                                        ui,
-                                        prowave_engine::guitar_board::SLEW_LIMIT,
-                                        tr("Slew Limit"),
-                                    );
-                                    face.knob(
-                                        ui,
-                                        prowave_engine::guitar_board::SLEW_TONE,
-                                        tr("Tone"),
-                                    );
-                                    face.knob(
-                                        ui,
-                                        prowave_engine::guitar_board::SLEW_MIX,
-                                        tr("Mix"),
-                                    );
-                                });
-                            } else if n == 9 {
-                                ui.horizontal_wrapped(|ui| {
-                                    face.knob(
-                                        ui,
-                                        prowave_engine::guitar_board::GLITCH_MULT,
-                                        tr("Multiplier"),
-                                    );
-                                    face.knob(
-                                        ui,
-                                        prowave_engine::guitar_board::GLITCH_MIX,
-                                        tr("Mix"),
-                                    );
-                                });
-                            }
-                        });
-                    });
+                        }
+                    }
+                    if mode == 0 {
+                        let enabled = face.value(base + ROUTE) > 0.0;
+                        if ui
+                            .add_enabled(
+                                face.editable(base + ROUTE),
+                                egui::Button::selectable(
+                                    enabled,
+                                    if enabled { tr("On") } else { tr("Off") },
+                                ),
+                            )
+                            .clicked()
+                        {
+                            face.edit(base + ROUTE, f32::from(!enabled), true);
+                        }
+                    } else {
+                        face.choose(
+                            ui,
+                            base + ROUTE,
+                            &[tr("Off"), tr("Bus A"), tr("Bus B")],
+                            68.0,
+                        );
+                    }
                 });
+                if n == 8 {
+                    ui.horizontal_wrapped(|ui| {
+                        face.knob(ui, base, label[n]);
+                        face.knob(
+                            ui,
+                            prowave_engine::guitar_board::SLEW_LIMIT,
+                            tr("Slew Limit"),
+                        );
+                        face.knob(ui, prowave_engine::guitar_board::SLEW_TONE, tr("Tone"));
+                        face.knob(ui, prowave_engine::guitar_board::SLEW_MIX, tr("Mix"));
+                    });
+                } else if n == 9 {
+                    ui.horizontal_wrapped(|ui| {
+                        face.knob(ui, base, label[n]);
+                        face.knob(
+                            ui,
+                            prowave_engine::guitar_board::GLITCH_MULT,
+                            tr("Multiplier"),
+                        );
+                        face.knob(ui, prowave_engine::guitar_board::GLITCH_MIX, tr("Mix"));
+                    });
+                } else {
+                    ui.vertical_centered(|ui| face.knob(ui, base, label[n]));
+                }
+            });
+        });
+    };
+
+    let (simple, multi): (Vec<(usize, usize)>, Vec<(usize, usize)>) =
+        order.iter().copied().enumerate().partition(|&(_, n)| n < 8);
+    let simple_cols = if ui.available_width() >= 680.0 {
+        4
+    } else if ui.available_width() >= 420.0 {
+        2
+    } else {
+        1
+    };
+    for row in simple.chunks(simple_cols) {
+        ui.columns(simple_cols, |cols| {
+            for (col_idx, &(j, n)) in row.iter().enumerate() {
+                draw_pedal_card(&mut cols[col_idx], face, j, n);
             }
         });
+        ui.add_space(4.0);
+    }
+    let multi_cols = if ui.available_width() >= 520.0 { 2 } else { 1 };
+    for row in multi.chunks(multi_cols) {
+        ui.columns(multi_cols, |cols| {
+            for (col_idx, &(j, n)) in row.iter().enumerate() {
+                draw_pedal_card(&mut cols[col_idx], face, j, n);
+            }
+        });
+        ui.add_space(4.0);
     }
 }
 
