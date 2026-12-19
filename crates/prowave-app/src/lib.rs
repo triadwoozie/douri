@@ -2984,6 +2984,9 @@ impl eframe::App for App {
             .sync
             .as_mut()
             .map_or([0; 3], |sync| sync.piano_pedals(pedal_track));
+        if std::env::var("PROWAVE_SHOT_SCENE").ok().as_deref() == Some("physical-pedals") {
+            self.ui.studio_pedals = [127, 127, 127];
+        }
         studio_ui::show(&ctx, &mut self.project, &mut self.ui);
         multimeter::show(&ctx, &mut self.ui.show_multimeter, &meters, &mut self.sync);
         command_finder::show(&ctx, &mut self.project, &mut self.ui);
@@ -3113,6 +3116,11 @@ fn show_about_dialog(ctx: &egui::Context, ui_state: &mut UiState) {
         .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
         .default_width(440.0)
         .show(ctx, |ui| {
+            let max_height = (ctx.content_rect().height() - 96.0).clamp(180.0, 560.0);
+            egui::ScrollArea::vertical()
+                .max_height(max_height)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
             ui.vertical_centered(|ui| {
                 ui.add_space(8.0);
                 if let Some(texture) = &ui_state.about_icon {
@@ -3154,12 +3162,12 @@ fn show_about_dialog(ctx: &egui::Context, ui_state: &mut UiState) {
                     .add_sized(
                         egui::vec2(120.0, 30.0),
                         egui::Button::new(
-                            egui::RichText::new("Close")
-                                .color(egui::Color32::from_rgb(0x11, 0x12, 0x15))
+                            egui::RichText::new(i18n::tr("Close"))
+                                .color(theme::TEXT)
                                 .size(12.5)
                                 .strong(),
                         )
-                        .fill(egui::Color32::from_rgb(0xf2, 0xf3, 0xf5))
+                        .fill(theme::accent())
                         .corner_radius(egui::CornerRadius::same(6)),
                     )
                     .clicked()
@@ -3168,6 +3176,7 @@ fn show_about_dialog(ctx: &egui::Context, ui_state: &mut UiState) {
                 }
                 ui.add_space(4.0);
             });
+                });
         });
     if close {
         ui_state.show_about = false;
@@ -4071,6 +4080,17 @@ pub fn run() -> eframe::Result {
                 .then(|| midi_in::MidiIn::new(ui.app_settings.controllers.controller_input()));
             // The theme preset comes from the saved settings, so the interface opens in the
             // theme the user picked. This runs before the first frame is drawn.
+            if measuring {
+                if let Ok(theme) = std::env::var("PROWAVE_SHOT_THEME") {
+                    use project_settings::ThemePalette;
+                    ui.app_settings.custom_theme = None;
+                    ui.app_settings.theme_palette = match theme.as_str() {
+                        "cobalt" | "CobaltDark" | "blue" => ThemePalette::CobaltDark,
+                        "warm" | "WarmAnalog" => ThemePalette::WarmAnalog,
+                        _ => ThemePalette::Dori,
+                    };
+                }
+            }
             crate::theme::reload_custom_themes();
             let applied_custom = ui
                 .app_settings
@@ -4725,6 +4745,9 @@ pub fn run() -> eframe::Result {
                 use prowave_engine::studio_instrument::Kind;
                 let studio = match scene.as_str() {
                     "alchemist-matrix" => Some(Kind::Alchemist),
+                    "physical-details" | "physical-upright" | "physical-pedals" => {
+                        Some(Kind::PhysicalPiano)
+                    }
                     _ => Kind::from_id(&scene),
                 };
                 if let Some(kind) = studio {
@@ -4736,6 +4759,47 @@ pub fn run() -> eframe::Result {
                     if scene == "alchemist-matrix" {
                         app.ui.studio_editor.show_matrix_for_capture(track);
                     }
+                    if scene == "physical-details" {
+                        app.ui.studio_editor.show_details_for_capture();
+                    }
+                    if scene == "physical-upright" {
+                        if let Some(doc) = track.studio_inst.as_mut() {
+                            studio_ui::apply_physical_preset(doc, 2);
+                        }
+                    }
+                }
+                if matches!(scene.as_str(), "musical-pads" | "musical-keys") {
+                    app.ui.typing.open = true;
+                    app.ui.typing.set_mode(if scene == "musical-pads" {
+                        musical_typing::Mode::Pads
+                    } else {
+                        musical_typing::Mode::Keys
+                    });
+                    if scene == "musical-pads" {
+                        if let Some(ti) = app.project.tracks.iter().position(|t| t.drums.is_some())
+                        {
+                            app.project.selected_track = ti;
+                        }
+                        app.ui.typing.hold_pad_for_capture(0);
+                    }
+                    app.ui.show_library = false;
+                }
+                if scene == "epiano" || scene == "epiano-inspector" {
+                    let ti = app.project.add_track(model::TrackKind::Instrument);
+                    let track = &mut app.project.tracks[ti];
+                    track.name = "Electric Piano".into();
+                    track.epiano = Some(model::EPianoUse::default());
+                    app.project.selected_track = ti;
+                    app.ui.show_inspector = true;
+                    app.ui.inspector.track_open = true;
+                    app.ui.show_library = false;
+                    app.ui.show_mixer = true;
+                    if scene == "epiano" {
+                        app.ui.mixer.simple_instrument = Some(track.live_cells.id());
+                    }
+                }
+                if scene == "about" {
+                    app.ui.show_about = true;
                 }
             }
             if !no_chooser_flag && !has_project_arg {

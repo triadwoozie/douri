@@ -299,6 +299,19 @@ impl MusicalTyping {
         self.sampler_track = sampler_track;
     }
 
+    /// Holds `pad` while a screenshot is taken, so the active-pad colour is visible.
+    pub fn hold_pad_for_capture(&mut self, pad: u8) {
+        let Some(pitch) = self.pad_note(pad as usize) else {
+            return;
+        };
+        let action = Action::Pad(pad);
+        self.down.push(Down {
+            source: Source::Mouse(action),
+            action,
+            pitch,
+        });
+    }
+
     /// Whether the note `pitch` is held by a key, mouse press or pad (for lighting a pad).
     pub fn is_pad_down(&self, pitch: u8) -> bool {
         self.down
@@ -777,14 +790,14 @@ fn small_key(
         Align2::RIGHT_CENTER,
         caption,
         FontId::proportional(11.0),
-        Color32::WHITE,
+        crate::theme::ON_DARK,
     );
     g.text(
         rect.left_bottom() + egui::vec2(8.0, -10.0),
         Align2::LEFT_CENTER,
         key_label(key),
         FontId::proportional(13.0),
-        Color32::WHITE,
+        crate::theme::ON_DARK,
     );
 }
 

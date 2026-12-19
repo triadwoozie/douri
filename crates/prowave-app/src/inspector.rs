@@ -324,7 +324,7 @@ pub(crate) fn show_simple_instrument(
         .id(egui::Id::unique(("instrument-controls", id)))
         .open(&mut open)
         .frame(crate::fx_ui::studio_window(ctx));
-    crate::window_place::floating(ctx, window, vec2(360.0, 214.0), vec2(220.0, 130.0)).show(
+    crate::window_place::floating(ctx, window, vec2(420.0, 322.0), vec2(240.0, 160.0)).show(
         ctx,
         |ui| {
             let painter = ui.painter().clone();

@@ -132,9 +132,14 @@ pub struct Editor {
     patches: Vec<Patch>,
     job: Option<Receiver<Result<Vec<Patch>, String>>>,
     status: Option<String>,
+    capture_details: bool,
 }
 
 impl Editor {
+    pub fn show_details_for_capture(&mut self) {
+        self.capture_details = true;
+    }
+
     pub fn show_matrix_for_capture(&mut self, track: &mut Track) {
         self.matrix = true;
         if let Some(doc) = &mut track.studio_inst {
@@ -305,7 +310,7 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
             if kind == Kind::Alchemist {
                 alchemist(ui, editor, doc);
             } else if kind == Kind::PhysicalPiano {
-                physical_piano(ui, doc, pedals);
+                physical_piano(ui, doc, pedals, editor.capture_details);
             } else if kind.accepts_sample_map()
                 && sample_source(
                     ui,
@@ -993,7 +998,7 @@ const PRESET_LABELS: [&str; 4] = [
 /// Loads one of the four compact starting presets into the document. The preset id stays
 /// stored so the header shows the current character; the upright and mono presets also set
 /// their characterful parameter overrides, while the underlying model presets carry the rest.
-fn apply_physical_preset(doc: &mut StudioInstrumentDoc, index: usize) {
+pub(crate) fn apply_physical_preset(doc: &mut StudioInstrumentDoc, index: usize) {
     let kind = Kind::PhysicalPiano;
     doc.params.clear();
     if index == 0 {
@@ -1016,12 +1021,17 @@ fn apply_physical_preset(doc: &mut StudioInstrumentDoc, index: usize) {
     }
 }
 
-fn physical_piano(ui: &mut Ui, doc: &mut StudioInstrumentDoc, pedals: [u8; 3]) {
+fn physical_piano(
+    ui: &mut Ui,
+    doc: &mut StudioInstrumentDoc,
+    pedals: [u8; 3],
+    capture_details: bool,
+) {
     let kind = Kind::PhysicalPiano;
     let mode_id = ui.scope_id().with("physical-piano-details");
     let mut details: bool = ui
         .ctx()
-        .data_mut(|d| *d.get_temp_mut_or_insert_with(mode_id, || false));
+        .data_mut(|d| *d.get_temp_mut_or_insert_with(mode_id, || capture_details));
 
     ui.horizontal_wrapped(|ui| {
         // Header: instrument preset, Main | Details toggle, and quality.
@@ -1068,11 +1078,24 @@ fn physical_piano(ui: &mut Ui, doc: &mut StudioInstrumentDoc, pedals: [u8; 3]) {
 }
 
 fn physical_main(ui: &mut Ui, doc: &mut StudioInstrumentDoc, pedals: [u8; 3]) {
-    let kind = Kind::PhysicalPiano;
     section(ui, tr("Piano"), |ui| {
         physical_silhouette(ui, doc, pedals);
     });
     ui.add_space(4.0);
+    if ui.available_width() >= 680.0 {
+        ui.columns(2, |cols| {
+            physical_mic_mixer(&mut cols[0], doc);
+            physical_mechanics(&mut cols[1], doc);
+        });
+    } else {
+        physical_mic_mixer(ui, doc);
+        ui.add_space(4.0);
+        physical_mechanics(ui, doc);
+    }
+}
+
+fn physical_mechanics(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
+    let kind = Kind::PhysicalPiano;
     section(ui, tr("Mechanics & Resonance"), |ui| {
         ui.horizontal_wrapped(|ui| {
             for (id, title, help) in [
@@ -1101,7 +1124,10 @@ fn physical_main(ui: &mut Ui, doc: &mut StudioInstrumentDoc, pedals: [u8; 3]) {
             }
         });
     });
-    ui.add_space(4.0);
+}
+
+fn physical_mic_mixer(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
+    let kind = Kind::PhysicalPiano;
     section(ui, tr("Mic Mixer"), |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.vertical(|ui| {
@@ -1336,7 +1362,7 @@ fn piano_fader(
         }
     }
     if let Some(help) = help {
-        resp.on_hover_text(format!("{label}: {:+.1} dB\\n{help}", value_now));
+        resp.on_hover_text(format!("{label}: {:+.1} dB\n{help}", value_now));
     }
 }
 
