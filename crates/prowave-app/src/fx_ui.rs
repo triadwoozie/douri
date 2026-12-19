@@ -1811,16 +1811,26 @@ impl RigFace<'_> {
     fn choose(&mut self, ui: &mut Ui, param: usize, names: &[&str], width: f32) {
         let active = (self.value(param).round() as usize).min(names.len() - 1);
         ui.add_enabled_ui(self.editable(param), |ui| {
-            egui::ComboBox::from_id_salt(("rig", self.slot, param))
+            let widget_id = ui.make_persistent_id(("rig", self.slot, param));
+            if param == 12 && std::env::var_os("PROWAVE_SHOT_OPEN_TONESTACK").is_some() {
+                let popup_id = widget_id.with("popup");
+                if !egui::Popup::is_id_open(ui.ctx(), popup_id) {
+                    egui::Popup::open_id(ui.ctx(), popup_id);
+                }
+            }
+            let mut combo = egui::ComboBox::from_id_salt(("rig", self.slot, param))
                 .width(width)
-                .selected_text(names[active])
-                .show_ui(ui, |ui| {
-                    for (i, name) in names.iter().enumerate() {
-                        if ui.selectable_label(i == active, *name).clicked() && i != active {
-                            self.edit(param, i as f32, true);
-                        }
+                .selected_text(names[active]);
+            if param == 12 {
+                combo = combo.height(470.0);
+            }
+            combo.show_ui(ui, |ui| {
+                for (i, name) in names.iter().enumerate() {
+                    if ui.selectable_label(i == active, *name).clicked() && i != active {
+                        self.edit(param, i as f32, true);
                     }
-                });
+                }
+            });
         });
     }
 }
@@ -1837,23 +1847,33 @@ fn amp_faceplate(ui: &mut Ui, face: &mut RigFace<'_>) {
     let amps = AMP_MODELS.map(tr);
     let cabs = AMP_CABS.map(tr);
     let tonestacks = AMP_TONESTACKS.map(tr);
-    ui.horizontal_wrapped(|ui| {
-        ui.horizontal(|ui| {
-            ui.label(tr("Amp"));
-            face.choose(ui, 0, &amps, 108.0);
-        });
-        ui.horizontal(|ui| {
-            ui.label(tr("Tonestack"));
-            face.choose(ui, 12, &tonestacks, 148.0);
-        });
-        ui.horizontal(|ui| {
-            ui.label(tr("Cabinet"));
-            face.choose(ui, 7, &cabs, 106.0);
-        });
-    });
-    ui.add_space(6.0);
+    let narrow = ui.available_width() < 420.0;
+
+    // -----------------------------------------------------------------
+    // Top — Amp Head Unit
+    // -----------------------------------------------------------------
     rig_card().show(ui, |ui| {
-        if ui.available_width() < 460.0 {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                egui::RichText::new(tr("AMP HEAD"))
+                    .size(10.0)
+                    .strong()
+                    .color(theme::TEXT_MUTED),
+            );
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.label(tr("Amp"));
+                face.choose(ui, 0, &amps, if narrow { 112.0 } else { 136.0 });
+            });
+            ui.horizontal(|ui| {
+                ui.label(tr("Tonestack"));
+                face.choose(ui, 12, &tonestacks, if narrow { 128.0 } else { 164.0 });
+            });
+        });
+        ui.add_space(4.0);
+        ui.separator();
+        ui.add_space(4.0);
+        if narrow {
             ui.horizontal_wrapped(|ui| {
                 for (idx, label) in [
                     (1, tr("Gain")),
@@ -1862,76 +1882,174 @@ fn amp_faceplate(ui: &mut Ui, face: &mut RigFace<'_>) {
                     (4, tr("Treble")),
                     (5, tr("Presence")),
                     (6, tr("Master")),
-                    (8, tr("Mic")),
-                    (9, tr("Mic Distance")),
                     (10, tr("Circuit Clip")),
                     (11, tr("Tape Saturation")),
                 ] {
                     face.knob(ui, idx, label);
                 }
             });
-            return;
-        }
-        ui.horizontal(|ui| {
+        } else {
             ui.vertical(|ui| {
-                for (row_idx, row) in [
-                    [(1, tr("Gain")), (2, tr("Bass")), (3, tr("Mid"))],
-                    [(4, tr("Treble")), (5, tr("Presence")), (6, tr("Master"))],
-                ]
-                .into_iter()
-                .enumerate()
-                {
+                for row in [
+                    [
+                        (1, tr("Gain")),
+                        (2, tr("Bass")),
+                        (3, tr("Mid")),
+                        (4, tr("Treble")),
+                    ],
+                    [
+                        (5, tr("Presence")),
+                        (6, tr("Master")),
+                        (10, tr("Circuit Clip")),
+                        (11, tr("Tape Saturation")),
+                    ],
+                ] {
                     ui.horizontal_wrapped(|ui| {
                         for (idx, name) in row {
                             face.knob(ui, idx, name);
                         }
-                        if row_idx == 0 {
-                            face.knob(ui, 10, tr("Circuit Clip"));
-                            face.knob(ui, 11, tr("Tape Saturation"));
-                        }
                     });
                 }
             });
+        }
+    });
+
+    ui.add_space(6.0);
+
+    // -----------------------------------------------------------------
+    // Bottom — Unified Cabinet Unit
+    // -----------------------------------------------------------------
+    rig_card().show(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                egui::RichText::new(tr("CABINET"))
+                    .size(10.0)
+                    .strong()
+                    .color(theme::TEXT_MUTED),
+            );
             ui.separator();
-            // The virtual microphone: drag across the cone with the puck, the way a real
-            // engineer moves a mic between the edge and the dust cap.
-            ui.vertical(|ui| {
-                let mut x = face.value(8).clamp(0.0, 1.0);
-                let mut y = (face.value(9) / 100.0).clamp(0.0, 1.0);
-                let (rect, _) = ui.allocate_exact_size(vec2(150.0, 124.0), Sense::hover());
-                let editable = face.editable(8) && face.editable(9);
-                let id = ui.scope_id().with(("amp_mic", face.slot));
-                let dragging = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-                let changed = ui
-                    .add_enabled_ui(editable, |ui| {
-                        ui.scope(|ui| {
-                            crate::widgets::daw_xy_pad(
-                                ui,
-                                rect,
-                                id,
-                                &mut x,
-                                &mut y,
-                                tr("Mic"),
-                                tr("Mic Distance"),
-                                theme::accent(),
-                            )
-                        })
-                        .inner
-                    })
-                    .inner;
-                let released = ui.input(|i| i.pointer.any_released());
-                let ended = released && (changed || dragging);
-                if changed || ended {
-                    face.edit(8, x, ended);
-                    face.edit(9, y * 100.0, ended);
-                }
-                if changed && !released {
-                    ui.ctx().data_mut(|d| d.insert_temp(id, true));
-                } else if ended {
-                    ui.ctx().data_mut(|d| d.insert_temp(id, false));
-                }
+            ui.horizontal(|ui| {
+                ui.label(tr("Cabinet"));
+                face.choose(ui, 7, &cabs, if narrow { 120.0 } else { 150.0 });
             });
         });
+        ui.add_space(4.0);
+        ui.separator();
+        ui.add_space(4.0);
+
+        let mut x = face.value(8).clamp(0.0, 1.0);
+        let mut y = (face.value(9) / 100.0).clamp(0.0, 1.0);
+        let pad_w = if narrow { 132.0 } else { 164.0 };
+        let pad_h = 116.0;
+
+        let mut draw_xy = |ui: &mut Ui, x: &mut f32, y: &mut f32| {
+            let (rect, _) = ui.allocate_exact_size(vec2(pad_w, pad_h), Sense::hover());
+            let editable = face.editable(8) && face.editable(9);
+            let id = ui.scope_id().with(("amp_mic", face.slot));
+            let dragging = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+            let changed = ui
+                .add_enabled_ui(editable, |ui| {
+                    ui.scope(|ui| {
+                        crate::widgets::daw_xy_pad(
+                            ui,
+                            rect,
+                            id,
+                            x,
+                            y,
+                            tr("Mic"),
+                            tr("Mic Distance"),
+                            theme::accent(),
+                        )
+                    })
+                    .inner
+                })
+                .inner;
+            let released = ui.input(|i| i.pointer.any_released());
+            let ended = released && (changed || dragging);
+            if changed || ended {
+                face.edit(8, *x, ended);
+                face.edit(9, *y * 100.0, ended);
+            }
+            if changed && !released {
+                ui.ctx().data_mut(|d| d.insert_temp(id, true));
+            } else if ended {
+                ui.ctx().data_mut(|d| d.insert_temp(id, false));
+            }
+        };
+
+        let draw_readouts = |ui: &mut Ui, mic_x: f32, mic_y: f32| {
+            ui.vertical(|ui| {
+                ui.add_space(6.0);
+                let pos_pct = (mic_x * 100.0).round() as i32;
+                let dist_pct = (mic_y * 100.0).round() as i32;
+                let pos_desc = if mic_x < 0.35 {
+                    tr("Cone Edge")
+                } else if mic_x > 0.65 {
+                    tr("Dust Cap")
+                } else {
+                    tr("Mid Cone")
+                };
+                let dist_desc = if mic_y < 0.35 {
+                    tr("Close")
+                } else if mic_y > 0.65 {
+                    tr("Far")
+                } else {
+                    tr("Mid Room")
+                };
+                ui.label(
+                    egui::RichText::new(tr("Mic Position"))
+                        .size(10.5)
+                        .color(theme::TEXT_MUTED),
+                );
+                ui.label(
+                    egui::RichText::new(format!("{pos_pct}% · {pos_desc}"))
+                        .size(12.0)
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                ui.add(
+                    egui::ProgressBar::new(mic_x)
+                        .desired_height(4.0)
+                        .fill(theme::accent()),
+                );
+                ui.add_space(8.0);
+                ui.label(
+                    egui::RichText::new(tr("Mic Distance"))
+                        .size(10.5)
+                        .color(theme::TEXT_MUTED),
+                );
+                ui.label(
+                    egui::RichText::new(format!("{dist_pct}% · {dist_desc}"))
+                        .size(12.0)
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                ui.add(
+                    egui::ProgressBar::new(mic_y)
+                        .desired_height(4.0)
+                        .fill(theme::highlight()),
+                );
+                ui.add_space(8.0);
+                ui.label(
+                    egui::RichText::new(tr("Drag puck to position mic across speaker cone."))
+                        .size(10.0)
+                        .color(theme::TEXT_MUTED),
+                );
+            });
+        };
+
+        if narrow {
+            ui.vertical(|ui| {
+                draw_xy(ui, &mut x, &mut y);
+                draw_readouts(ui, x, y);
+            });
+        } else {
+            ui.horizontal(|ui| {
+                draw_xy(ui, &mut x, &mut y);
+                ui.add_space(12.0);
+                draw_readouts(ui, x, y);
+            });
+        }
     });
 }
 
