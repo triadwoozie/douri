@@ -192,17 +192,17 @@ struct SamplerJob {
     failed: bool,
 }
 
-/// A Space Designer response being made on a background thread. Settings that change while it
-/// runs wait in `next`; only the newest is made after it, so dragging a control does not queue
-/// up work.
+/// A Space Designer or Amp Designer cabinet response being made on a background thread.
+/// Settings that change while it runs wait in `next`; only the newest is made after it, so
+/// dragging a control does not queue up work.
 struct IrJob {
-    running: Option<std::sync::mpsc::Receiver<Box<prowave_engine::Convolver>>>,
+    running: Option<std::sync::mpsc::Receiver<Option<Box<prowave_engine::Convolver>>>>,
     next: Option<(
         [f32; prowave_engine::MAX_FX_PARAMS],
         Option<crate::ir_files::IrFileId>,
     )>,
     /// A finished response the engine did not take yet.
-    ready: Option<Box<prowave_engine::Convolver>>,
+    ready: Option<Option<Box<prowave_engine::Convolver>>>,
 }
 
 /// Play, or with Record and Count-in on, the bars of clicks set in Project Settings >
@@ -1603,7 +1603,12 @@ impl EngineSync {
                         self.retry = true;
                         return;
                     }
-                    if w.kind == prowave_engine::FxKind::Reverb && ir_key(have) != ir_key(w) {
+                    let amp_ir_changed = w.kind == prowave_engine::FxKind::Amp
+                        && (have.ir_file != w.ir_file
+                            || (have.params[13] >= 0.5) != (w.params[13] >= 0.5));
+                    if (w.kind == prowave_engine::FxKind::Reverb && ir_key(have) != ir_key(w))
+                        || amp_ir_changed
+                    {
                         let job = self.irs.entry((i, slot)).or_insert(IrJob {
                             running: None,
                             next: None,
@@ -1699,7 +1704,11 @@ impl EngineSync {
                 self.retry = true;
                 return false;
             }
-            if w.kind == prowave_engine::FxKind::Reverb && ir_key(have) != ir_key(w) {
+            let amp_ir_changed = w.kind == prowave_engine::FxKind::Amp
+                && (have.ir_file != w.ir_file || (have.params[13] >= 0.5) != (w.params[13] >= 0.5));
+            if (w.kind == prowave_engine::FxKind::Reverb && ir_key(have) != ir_key(w))
+                || amp_ir_changed
+            {
                 let job = self.irs.entry((MASTER_KEY, slot)).or_insert(IrJob {
                     running: None,
                     next: None,
@@ -2083,8 +2092,9 @@ impl EngineSync {
     fn queue_file_irs(&mut self, key: usize, inserts: &[Insert]) {
         for (slot, ins) in inserts.iter().enumerate() {
             let file = ins.ir_file.filter(|_| {
-                ins.kind == prowave_engine::FxKind::Reverb
-                    && ins.params[prowave_engine::sd::IR_TYPE].round() as i32 == 2
+                (ins.kind == prowave_engine::FxKind::Reverb
+                    && ins.params[prowave_engine::sd::IR_TYPE].round() as i32 == 2)
+                    || (ins.kind == prowave_engine::FxKind::Amp && ins.params[13] >= 0.5)
             });
             if let Some(file) = file {
                 self.irs.insert(
@@ -2109,9 +2119,12 @@ impl EngineSync {
             } else {
                 self.fx.get(key.0)
             };
-            let still_there = strip
-                .and_then(|f| f.get(key.1))
-                .is_some_and(|i| i.kind == prowave_engine::FxKind::Reverb);
+            let kind = strip.and_then(|f| f.get(key.1)).map(|i| i.kind);
+            let is_amp = kind == Some(prowave_engine::FxKind::Amp);
+            let still_there = matches!(
+                kind,
+                Some(prowave_engine::FxKind::Reverb | prowave_engine::FxKind::Amp)
+            );
             let Some(job) = self.irs.get_mut(&key) else {
                 continue;
             };
@@ -2130,14 +2143,25 @@ impl EngineSync {
                 }
             }
             if let Some(conv) = job.ready.take() {
-                let cmd = Command::SetConvolver {
-                    track: if key.0 == MASTER_KEY {
-                        prowave_engine::MASTER_TRACK
-                    } else {
-                        key.0 as u16
-                    },
-                    slot: key.1 as u8,
-                    conv,
+                let track = if key.0 == MASTER_KEY {
+                    prowave_engine::MASTER_TRACK
+                } else {
+                    key.0 as u16
+                };
+                let cmd = if is_amp {
+                    Command::SetAmpConvolver {
+                        track,
+                        slot: key.1 as u8,
+                        conv,
+                    }
+                } else if let Some(conv) = conv {
+                    Command::SetConvolver {
+                        track,
+                        slot: key.1 as u8,
+                        conv,
+                    }
+                } else {
+                    continue;
                 };
                 // A rejected command is dropped with its response: the next one replaces it.
                 if !self.engine.send(cmd) {
@@ -2151,19 +2175,43 @@ impl EngineSync {
                 if let Some((params, file)) = job.next.take() {
                     let (tx, rx) = std::sync::mpsc::channel();
                     let spawned = std::thread::Builder::new()
-                        .name("space-designer-ir".into())
+                        .name(
+                            if is_amp {
+                                "amp-cab-ir"
+                            } else {
+                                "space-designer-ir"
+                            }
+                            .into(),
+                        )
                         .spawn(move || {
-                            // An impulse-response file is read and resampled here, off the UI
-                            // and audio threads; one that cannot be read plays the built-in
-                            // response chosen by IR.
-                            let frames = file
-                                .and_then(|id| crate::ir_files::resampled(id, sr.round() as u32));
-                            let conv = prowave_engine::Convolver::for_params_with(
-                                &params,
-                                sr,
-                                frames.as_ref().map(|f| f.as_slice()),
-                            );
-                            let _ = tx.send(Box::new(conv));
+                            if is_amp {
+                                let conv = if params[13] >= 0.5 {
+                                    file.and_then(|id| crate::ir_files::load(id).ok())
+                                        .map(|ir| {
+                                            let frames = prowave_engine::ir_file::prepare_cab_ir(
+                                                &ir,
+                                                sr.round() as u32,
+                                            );
+                                            Box::new(prowave_engine::Convolver::new(&frames))
+                                        })
+                                } else {
+                                    None
+                                };
+                                let _ = tx.send(conv);
+                            } else {
+                                // An impulse-response file is read and resampled here, off the UI
+                                // and audio threads; one that cannot be read plays the built-in
+                                // response chosen by IR.
+                                let frames = file.and_then(|id| {
+                                    crate::ir_files::resampled(id, sr.round() as u32)
+                                });
+                                let conv = prowave_engine::Convolver::for_params_with(
+                                    &params,
+                                    sr,
+                                    frames.as_ref().map(|f| f.as_slice()),
+                                );
+                                let _ = tx.send(Some(Box::new(conv)));
+                            }
                         });
                     job.running = spawned.is_ok().then_some(rx);
                 }

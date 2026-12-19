@@ -368,7 +368,13 @@ fn native_window(
                             edits: &mut edits,
                         };
                         match edited.kind {
-                            FxKind::Amp => amp_faceplate(ui, &mut face),
+                            FxKind::Amp => {
+                                let mut ir_file = edited.ir_file;
+                                amp_faceplate(ui, &mut face, &mut ir_file);
+                                if ir_file != edited.ir_file {
+                                    edited.ir_file = ir_file;
+                                }
+                            }
                             FxKind::GuitarBoard => guitar_board_face(ui, &mut face),
                             FxKind::FreqShifter => freq_shifter_face(ui, &mut face),
                             FxKind::MasteringAssistant => {
@@ -1843,7 +1849,136 @@ fn rig_card() -> egui::Frame {
         .inner_margin(egui::Margin::same(8))
 }
 
-fn amp_faceplate(ui: &mut Ui, face: &mut RigFace<'_>) {
+fn cab_ir_siblings(path: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let Some(dir) = path.parent() else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut wavs: Vec<std::path::PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.is_file()
+                && p.extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("wav"))
+        })
+        .collect();
+    wavs.sort();
+    wavs
+}
+
+fn cab_ir_curve(
+    ctx: &egui::Context,
+    id: crate::ir_files::IrFileId,
+) -> Option<std::sync::Arc<Vec<f32>>> {
+    let key = egui::Id::unique(("cab_ir_curve", id.number()));
+    if let Some(cached) = ctx.data(|d| d.get_temp::<Option<std::sync::Arc<Vec<f32>>>>(key)) {
+        return cached;
+    }
+    let rx_key = egui::Id::unique(("cab_ir_curve_rx", id.number()));
+    if let Some(rx) = ctx.data(|d| {
+        d.get_temp::<std::sync::Arc<std::sync::Mutex<std::sync::mpsc::Receiver<Option<Vec<f32>>>>>>(
+            rx_key,
+        )
+    }) {
+        if let Ok(guard) = rx.lock() {
+            match guard.try_recv() {
+                Ok(res) => {
+                    let out = res.map(std::sync::Arc::new);
+                    ctx.data_mut(|d| {
+                        d.remove::<std::sync::Arc<
+                            std::sync::Mutex<std::sync::mpsc::Receiver<Option<Vec<f32>>>>,
+                        >>(rx_key);
+                        d.insert_temp(key, out.clone());
+                    });
+                    return out;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint();
+                    return None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    ctx.data_mut(|d| {
+                        d.remove::<std::sync::Arc<
+                            std::sync::Mutex<std::sync::mpsc::Receiver<Option<Vec<f32>>>>,
+                        >>(rx_key);
+                        d.insert_temp(key, None::<std::sync::Arc<Vec<f32>>>);
+                    });
+                    return None;
+                }
+            }
+        }
+        return None;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _ = std::thread::Builder::new()
+        .name("cab-ir-curve".into())
+        .spawn(move || {
+            let curve = crate::ir_files::load(id).ok().map(|ir| {
+                let frames = prowave_engine::ir_file::prepare_cab_ir(&ir, 48_000);
+                prowave_engine::ir_file::cab_ir_magnitude_curve(&frames, 48_000, 64)
+            });
+            let _ = tx.send(curve);
+        });
+    ctx.data_mut(|d| d.insert_temp(rx_key, std::sync::Arc::new(std::sync::Mutex::new(rx))));
+    ctx.request_repaint();
+    None
+}
+
+fn draw_cab_ir_curve(ui: &mut Ui, curve: Option<&[f32]>, width: f32, height: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 4.0, theme::CANVAS_BG);
+    painter.rect_stroke(
+        rect,
+        4.0,
+        egui::Stroke::new(1.0, theme::BORDER),
+        egui::StrokeKind::Inside,
+    );
+    // Horizontal dB grid lines (-24, -12, 0 dB)
+    for db in [-24.0f32, -12.0, 0.0] {
+        let t = (12.0 - db) / 48.0;
+        let y = rect.top() + t * rect.height();
+        painter.line_segment(
+            [pos2(rect.left() + 1.0, y), pos2(rect.right() - 1.0, y)],
+            egui::Stroke::new(1.0, theme::GRID_LINE),
+        );
+    }
+    let Some(points) = curve.filter(|c| c.len() >= 2) else {
+        painter.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            tr("Load a .wav IR to view response"),
+            egui::FontId::proportional(10.5),
+            theme::TEXT_MUTED,
+        );
+        return;
+    };
+    let n = (points.len() - 1) as f32;
+    let line: Vec<egui::Pos2> = points
+        .iter()
+        .enumerate()
+        .map(|(i, &db)| {
+            let x = rect.left() + 4.0 + (i as f32 / n) * (rect.width() - 8.0);
+            let t = (12.0 - db.clamp(-36.0, 12.0)) / 48.0;
+            let y = rect.top() + 4.0 + t * (rect.height() - 8.0);
+            pos2(x, y)
+        })
+        .collect();
+    painter.add(egui::Shape::line(
+        line,
+        egui::Stroke::new(1.75, theme::accent()),
+    ));
+}
+
+fn amp_faceplate(
+    ui: &mut Ui,
+    face: &mut RigFace<'_>,
+    ir_file: &mut Option<crate::ir_files::IrFileId>,
+) {
     let amps = AMP_MODELS.map(tr);
     let cabs = AMP_CABS.map(tr);
     let tonestacks = AMP_TONESTACKS.map(tr);
@@ -1919,6 +2054,7 @@ fn amp_faceplate(ui: &mut Ui, face: &mut RigFace<'_>) {
     // -----------------------------------------------------------------
     // Bottom — Unified Cabinet Unit
     // -----------------------------------------------------------------
+    let mut custom_ir = face.value(13) >= 0.5;
     rig_card().show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.label(
@@ -1928,14 +2064,150 @@ fn amp_faceplate(ui: &mut Ui, face: &mut RigFace<'_>) {
                     .color(theme::TEXT_MUTED),
             );
             ui.separator();
-            ui.horizontal(|ui| {
-                ui.label(tr("Cabinet"));
-                face.choose(ui, 7, &cabs, if narrow { 120.0 } else { 150.0 });
-            });
+            if ui.selectable_label(!custom_ir, tr("Modeled")).clicked() && custom_ir {
+                custom_ir = false;
+                face.edit(13, 0.0, true);
+            }
+            if ui.selectable_label(custom_ir, tr("Custom IR")).clicked() && !custom_ir {
+                custom_ir = true;
+                face.edit(13, 1.0, true);
+            }
+            if !custom_ir {
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(tr("Cabinet"));
+                    face.choose(ui, 7, &cabs, if narrow { 120.0 } else { 150.0 });
+                });
+            }
         });
         ui.add_space(4.0);
         ui.separator();
         ui.add_space(4.0);
+
+        if custom_ir {
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(tr("Load IR (.wav)…")).clicked() {
+                    if let Some(path) = rfd::FileDialog::new()
+                        .add_filter(tr("Impulse Response"), &["wav", "WAV"])
+                        .pick_file()
+                    {
+                        let id = crate::ir_files::intern(&path);
+                        crate::ir_files::forget(id);
+                        *ir_file = Some(id);
+                    }
+                }
+                if let Some(current_id) = *ir_file {
+                    let current_path = crate::ir_files::path(current_id);
+                    let siblings = current_path
+                        .as_deref()
+                        .map(cab_ir_siblings)
+                        .unwrap_or_default();
+                    let cur_idx = current_path
+                        .as_ref()
+                        .and_then(|cp| siblings.iter().position(|s| s == cp));
+                    let can_step = siblings.len() > 1 && cur_idx.is_some();
+                    if ui
+                        .add_enabled(can_step, egui::Button::new("◀"))
+                        .on_hover_text(tr("Previous IR in folder"))
+                        .clicked()
+                    {
+                        if let Some(idx) = cur_idx {
+                            let prev = if idx == 0 {
+                                siblings.len() - 1
+                            } else {
+                                idx - 1
+                            };
+                            let id = crate::ir_files::intern(&siblings[prev]);
+                            *ir_file = Some(id);
+                        }
+                    }
+                    if ui
+                        .add_enabled(can_step, egui::Button::new("▶"))
+                        .on_hover_text(tr("Next IR in folder"))
+                        .clicked()
+                    {
+                        if let Some(idx) = cur_idx {
+                            let next = (idx + 1) % siblings.len();
+                            let id = crate::ir_files::intern(&siblings[next]);
+                            *ir_file = Some(id);
+                        }
+                    }
+                    if ui.button(tr("Clear")).clicked() {
+                        *ir_file = None;
+                    }
+                }
+            });
+
+            if let Some(current_id) = *ir_file {
+                let filename = crate::ir_files::name(current_id);
+                match crate::ir_files::peek(current_id) {
+                    Some(Ok(ir)) => {
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "{filename} · {} Hz · {:.0} ms",
+                                ir.sample_rate,
+                                ir.seconds()
+                                    .min(prowave_engine::ir_file::MAX_CAB_IR_SECONDS)
+                                    * 1000.0
+                            ))
+                            .size(11.0)
+                            .color(theme::TEXT),
+                        );
+                    }
+                    Some(Err(err)) => {
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "{} ({err})",
+                                tr("Missing or unreadable IR — using Modeled cabinet")
+                            ))
+                            .size(10.5)
+                            .color(theme::ACCENT_AMBER),
+                        );
+                    }
+                    None => {
+                        ui.label(
+                            egui::RichText::new(format!("{filename} · {}", tr("Loading…")))
+                                .size(11.0)
+                                .color(theme::TEXT_MUTED),
+                        );
+                    }
+                }
+            } else {
+                ui.label(
+                    egui::RichText::new(tr("No IR loaded — using Modeled cabinet fallback."))
+                        .size(10.5)
+                        .color(theme::TEXT_MUTED),
+                );
+            }
+
+            ui.add_space(4.0);
+            let curve = (*ir_file).and_then(|id| cab_ir_curve(ui.ctx(), id));
+            let draw_controls = |ui: &mut Ui, face: &mut RigFace<'_>| {
+                ui.horizontal_wrapped(|ui| {
+                    face.knob(ui, 14, tr("Level"));
+                    face.knob(ui, 15, tr("Low Cut"));
+                    face.knob(ui, 16, tr("High Cut"));
+                });
+            };
+            if narrow {
+                draw_cab_ir_curve(
+                    ui,
+                    curve.as_deref().map(Vec::as_slice),
+                    ui.available_width().max(160.0),
+                    72.0,
+                );
+                ui.add_space(4.0);
+                draw_controls(ui, face);
+            } else {
+                ui.horizontal(|ui| {
+                    draw_controls(ui, face);
+                    ui.add_space(8.0);
+                    let w = ui.available_width().max(160.0);
+                    draw_cab_ir_curve(ui, curve.as_deref().map(Vec::as_slice), w, 74.0);
+                });
+            }
+            return;
+        }
 
         let mut x = face.value(8).clamp(0.0, 1.0);
         let mut y = (face.value(9) / 100.0).clamp(0.0, 1.0);

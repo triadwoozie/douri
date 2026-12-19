@@ -631,6 +631,14 @@ pub enum Command {
         slot: u8,
         conv: Box<crate::convolver::Convolver>,
     },
+    /// Amp Designer: a new cabinet impulse response for the effect in `slot` of `track`
+    /// (`None` clears it and falls back to the modeled cabinet); the old one goes back through
+    /// the garbage queue.
+    SetAmpConvolver {
+        track: u16,
+        slot: u8,
+        conv: Option<Box<crate::convolver::Convolver>>,
+    },
     /// New parameters and bypass for effect `slot` of a strip's chain (no allocation, so
     /// knobs can move while it plays). Ignored when the slot does not exist.
     SetFx {
@@ -677,6 +685,7 @@ impl Command {
                 | Self::SetTempoMap(_)
                 | Self::SetInserts { .. }
                 | Self::SetConvolver { .. }
+                | Self::SetAmpConvolver { .. }
                 | Self::SetMasterInserts(_)
                 | Self::SetPdc { .. }
                 | Self::SetAutomation(_)
@@ -2644,6 +2653,21 @@ impl EngineCore {
                         None => conv,
                     };
                     let _ = self.trash.push(Garbage::Convolver(old));
+                }
+                Command::SetAmpConvolver { track, slot, conv } => {
+                    let chain = if track == MASTER_TRACK {
+                        self.master_chain.as_mut()
+                    } else {
+                        self.chains.get_mut(track as usize).and_then(|c| c.as_mut())
+                    };
+                    let fx = chain.and_then(|c| c.fx.get_mut(slot as usize));
+                    let old = match fx {
+                        Some(fx) => fx.set_amp_convolver(conv),
+                        None => conv,
+                    };
+                    if let Some(old_conv) = old {
+                        let _ = self.trash.push(Garbage::Convolver(old_conv));
+                    }
                 }
                 Command::SetFx {
                     track,

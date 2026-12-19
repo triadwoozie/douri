@@ -28,6 +28,8 @@ use crate::convolver::MAX_IR_SECONDS;
 
 /// The largest file accepted, in bytes.
 pub const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
+/// Maximum speaker cabinet impulse-response length in seconds after trimming.
+pub const MAX_CAB_IR_SECONDS: f32 = 1.0;
 /// The sample rates accepted, in Hz.
 const RATES: std::ops::RangeInclusive<u32> = 8_000..=384_000;
 /// The most channels a file may have.
@@ -52,6 +54,78 @@ impl IrFile {
     pub fn at_rate(&self, sample_rate: u32) -> Vec<[f32; 2]> {
         resample(&self.frames, self.sample_rate, sample_rate)
     }
+}
+
+/// Trims a loaded IR to [`MAX_CAB_IR_SECONDS`], resamples it to `sample_rate`, sanitizes
+/// non-finite samples, and peak-normalizes it to 0.9 for speaker cabinet convolution.
+/// Allocates; always call off the audio thread.
+pub fn prepare_cab_ir(file: &IrFile, sample_rate: u32) -> Vec<[f32; 2]> {
+    let sr = sample_rate.max(8_000);
+    let max_src_frames = (MAX_CAB_IR_SECONDS * file.sample_rate.max(1) as f32).ceil() as usize;
+    let trimmed = &file.frames[..file.frames.len().min(max_src_frames)];
+    let mut frames = resample(trimmed, file.sample_rate, sr);
+    let max_dst_frames = (MAX_CAB_IR_SECONDS * sr as f32).ceil() as usize;
+    if frames.len() > max_dst_frames {
+        frames.truncate(max_dst_frames);
+    }
+    let mut peak = 0.0f32;
+    for f in &mut frames {
+        for s in f.iter_mut() {
+            if !s.is_finite() {
+                *s = 0.0;
+            }
+            peak = peak.max(s.abs());
+        }
+    }
+    if peak > 1e-5 {
+        let gain = 0.9 / peak;
+        for f in &mut frames {
+            f[0] *= gain;
+            f[1] *= gain;
+        }
+    }
+    frames
+}
+
+/// Computes a compact log-spaced frequency magnitude curve (in dB, clamped `-36.0..=12.0`)
+/// from 40 Hz to 16 kHz for vector UI display. Call off the audio thread.
+pub fn cab_ir_magnitude_curve(frames: &[[f32; 2]], sample_rate: u32, bins: usize) -> Vec<f32> {
+    if frames.is_empty() || bins == 0 {
+        return vec![0.0; bins];
+    }
+    let sr = sample_rate.max(8_000) as f32;
+    // Use at most the first 2048 samples so background curve computation stays fast.
+    let n = frames.len().min(2048);
+    let f_min = 40.0f32;
+    let f_max = 16_000.0f32.min(sr * 0.48);
+    let log_ratio = (f_max / f_min).max(1.001).ln();
+
+    let mut mags = Vec::with_capacity(bins);
+    for b in 0..bins {
+        let t = if bins > 1 {
+            b as f32 / (bins - 1) as f32
+        } else {
+            0.0
+        };
+        let freq = f_min * (t * log_ratio).exp();
+        let w = 2.0 * PI * freq / sr;
+        let mut re = 0.0f32;
+        let mut im = 0.0f32;
+        for (i, frame) in frames[..n].iter().enumerate() {
+            let x = 0.5 * (frame[0] + frame[1]);
+            let angle = w * i as f32;
+            re += x * angle.cos();
+            im -= x * angle.sin();
+        }
+        let mag = (re * re + im * im).sqrt().max(1e-6);
+        mags.push(20.0 * mag.log10());
+    }
+    // Normalize relative to median/average level around 1 kHz so the curve fills the plot nicely.
+    let ref_db = mags.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    for m in &mut mags {
+        *m = (*m - ref_db + 6.0).clamp(-36.0, 12.0);
+    }
+    mags
 }
 
 /// Reads the impulse response in the file at `path`. Errors (no such file, not audio, too large,
@@ -332,5 +406,30 @@ mod tests {
             .map(|(i, _)| i)
             .unwrap_or(0);
         assert_eq!(peak, 200);
+    }
+
+    #[test]
+    fn cab_ir_prep_trims_normalizes_and_computes_curve() {
+        let mut frames = vec![[0.0f32; 2]; 96_000];
+        frames[0] = [0.25, 0.25];
+        frames[1] = [f32::NAN, 0.1];
+        let ir = IrFile {
+            frames,
+            sample_rate: 48_000,
+            channels: 1,
+        };
+        let prepped = prepare_cab_ir(&ir, 48_000);
+        assert_eq!(prepped.len(), 48_000);
+        assert!(prepped.iter().all(|f| f[0].is_finite() && f[1].is_finite()));
+        let peak = prepped
+            .iter()
+            .fold(0.0f32, |m, f| m.max(f[0].abs()).max(f[1].abs()));
+        assert!((peak - 0.9).abs() < 1e-4, "peak={peak}");
+
+        let curve = cab_ir_magnitude_curve(&prepped, 48_000, 32);
+        assert_eq!(curve.len(), 32);
+        assert!(curve
+            .iter()
+            .all(|v| v.is_finite() && (-36.0..=12.0).contains(v)));
     }
 }

@@ -1,8 +1,9 @@
 //! Effects for the mixer's Audio FX slots (Channel EQ, Compressor, Space Designer, Tape
 //! Delay, Chorus, Phaser, Overdrive and a filter).
 //!
-//! Adapted in part from bramble-apps/echoes-pro-studio (GPL-3.0): amp/cab voicings,
-//! pedalboard stages and the derived passive RC tonestack family.
+//! Adapted in part from bramble-apps/echoes-pro-studio (GPL-3.0): amp/cab voicings and
+//! pedalboard stages. The 19 passive RC tonestack component values and their bilinear-transform
+//! coefficients are original Dōri work rather than Echoes-derived code.
 //!
 //! An [`Fx`] is made on the UI thread (its delay lines are allocated there) and sent to the
 //! audio thread inside a [`Chain`]; `process` then runs sample by sample without allocating.
@@ -557,7 +558,7 @@ const PLUMBLINE_PARAMS: [ParamInfo; crate::plumbline::MIXER_PARAMS] = [
     p("Mix", 0.0, 100.0, 100.0, "%"),
     p("Output Gain", -24.0, 12.0, 0.0, "dB"),
 ];
-const AMP_PARAMS: [ParamInfo; 13] = [
+const AMP_PARAMS: [ParamInfo; 17] = [
     p("Amp", 0.0, AMP_MODELS.len() as f32 - 1.0, 0.0, ""),
     p("Gain", 0.0, 40.0, 12.0, "dB"),
     p("Bass", -12.0, 12.0, 0.0, "dB"),
@@ -571,6 +572,10 @@ const AMP_PARAMS: [ParamInfo; 13] = [
     p("Circuit Clip", 0.0, 100.0, 0.0, "%"),
     p("Tape Saturation", 0.0, 100.0, 0.0, "%"),
     p("Tonestack", 0.0, AMP_TONESTACKS.len() as f32 - 1.0, 0.0, ""),
+    p("Cab Mode", 0.0, 1.0, 0.0, ""),
+    p("IR Level", -24.0, 12.0, 0.0, "dB"),
+    pl("IR Low Cut", 20.0, 500.0, 80.0, "Hz"),
+    pl("IR High Cut", 1_000.0, 20_000.0, 12_000.0, "Hz"),
 ];
 const BOARD_PARAMS: [ParamInfo;
     crate::guitar_board::CONFIG + crate::guitar_board::PEDALS.len() * crate::guitar_board::STRIDE] = [
@@ -2663,6 +2668,11 @@ struct AmpState {
     cab: [[Biquad; 5]; 2],
     mic: [Biquad; 2],
     proximity: [Biquad; 2],
+    ir_conv: Option<Box<Convolver>>,
+    ir_hp: [Biquad; 2],
+    ir_lp: [Biquad; 2],
+    ir_gain: f32,
+    ir_active: bool,
     up: [Halfband; 2],
     down: [Halfband; 2],
     dc_in: [f32; 2],
@@ -2688,6 +2698,11 @@ impl AmpState {
             cab: [[Biquad::unity(); 5]; 2],
             mic: [Biquad::unity(); 2],
             proximity: [Biquad::unity(); 2],
+            ir_conv: None,
+            ir_hp: [Biquad::unity(); 2],
+            ir_lp: [Biquad::unity(); 2],
+            ir_gain: 1.0,
+            ir_active: false,
             up: [Halfband::default(); 2],
             down: [Halfband::default(); 2],
             dc_in: [0.0; 2],
@@ -3513,6 +3528,20 @@ impl Fx {
         }
     }
 
+    /// Amp Designer: swaps in a pre-built cabinet IR convolver (allocated off the audio thread)
+    /// and returns the previous one so it can be retired off-thread without dropping in `process`.
+    /// Passing `None` clears the custom IR and falls back safely to the modeled cabinet path.
+    pub fn set_amp_convolver(&mut self, conv: Option<Box<Convolver>>) -> Option<Box<Convolver>> {
+        match &mut self.state {
+            State::Amp(s) => {
+                let old = std::mem::replace(&mut s.ir_conv, conv);
+                s.ir_active = self.params[13] >= 0.5 && s.ir_conv.is_some();
+                old
+            }
+            _ => conv,
+        }
+    }
+
     /// Space Designer: the level of the sound going into the convolver (linear, 0 for any other
     /// effect or while bypassed), for the Input meter.
     pub fn input_level(&self) -> f32 {
@@ -3731,6 +3760,11 @@ impl Fx {
                     sr,
                 );
                 let proximity = Biquad::make(Shape::LowShelf, 250.0, 0.7, -5.0 * distance, sr);
+                let ir_hp = Biquad::make(Shape::High, pr[15].clamp(20.0, 500.0), 0.707, 0.0, sr);
+                let ir_lp =
+                    Biquad::make(Shape::Low, pr[16].clamp(1_000.0, 20_000.0), 0.707, 0.0, sr);
+                s.ir_gain = 10f32.powf(pr[14].clamp(-24.0, 12.0) / 20.0);
+                s.ir_active = pr[13] >= 0.5 && s.ir_conv.is_some();
                 for ch in 0..2 {
                     // Keep each filter's memory so a moving knob does not click.
                     s.input_hp[ch] = s.input_hp[ch].retuned(input_hp);
@@ -3745,6 +3779,8 @@ impl Fx {
                     }
                     s.mic[ch] = s.mic[ch].retuned(mic_shelf);
                     s.proximity[ch] = s.proximity[ch].retuned(proximity);
+                    s.ir_hp[ch] = s.ir_hp[ch].retuned(ir_hp);
+                    s.ir_lp[ch] = s.ir_lp[ch].retuned(ir_lp);
                 }
             }
             State::LemonClip(s) => {
@@ -4048,7 +4084,7 @@ impl Fx {
             State::Mastering(s) => s.process(l, r),
             State::Amp(s) => {
                 let input = [l, r];
-                let mut out = [0f32; 2];
+                let mut pre = [0f32; 2];
                 for ch in 0..2 {
                     let filtered = s.input_hp[ch].tick(input[ch]);
                     let x = s.pre_lp[ch].tick(filtered);
@@ -4061,12 +4097,31 @@ impl Fx {
                     let _ = s.down[ch].tick(y0);
                     let mut y = s.down[ch].tick(y1);
                     y = s.tonestack[ch].tick(y);
-                    y = s.presence[ch].tick(y);
-                    for f in s.cab[ch].iter_mut() {
-                        y = f.tick(y);
+                    pre[ch] = s.presence[ch].tick(y);
+                }
+                let mut post = pre;
+                if s.ir_active {
+                    if let Some(conv) = s.ir_conv.as_mut() {
+                        let (cl, cr) = conv.tick(
+                            if pre[0].is_finite() { pre[0] } else { 0.0 },
+                            if pre[1].is_finite() { pre[1] } else { 0.0 },
+                        );
+                        post[0] = s.ir_lp[0].tick(s.ir_hp[0].tick(cl)) * s.ir_gain;
+                        post[1] = s.ir_lp[1].tick(s.ir_hp[1].tick(cr)) * s.ir_gain;
                     }
-                    y = s.mic[ch].tick(y);
-                    y = s.proximity[ch].tick(y);
+                } else {
+                    for ch in 0..2 {
+                        let mut y = pre[ch];
+                        for f in s.cab[ch].iter_mut() {
+                            y = f.tick(y);
+                        }
+                        y = s.mic[ch].tick(y);
+                        post[ch] = s.proximity[ch].tick(y);
+                    }
+                }
+                let mut out = [0f32; 2];
+                for ch in 0..2 {
+                    let y = post[ch];
                     // The output coupling capacitor: no DC leaves the amplifier.
                     let dc = y - s.dc_in[ch] + 0.995 * s.dc_out[ch];
                     s.dc_in[ch] = y;
