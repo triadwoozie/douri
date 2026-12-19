@@ -2031,8 +2031,12 @@ fn amp_faceplate(
                 capture_mode = true;
                 face.edit(17, 1.0, true);
             }
-            if !capture_mode {
-                ui.separator();
+        });
+        ui.add_space(4.0);
+        ui.separator();
+        ui.add_space(4.0);
+        if !capture_mode {
+            ui.horizontal_wrapped(|ui| {
                 ui.horizontal(|ui| {
                     ui.label(tr("Amp"));
                     face.choose(ui, 0, &amps, if narrow { 112.0 } else { 136.0 });
@@ -2041,11 +2045,9 @@ fn amp_faceplate(
                     ui.label(tr("Tonestack"));
                     face.choose(ui, 12, &tonestacks, if narrow { 128.0 } else { 164.0 });
                 });
-            }
-        });
-        ui.add_space(4.0);
-        ui.separator();
-        ui.add_space(4.0);
+            });
+            ui.add_space(4.0);
+        }
         if capture_mode {
             ui.horizontal_wrapped(|ui| {
                 if ui.button(tr("Load Capture (.nam)…")).clicked() {
