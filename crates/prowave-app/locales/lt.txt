@@ -1938,3 +1938,7 @@ Next IR in folder = Kita IR aplanke
 Load a .wav IR to view response = Įkelkite .wav IR, kad matytumėte atsaką
 Missing or unreadable IR — using Modeled cabinet = IR nerasta arba neįskaitoma — naudojama modeliuota kolonėlė
 No IR loaded — using Modeled cabinet fallback. = IR neįkelta — naudojama modeliuota kolonėlė.
+Slew Distortion = Slew iškraipymas
+Half-Cycle Glitch = Pusperiodžio glitch
+Slew Limit = Slew riba
+Multiplier = Daugiklis

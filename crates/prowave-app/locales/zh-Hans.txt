@@ -1938,3 +1938,7 @@ Next IR in folder = 文件夹中下一个 IR
 Load a .wav IR to view response = 加载 .wav IR 以查看频响
 Missing or unreadable IR — using Modeled cabinet = IR 缺失或无法读取 — 已回退至建模箱体
 No IR loaded — using Modeled cabinet fallback. = 未加载 IR — 已回退至建模箱体。
+Slew Distortion = 压摆率失真
+Half-Cycle Glitch = 半周故障
+Slew Limit = 压摆率限制
+Multiplier = 倍乘

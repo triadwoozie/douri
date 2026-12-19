@@ -1938,3 +1938,7 @@ Next IR in folder = IR berikutnya di folder
 Load a .wav IR to view response = Muat IR .wav untuk melihat respons
 Missing or unreadable IR — using Modeled cabinet = IR hilang atau tidak terbaca — memakai kabinet termodel
 No IR loaded — using Modeled cabinet fallback. = Tidak ada IR dimuat — memakai kabinet termodel.
+Slew Distortion = Distorsi Slew
+Half-Cycle Glitch = Glitch Setengah Siklus
+Slew Limit = Batas Slew
+Multiplier = Pengali

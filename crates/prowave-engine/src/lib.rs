@@ -79,6 +79,7 @@ pub mod rt_alloc;
 pub mod sample_file;
 pub mod sampler;
 mod sf2;
+pub mod slew_glitch;
 #[cfg_attr(
     not(any(target_os = "macos", target_os = "linux", windows)),
     allow(dead_code)

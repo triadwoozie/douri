@@ -1938,3 +1938,7 @@ Next IR in folder = フォルダ内の次の IR
 Load a .wav IR to view response = .wav IR を読み込むと応答を表示します
 Missing or unreadable IR — using Modeled cabinet = IR が見つからないか読み込めません — モデリングキャビネットを使用
 No IR loaded — using Modeled cabinet fallback. = IR 未読み込み — モデリングキャビネットを使用します。
+Slew Distortion = スルーディストーション
+Half-Cycle Glitch = ハーフサイクルグリッチ
+Slew Limit = スルーリミット
+Multiplier = 倍率

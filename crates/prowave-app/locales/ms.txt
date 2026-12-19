@@ -1927,3 +1927,7 @@ Next IR in folder = IR seterusnya dalam folder
 Load a .wav IR to view response = Muat IR .wav untuk melihat tindak balas
 Missing or unreadable IR — using Modeled cabinet = IR tiada atau tidak boleh dibaca — menggunakan kabinet dimodelkan
 No IR loaded — using Modeled cabinet fallback. = Tiada IR dimuatkan — menggunakan kabinet dimodelkan.
+Slew Distortion = Herotan Slew
+Half-Cycle Glitch = Glitch Separuh Kitaran
+Slew Limit = Had Slew
+Multiplier = Pendarab

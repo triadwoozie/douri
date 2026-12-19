@@ -102,6 +102,11 @@ The amp editor stacks the **Amp Head** (model selector, nineteen passive RC **To
 
 **Circuit Clip** adds diode clipping, and **Tape Saturation** adds drive with a small amount of magnetic memory. Start with one stage at a time. Both are optional.
 
+**Guitar Board** also includes two original `#![forbid(alloc)]` nonlinear processors appended at the end of the board (preserving existing saved pedal indices):
+
+- **Slew Distortion:** Sample-rate-normalized per-sample slew-rate limiter with smoothed **Slew Limit**, **Drive**, 1-pole **Tone** low-pass, and **Mix** controls.
+- **Half-Cycle Glitch:** Deterministic zero-crossing processor that randomly scales positive/negative half-cycles by **Multiplier** (`0.0` for dropouts, `0.5` for softening, `-1.0` for polarity flips) according to **Glitch Prob** (`0–100%`) and **Mix**.
+
 ### Mastering Assistant
 
 Choose **Mix > Mastering Assistant** to open its insert on the master bus. Use **Analyze Mix** to measure the arrangement or, with Cycle on, just that range. To match another mix, use **Choose Reference…** before starting analysis. Audition the proposed EQ, dynamics, and level on Stereo Out before exporting. The assistant needs a free master insert slot the first time you open it. For long arrangements, select a shorter Cycle range to analyze.

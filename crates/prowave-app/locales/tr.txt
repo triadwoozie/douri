@@ -1925,3 +1925,7 @@ Next IR in folder = Klasördeki sonraki IR
 Load a .wav IR to view response = Tepkiyi görmek için .wav IR yükleyin
 Missing or unreadable IR — using Modeled cabinet = IR eksik veya okunamıyor — modellenmiş kabin kullanılıyor
 No IR loaded — using Modeled cabinet fallback. = IR yüklenmedi — modellenmiş kabin kullanılıyor.
+Slew Distortion = Slew Distorsiyon
+Half-Cycle Glitch = Yarım Döngü Glitch
+Slew Limit = Slew Sınırı
+Multiplier = Çarpan

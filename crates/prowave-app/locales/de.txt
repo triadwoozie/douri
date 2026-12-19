@@ -1938,3 +1938,7 @@ Next IR in folder = Nächste IR im Ordner
 Load a .wav IR to view response = Eine .wav-IR laden, um den Frequenzgang zu sehen
 Missing or unreadable IR — using Modeled cabinet = IR fehlt oder nicht lesbar — modellierte Box aktiv
 No IR loaded — using Modeled cabinet fallback. = Keine IR geladen — modellierte Box aktiv.
+Slew Distortion = Slew-Verzerrung
+Half-Cycle Glitch = Halbwellen-Glitch
+Slew Limit = Slew-Limit
+Multiplier = Multiplikator

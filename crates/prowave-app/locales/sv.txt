@@ -1938,3 +1938,7 @@ Next IR in folder = Nästa IR i mappen
 Load a .wav IR to view response = Läs in en .wav-IR för att visa responsen
 Missing or unreadable IR — using Modeled cabinet = IR saknas eller oläsbar — använder modellerad låda
 No IR loaded — using Modeled cabinet fallback. = Ingen IR inläst — använder modellerad låda.
+Slew Distortion = Slew-distorsion
+Half-Cycle Glitch = Halvperiod-glitch
+Slew Limit = Slew-gräns
+Multiplier = Multiplikator

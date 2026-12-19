@@ -1938,3 +1938,7 @@ Next IR in folder = Kansion seuraava IR
 Load a .wav IR to view response = Lataa .wav-IR nähdäksesi vasteen
 Missing or unreadable IR — using Modeled cabinet = IR puuttuu tai lukukelvoton — käytetään mallinnettua kaappia
 No IR loaded — using Modeled cabinet fallback. = Ei ladattua IR:ää — käytetään mallinnettua kaappia.
+Slew Distortion = Slew-särö
+Half-Cycle Glitch = Puolijaksoglitch
+Slew Limit = Slew-raja
+Multiplier = Kerroin

@@ -2362,6 +2362,8 @@ fn guitar_board_face(ui: &mut Ui, face: &mut RigFace<'_>) {
         tr("Delay"),
         tr("Circuit Clip"),
         tr("Tape Saturation"),
+        tr("Slew Distortion"),
+        tr("Half-Cycle Glitch"),
     ];
     let gap = ui.spacing().item_spacing.x;
     let total_width = ui.available_width();
@@ -2413,7 +2415,41 @@ fn guitar_board_face(ui: &mut Ui, face: &mut RigFace<'_>) {
                                 );
                             }
                         });
-                        ui.vertical_centered(|ui| face.knob(ui, base, label[n]));
+                        ui.vertical_centered(|ui| {
+                            face.knob(ui, base, label[n]);
+                            if n == 8 {
+                                ui.horizontal_wrapped(|ui| {
+                                    face.knob(
+                                        ui,
+                                        prowave_engine::guitar_board::SLEW_LIMIT,
+                                        tr("Slew Limit"),
+                                    );
+                                    face.knob(
+                                        ui,
+                                        prowave_engine::guitar_board::SLEW_TONE,
+                                        tr("Tone"),
+                                    );
+                                    face.knob(
+                                        ui,
+                                        prowave_engine::guitar_board::SLEW_MIX,
+                                        tr("Mix"),
+                                    );
+                                });
+                            } else if n == 9 {
+                                ui.horizontal_wrapped(|ui| {
+                                    face.knob(
+                                        ui,
+                                        prowave_engine::guitar_board::GLITCH_MULT,
+                                        tr("Multiplier"),
+                                    );
+                                    face.knob(
+                                        ui,
+                                        prowave_engine::guitar_board::GLITCH_MIX,
+                                        tr("Mix"),
+                                    );
+                                });
+                            }
+                        });
                     });
                 });
             }

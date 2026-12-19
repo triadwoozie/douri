@@ -1938,3 +1938,7 @@ Next IR in folder = Наступна IR у теці
 Load a .wav IR to view response = Завантажте .wav IR для перегляду АЧХ
 Missing or unreadable IR — using Modeled cabinet = IR відсутня або нечитабельна — використовується модельований кабінет
 No IR loaded — using Modeled cabinet fallback. = IR не завантажено — використовується модельований кабінет.
+Slew Distortion = Спотворення швидкості наростання
+Half-Cycle Glitch = Глітч півперіоду
+Slew Limit = Межа slew
+Multiplier = Множник

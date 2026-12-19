@@ -2,9 +2,10 @@
 
 use crate::fx::{Biquad, Fx, FxKind, Shape, MAX_FX_PARAMS};
 use crate::guitar_saturation::{DiodeClip, Tape};
+use crate::slew_glitch::{HalfCycleGlitch, SlewDistortion};
 use crate::split_routing::{SplitBusRouter, SplitConfig, SplitMode};
 
-pub const PEDALS: [&str; 8] = [
+pub const PEDALS: [&str; 10] = [
     "Fuzz",
     "Overdrive",
     "Wah",
@@ -13,11 +14,20 @@ pub const PEDALS: [&str; 8] = [
     "Delay",
     "Circuit Clip",
     "Tape Saturation",
+    "Slew Distortion",
+    "Half-Cycle Glitch",
 ];
 pub const CONFIG: usize = 5;
 pub const STRIDE: usize = 3;
 pub const ROUTE: usize = 1;
 pub const ORDER: usize = 2;
+/// Extra parameters appended after the pedal slots so existing indices `0..=28` never move.
+pub const EXTRA_PARAMS: usize = 5;
+pub const SLEW_LIMIT: usize = CONFIG + PEDALS.len() * STRIDE;
+pub const SLEW_TONE: usize = SLEW_LIMIT + 1;
+pub const SLEW_MIX: usize = SLEW_LIMIT + 2;
+pub const GLITCH_MULT: usize = SLEW_LIMIT + 3;
+pub const GLITCH_MIX: usize = SLEW_LIMIT + 4;
 
 pub fn pedal_order(params: &[f32; MAX_FX_PARAMS]) -> [usize; PEDALS.len()] {
     let mut order = core::array::from_fn(|i| i);
@@ -39,6 +49,8 @@ pub(crate) struct GuitarBoard {
     clip: DiodeClip,
     tape: Tape,
     saturation: [f32; 2],
+    slew: SlewDistortion,
+    glitch: HalfCycleGlitch,
 }
 
 impl GuitarBoard {
@@ -62,6 +74,8 @@ impl GuitarBoard {
             clip: DiodeClip::default(),
             tape: Tape::default(),
             saturation: [0.0; 2],
+            slew: SlewDistortion::new(sr),
+            glitch: HalfCycleGlitch::default(),
         }
     }
 
@@ -95,6 +109,18 @@ impl GuitarBoard {
         self.clip.retune(sr);
         self.tape.retune(sr);
         self.saturation = [p[CONFIG + 6 * STRIDE] * 0.01, p[CONFIG + 7 * STRIDE] * 0.01];
+        self.slew.retune(
+            sr,
+            p[CONFIG + 8 * STRIDE],
+            p[SLEW_LIMIT] * 0.01,
+            p[SLEW_TONE],
+            p[SLEW_MIX] * 0.01,
+        );
+        self.glitch.retune(
+            p[CONFIG + 9 * STRIDE] * 0.01,
+            p[GLITCH_MULT],
+            p[GLITCH_MIX] * 0.01,
+        );
     }
 
     fn pedal(&mut self, i: usize, (l, r): (f32, f32)) -> (f32, f32) {
@@ -124,6 +150,8 @@ impl GuitarBoard {
                 self.tape.tick(0, l, self.saturation[1]),
                 self.tape.tick(1, r, self.saturation[1]),
             ),
+            8 => (self.slew.tick(0, l), self.slew.tick(1, r)),
+            9 => (self.glitch.tick(0, l), self.glitch.tick(1, r)),
             _ => (l, r),
         }
     }
@@ -156,6 +184,8 @@ impl GuitarBoard {
         self.wah = self.wah.map(Biquad::cleared);
         self.clip.reset();
         self.tape.reset();
+        self.slew.reset();
+        self.glitch.reset();
     }
 }
 
