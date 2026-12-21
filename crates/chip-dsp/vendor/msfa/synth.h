@@ -37,7 +37,11 @@
 // #undef SynthMemoryBarrier()
 
 #ifndef SynthMemoryBarrier
+#ifdef _MSC_VER
+#pragma message("Memory barrier is not enabled")
+#else
 #warning Memory barrier is not enabled
+#endif
 #define SynthMemoryBarrier()
 #endif
 

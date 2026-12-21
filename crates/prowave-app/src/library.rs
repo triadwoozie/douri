@@ -335,10 +335,10 @@ impl SoundPackFilter {
             Self::AllSounds => tr("All Sounds"),
             Self::InstalledOnly => "Installed Packs Only",
             Self::DoriEssential => "Dōri Essential Factory Kit",
-            Self::SalamanderPiano => "Salamander Grand Piano V3",
-            Self::SalamanderDrums => "Salamander Drumkit V1",
-            Self::VersilianOrchestra => "Versilian Chamber Orchestra 2 CE",
-            Self::VersilianMiscellania => "Versilian Miscellania I & II",
+            Self::SalamanderPiano => "Dōri Starter Grand Piano",
+            Self::SalamanderDrums => "Dōri Starter Drum Kit",
+            Self::VersilianOrchestra => "Dōri Starter Orchestra",
+            Self::VersilianMiscellania => "Dōri Starter Foley & SFX",
             Self::UserPatches => "User Patches",
         }
     }

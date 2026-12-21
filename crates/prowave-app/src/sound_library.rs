@@ -214,45 +214,45 @@ pub const CATALOG: &[CatalogPack] = &[
     },
     CatalogPack {
         id: "salamander-grand-piano-v3",
-        name: "Salamander Grand Piano V3",
+        name: "Dōri Starter Grand Piano",
         category: "Acoustic Pianos",
         format: ".sfz",
         size: "Built-in synth",
         license: "GPL-3.0-or-later (built-in synth)",
-        description: "Built-in synthesized sound by Dōri (local fallback for this pack ID). Real Salamander Grand Piano V3 sample downloads are not yet wired.",
+        description: "Built-in synthesized piano sounds generated locally by Dōri. External sample-library downloads are not yet wired.",
         is_essential: true,
         default_for_category: true,
     },
     CatalogPack {
         id: "salamander-drumkit-v1",
-        name: "Salamander Drumkit V1",
+        name: "Dōri Starter Drum Kit",
         category: "Drum Kits",
         format: ".sfz",
         size: "Built-in synth",
         license: "GPL-3.0-or-later (built-in synth)",
-        description: "Built-in synthesized sound by Dōri (local fallback for this pack ID). Real Salamander Drumkit V1 sample downloads are not yet wired.",
+        description: "Built-in synthesized acoustic drum sounds generated locally by Dōri. External sample-library downloads are not yet wired.",
         is_essential: true,
         default_for_category: true,
     },
     CatalogPack {
         id: "versilian-chamber-orchestra-2",
-        name: "Versilian Chamber Orchestra 2 CE",
+        name: "Dōri Starter Orchestra",
         category: "Orchestral & Strings",
         format: ".sfz",
         size: "Built-in synth",
         license: "GPL-3.0-or-later (built-in synth)",
-        description: "Built-in synthesized sound by Dōri (local fallback for this pack ID). Real Versilian Chamber Orchestra 2 CE sample downloads are not yet wired.",
+        description: "Built-in synthesized orchestral sounds generated locally by Dōri. External sample-library downloads are not yet wired.",
         is_essential: false,
         default_for_category: true,
     },
     CatalogPack {
         id: "versilian-miscellania",
-        name: "Versilian Miscellania I & II",
+        name: "Dōri Starter Foley & SFX",
         category: "Foley & SFX",
         format: ".wav / .sfz",
         size: "Built-in synth",
         license: "GPL-3.0-or-later (built-in synth)",
-        description: "Built-in synthesized sound by Dōri (local fallback for this pack ID). Real Versilian Miscellania I & II sample downloads are not yet wired.",
+        description: "Built-in synthesized foley and sound effects generated locally by Dōri. External sample-library downloads are not yet wired.",
         is_essential: false,
         default_for_category: true,
     },
@@ -1597,7 +1597,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Salamander Grand Piano C4",
         pack_id: "salamander-grand-piano-v3",
-        pack_name: "Salamander Grand Piano V3",
+        pack_name: "Dōri Starter Grand Piano",
         category: "Acoustic Pianos",
         format: ".sfz",
         sample_rate: "48.0 kHz",
@@ -1611,7 +1611,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Grand Piano Staccato Forte",
         pack_id: "salamander-grand-piano-v3",
-        pack_name: "Salamander Grand Piano V3",
+        pack_name: "Dōri Starter Grand Piano",
         category: "Acoustic Pianos",
         format: ".sfz",
         sample_rate: "48.0 kHz",
@@ -1625,7 +1625,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Grand Piano Warm Felt",
         pack_id: "salamander-grand-piano-v3",
-        pack_name: "Salamander Grand Piano V3",
+        pack_name: "Dōri Starter Grand Piano",
         category: "Acoustic Pianos",
         format: ".sfz",
         sample_rate: "48.0 kHz",
@@ -1640,7 +1640,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Grand Piano Release Resonance",
         pack_id: "salamander-grand-piano-v3",
-        pack_name: "Salamander Grand Piano V3",
+        pack_name: "Dōri Starter Grand Piano",
         category: "Acoustic Pianos",
         format: ".sfz",
         sample_rate: "48.0 kHz",
@@ -1654,7 +1654,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Studio Upright Honky-Tonk",
         pack_id: "salamander-grand-piano-v3",
-        pack_name: "Salamander Grand Piano V3",
+        pack_name: "Dōri Starter Grand Piano",
         category: "Acoustic Pianos",
         format: ".sfz",
         sample_rate: "44.1 kHz",
@@ -1669,7 +1669,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Acoustic Kick 22-inch",
         pack_id: "salamander-drumkit-v1",
-        pack_name: "Salamander Drumkit V1",
+        pack_name: "Dōri Starter Drum Kit",
         category: "Drum Kits",
         format: ".sfz",
         sample_rate: "48.0 kHz",
@@ -1683,7 +1683,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Snare Maple 14-inch Rimshot",
         pack_id: "salamander-drumkit-v1",
-        pack_name: "Salamander Drumkit V1",
+        pack_name: "Dōri Starter Drum Kit",
         category: "Drum Kits",
         format: ".sfz",
         sample_rate: "48.0 kHz",
@@ -1697,7 +1697,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Hi-Hat Closed Edge",
         pack_id: "salamander-drumkit-v1",
-        pack_name: "Salamander Drumkit V1",
+        pack_name: "Dōri Starter Drum Kit",
         category: "Drum Kits",
         format: ".sfz",
         sample_rate: "48.0 kHz",
@@ -1711,7 +1711,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Hi-Hat Open Foot Splash",
         pack_id: "salamander-drumkit-v1",
-        pack_name: "Salamander Drumkit V1",
+        pack_name: "Dōri Starter Drum Kit",
         category: "Drum Kits",
         format: ".sfz",
         sample_rate: "48.0 kHz",
@@ -1725,7 +1725,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Ride Cymbal 21-inch Bell",
         pack_id: "salamander-drumkit-v1",
-        pack_name: "Salamander Drumkit V1",
+        pack_name: "Dōri Starter Drum Kit",
         category: "Drum Kits",
         format: ".sfz",
         sample_rate: "48.0 kHz",
@@ -1739,7 +1739,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Floor Tom Low 16-inch",
         pack_id: "salamander-drumkit-v1",
-        pack_name: "Salamander Drumkit V1",
+        pack_name: "Dōri Starter Drum Kit",
         category: "Drum Kits",
         format: ".sfz",
         sample_rate: "48.0 kHz",
@@ -1754,7 +1754,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Violin Section Legato Sustain",
         pack_id: "versilian-chamber-orchestra-2",
-        pack_name: "Versilian Chamber Orchestra 2 CE",
+        pack_name: "Dōri Starter Orchestra",
         category: "Orchestral & Strings",
         format: ".sfz",
         sample_rate: "44.1 kHz",
@@ -1768,7 +1768,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Violoncello Solo Expressivo",
         pack_id: "versilian-chamber-orchestra-2",
-        pack_name: "Versilian Chamber Orchestra 2 CE",
+        pack_name: "Dōri Starter Orchestra",
         category: "Orchestral & Strings",
         format: ".sfz",
         sample_rate: "44.1 kHz",
@@ -1782,7 +1782,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Double Bass Pizzicato Tight",
         pack_id: "versilian-chamber-orchestra-2",
-        pack_name: "Versilian Chamber Orchestra 2 CE",
+        pack_name: "Dōri Starter Orchestra",
         category: "Orchestral & Strings",
         format: ".sfz",
         sample_rate: "44.1 kHz",
@@ -1796,7 +1796,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Flute Concertina Vibrato",
         pack_id: "versilian-chamber-orchestra-2",
-        pack_name: "Versilian Chamber Orchestra 2 CE",
+        pack_name: "Dōri Starter Orchestra",
         category: "Orchestral & Strings",
         format: ".sfz",
         sample_rate: "44.1 kHz",
@@ -1810,7 +1810,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "French Horn Section Warm",
         pack_id: "versilian-chamber-orchestra-2",
-        pack_name: "Versilian Chamber Orchestra 2 CE",
+        pack_name: "Dōri Starter Orchestra",
         category: "Orchestral & Strings",
         format: ".sfz",
         sample_rate: "44.1 kHz",
@@ -1896,7 +1896,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Antique Typewriter Keystroke",
         pack_id: "versilian-miscellania",
-        pack_name: "Versilian Miscellania I & II",
+        pack_name: "Dōri Starter Foley & SFX",
         category: "Foley & SFX",
         format: ".wav",
         sample_rate: "44.1 kHz",
@@ -1910,7 +1910,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Music Box Windup Melody",
         pack_id: "versilian-miscellania",
-        pack_name: "Versilian Miscellania I & II",
+        pack_name: "Dōri Starter Foley & SFX",
         category: "Foley & SFX",
         format: ".sfz",
         sample_rate: "44.1 kHz",
@@ -1924,7 +1924,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Industrial Steam Vent Release",
         pack_id: "versilian-miscellania",
-        pack_name: "Versilian Miscellania I & II",
+        pack_name: "Dōri Starter Foley & SFX",
         category: "Foley & SFX",
         format: ".wav",
         sample_rate: "44.1 kHz",
@@ -1938,7 +1938,7 @@ pub const SOUND_ASSETS: &[SoundAsset] = &[
     SoundAsset {
         name: "Bowed Cymbal Friction Drone",
         pack_id: "versilian-miscellania",
-        pack_name: "Versilian Miscellania I & II",
+        pack_name: "Dōri Starter Foley & SFX",
         category: "Foley & SFX",
         format: ".sfz",
         sample_rate: "44.1 kHz",
@@ -3751,15 +3751,9 @@ mod tests {
         assert!(CATALOG
             .iter()
             .any(|p| p.name == "Dōri Essential Factory Kit"));
-        assert!(CATALOG
-            .iter()
-            .any(|p| p.name == "Salamander Grand Piano V3"));
-        assert!(CATALOG.iter().any(|p| p.name == "Salamander Drumkit V1"));
-        assert!(CATALOG
-            .iter()
-            .any(|p| p.name == "Versilian Chamber Orchestra 2 CE"));
-        assert!(CATALOG
-            .iter()
-            .any(|p| p.name == "Versilian Miscellania I & II"));
+        assert!(CATALOG.iter().any(|p| p.name == "Dōri Starter Grand Piano"));
+        assert!(CATALOG.iter().any(|p| p.name == "Dōri Starter Drum Kit"));
+        assert!(CATALOG.iter().any(|p| p.name == "Dōri Starter Orchestra"));
+        assert!(CATALOG.iter().any(|p| p.name == "Dōri Starter Foley & SFX"));
     }
 }
