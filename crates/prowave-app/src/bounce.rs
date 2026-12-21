@@ -1394,4 +1394,39 @@ mod tests {
             frames.len() / 2
         );
     }
+    #[test]
+    fn an_offline_bounce_is_silent_after_a_trimmed_audio_region_ends() {
+        use std::sync::{Arc, OnceLock};
+
+        let dir = tempfile::tempdir().expect("a temporary audio folder");
+        let wav = dir.path().join("long.wav");
+        let rate = OFFLINE_RATE as usize;
+        let source: Vec<f32> = (0..rate * 3)
+            .map(|i| ((i % 997) as f32 / 997.0 - 0.5) * 0.8)
+            .collect();
+        prowave_engine::stems::write_wav_stereo(&wav, &source, &source, OFFLINE_RATE)
+            .expect("write the source audio");
+        let file = prowave_engine::AudioFile::open(&wav).expect("open the source audio");
+        let mut track = Track::new("Audio", TrackKind::Audio);
+        let mut clip = region("Audio", 1.0, Vec::new());
+        clip.len_bars = 0.5;
+        clip.audio = Some(crate::model::AudioRegion::whole(
+            file,
+            Arc::new(OnceLock::new()),
+        ));
+        track.regions.push(clip);
+        let mut project = Project::empty();
+        project.tracks.clear();
+        project.tracks.push(track);
+
+        let samples = render_of(&project, 8.0);
+        assert!(
+            samples[..rate * 2].iter().any(|s| s.abs() > 0.01),
+            "the trimmed region plays inside its bounds"
+        );
+        assert!(
+            samples[rate * 2..].iter().all(|&s| s == 0.0),
+            "the bounce must be silent after the region's visual end"
+        );
+    }
 }

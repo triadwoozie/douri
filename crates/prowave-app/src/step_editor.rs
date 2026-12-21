@@ -129,6 +129,21 @@ enum InspectorTab {
     Step,
 }
 
+/// A short audition note played by the Step Sequencer while the transport is stopped.
+#[derive(Clone, Copy, Debug)]
+struct PreviewNote {
+    pitch: u8,
+    until: f64,
+}
+
+/// How long a toggled step or pitch change sounds.
+const PREVIEW_GATE: f64 = 0.18;
+/// How long a velocity-drag preview sounds.
+const PREVIEW_VEL_GATE: f64 = 0.16;
+/// Velocity drag previews are throttled by time or by a meaningful velocity change.
+const PREVIEW_VEL_MIN_INTERVAL: f64 = 0.08;
+const PREVIEW_VEL_DELTA: u8 = 5;
+
 /// What the editors remember between frames.
 #[derive(Default)]
 pub struct StepView {
@@ -136,6 +151,15 @@ pub struct StepView {
     gesture: Option<Gesture>,
     /// The pitch sounding because a row's name is held.
     held: Option<u8>,
+    /// The short preview note currently sounding, if any.
+    preview: Option<PreviewNote>,
+    /// When the last velocity-drag preview started, and at what velocity.
+    last_vel_preview: f64,
+    last_vel_preview_vel: Option<u8>,
+    /// The editor `(track, region)` drawn last, so a preview is released when it changes.
+    context: Option<(usize, usize)>,
+    /// The frame the editor was last drawn, so a preview is released when it closes.
+    shown_frame: Option<u64>,
     /// How far a row's name has been dragged towards its next pitch.
     pitch_drag: f32,
     scroll_y: f32,
@@ -145,6 +169,64 @@ pub struct StepView {
     selected_step: Option<(usize, usize)>,
 }
 
+/// Releases the held row note and any preview note still sounding.
+fn stop_step_previews(v: &mut StepView, audition: &mut Vec<Audition>) {
+    if let Some(p) = v.preview.take() {
+        audition.push(Audition::Off { pitch: p.pitch });
+    }
+    if let Some(pitch) = v.held.take() {
+        audition.push(Audition::Off { pitch });
+    }
+}
+
+/// Plays a short preview note, releasing any preview that was still sounding.
+fn preview_step_note(
+    v: &mut StepView,
+    audition: &mut Vec<Audition>,
+    pitch: u8,
+    vel: u8,
+    track: usize,
+    now: f64,
+    gate: f64,
+) {
+    if let Some(p) = v.preview.take() {
+        audition.push(Audition::Off { pitch: p.pitch });
+    }
+    audition.push(Audition::On {
+        pitch,
+        vel,
+        track: track.min(usize::from(u16::MAX)) as u16,
+    });
+    v.preview = Some(PreviewNote {
+        pitch,
+        until: now + gate,
+    });
+}
+
+/// Plays a velocity preview, throttled unless `force` is set (drag release).
+#[allow(clippy::too_many_arguments)]
+fn preview_velocity_note(
+    v: &mut StepView,
+    audition: &mut Vec<Audition>,
+    pitch: u8,
+    vel: u8,
+    track: usize,
+    now: f64,
+    gate: f64,
+    force: bool,
+) {
+    if !force
+        && now - v.last_vel_preview < PREVIEW_VEL_MIN_INTERVAL
+        && v.last_vel_preview_vel
+            .is_none_or(|last| last.abs_diff(vel) < PREVIEW_VEL_DELTA)
+    {
+        return;
+    }
+    v.last_vel_preview = now;
+    v.last_vel_preview_vel = Some(vel);
+    preview_step_note(v, audition, pitch, vel, track, now, gate);
+}
+
 impl StepView {
     pub(crate) fn select_repeat_for_capture(&mut self) {
         self.mode = EditMode::Velocity;
@@ -152,6 +234,20 @@ impl StepView {
         self.inspector_tab = InspectorTab::Step;
         self.selected_row = 2;
         self.selected_step = Some((2, 7));
+    }
+
+    /// Releases preview notes when their gate has passed or the editor was not drawn this
+    /// frame (it closed or switched to another view). Called every frame by the app.
+    pub fn release_stale(&mut self, audition: &mut Vec<Audition>, now: f64, frame: u64) {
+        if self.shown_frame != Some(frame) {
+            stop_step_previews(self, audition);
+            return;
+        }
+        if self.preview.is_some_and(|p| now >= p.until) {
+            if let Some(p) = self.preview.take() {
+                audition.push(Audition::Off { pitch: p.pitch });
+            }
+        }
     }
 }
 
@@ -218,8 +314,13 @@ pub fn show(
 ) {
     let g = ui.painter_at(body);
     g.rect_filled(body, 0.0, BG);
+    let frame = ui.ctx().cumulative_frame_nr();
+    let now = ui.input(|i| i.time);
 
     if ti >= p.tracks.len() {
+        stop_step_previews(&mut s.steps, &mut s.audition);
+        s.steps.context = None;
+        s.steps.shown_frame = None;
         return;
     }
 
@@ -234,9 +335,27 @@ pub fn show(
         });
 
     let Some(reg_idx) = target_ri else {
+        stop_step_previews(&mut s.steps, &mut s.audition);
+        s.steps.context = None;
+        s.steps.shown_frame = None;
         show_empty_state(ui, p, s, ti, body);
         return;
     };
+
+    // A preview belongs to one editor: release it when the track or region changes.
+    if s.steps.context != Some((ti, reg_idx)) {
+        stop_step_previews(&mut s.steps, &mut s.audition);
+        s.steps.context = Some((ti, reg_idx));
+    }
+    if s.steps.preview.is_some_and(|p| now >= p.until) {
+        if let Some(p) = s.steps.preview.take() {
+            s.audition.push(Audition::Off { pitch: p.pitch });
+        }
+    }
+    if p.playing {
+        stop_step_previews(&mut s.steps, &mut s.audition);
+    }
+    s.steps.shown_frame = Some(frame);
 
     let drummer = matches!(
         p.tracks[ti].regions[reg_idx]
@@ -489,6 +608,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
     let mut mode = s.steps.mode;
     let mut show_insp = s.steps.show_inspector;
     let mut insp_tab = s.steps.inspector_tab;
+    let now_time = ui.input(|i| i.time);
 
     let top_strip = Rect::from_min_size(body.min, vec2(body.width(), STRIP_H1));
     let sub_strip = Rect::from_min_size(
@@ -569,6 +689,33 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
                 if ui.button(lbl).clicked() {
                     for row in &mut pat.rows {
                         row.pitch = (row.pitch as i32 + delta).clamp(0, 127) as u8;
+                    }
+                    if !p.playing {
+                        let preview_row = pat
+                            .rows
+                            .iter()
+                            .find(|r| {
+                                r.steps[..pat.steps.min(r.steps.len())]
+                                    .iter()
+                                    .any(|&v| v > 0)
+                            })
+                            .or_else(|| pat.rows.first());
+                        if let Some(row) = preview_row {
+                            let vel = row.steps[..pat.steps.min(row.steps.len())]
+                                .iter()
+                                .copied()
+                                .find(|&v| v > 0)
+                                .unwrap_or(DEFAULT_VELOCITY);
+                            preview_step_note(
+                                &mut s.steps,
+                                &mut s.audition,
+                                row.pitch,
+                                vel,
+                                ti,
+                                now_time,
+                                PREVIEW_GATE,
+                            );
+                        }
                     }
                     changed = true;
                     ui.close();
@@ -1129,6 +1276,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
                 let moved = moved || (pt.y - from_y).abs() > 3.0;
                 if moved {
                     let c = cell(row, step);
+                    let pitch = pat.rows[row].pitch;
                     let r = &mut pat.rows[row];
                     if mode == EditMode::Chance {
                         let chance = chance_at(pt.y, c);
@@ -1141,6 +1289,18 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
                         if r.steps[step] != vel {
                             r.steps[step] = vel;
                             changed = true;
+                            if !p.playing {
+                                preview_velocity_note(
+                                    v,
+                                    &mut s.audition,
+                                    pitch,
+                                    vel,
+                                    ti,
+                                    now_time,
+                                    PREVIEW_VEL_GATE,
+                                    false,
+                                );
+                            }
                         }
                     }
                 }
@@ -1183,10 +1343,25 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
                 }
             } else if resp.hovered() && pressed {
                 if now_vel == 0 {
-                    pat.rows[r].steps[k] = velocity_at(pt.y, cell(r, k));
+                    let vel = velocity_at(pt.y, cell(r, k));
+                    pat.rows[r].steps[k] = vel;
                     v.gesture = Some(Gesture::Paint);
                     changed = true;
+                    if !p.playing {
+                        let pitch = pat.rows[r].pitch;
+                        preview_step_note(
+                            v,
+                            &mut s.audition,
+                            pitch,
+                            vel,
+                            ti,
+                            now_time,
+                            PREVIEW_GATE,
+                        );
+                    }
                 } else {
+                    v.last_vel_preview = f64::NEG_INFINITY;
+                    v.last_vel_preview_vel = None;
                     v.gesture = Some(Gesture::Velocity {
                         row: r,
                         step: k,
@@ -1201,8 +1376,13 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
                     changed = true;
                 }
             } else if v.gesture == Some(Gesture::Paint) && down && now_vel == 0 {
-                pat.rows[r].steps[k] = velocity_at(pt.y, cell(r, k));
+                let vel = velocity_at(pt.y, cell(r, k));
+                pat.rows[r].steps[k] = vel;
                 changed = true;
+                if !p.playing {
+                    let pitch = pat.rows[r].pitch;
+                    preview_step_note(v, &mut s.audition, pitch, vel, ti, now_time, PREVIEW_GATE);
+                }
             } else if v.gesture == Some(Gesture::Erase) && sec_down && now_vel != 0 {
                 pat.rows[r].steps[k] = 0;
                 changed = true;
@@ -1226,6 +1406,35 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
                 changed = true;
             }
         }
+        // A velocity drag plays its final value once on release, even if the throttle skipped it.
+        if let Some(Gesture::Velocity {
+            row,
+            step,
+            moved: true,
+            ..
+        }) = v.gesture
+        {
+            if mode == EditMode::Velocity
+                && !p.playing
+                && row < pat.rows.len()
+                && step < pat.rows[row].steps.len()
+            {
+                let vel = pat.rows[row].steps[step];
+                if vel > 0 {
+                    let pitch = pat.rows[row].pitch;
+                    preview_velocity_note(
+                        v,
+                        &mut s.audition,
+                        pitch,
+                        vel,
+                        ti,
+                        now_time,
+                        PREVIEW_VEL_GATE,
+                        true,
+                    );
+                }
+            }
+        }
         v.gesture = None;
     }
 
@@ -1243,8 +1452,8 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
         // Top line (5px top padding): Name and crisp On/Off power pill
         let line1_y = label.top() + 5.0 + 7.5;
         let name_rect = Rect::from_min_max(
-            pos2(label.left() + 40.0, label.top()),
-            pos2(label.right() - 34.0, label.top() + 21.0),
+            pos2(label.left() + 8.0, label.top() + 1.0),
+            pos2(label.right() - 34.0, label.top() + 19.0),
         );
         let pwr_rect =
             Rect::from_center_size(pos2(label.right() - 10.0 - 9.0, line1_y), vec2(18.0, 16.0));
@@ -1491,7 +1700,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
                 changed = true;
             }
         }
-        if resp.is_pointer_button_down_on() {
+        if !p.playing && resp.is_pointer_button_down_on() {
             sounding = Some(pat.rows[r].pitch);
         }
         context_menu(&resp, |ui| {
@@ -1649,6 +1858,17 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
                             {
                                 row.pitch = pitch;
                                 changed = true;
+                                if !p.playing {
+                                    preview_step_note(
+                                        v,
+                                        &mut s.audition,
+                                        pitch,
+                                        DEFAULT_VELOCITY,
+                                        ti,
+                                        now_time,
+                                        PREVIEW_GATE,
+                                    );
+                                }
                             }
                             if ui.checkbox(&mut row.mute, "Mute").changed() {
                                 changed = true;
@@ -1665,12 +1885,34 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
                         if let Some(row) = pat.rows.get_mut(sr) {
                             ui.label(format!("Row {} · Step {}", sr + 1, sk + 1));
                             let mut vel = row.steps[sk];
-                            if ui
-                                .add(egui::Slider::new(&mut vel, 0..=127).text("Vel"))
-                                .changed()
-                            {
+                            let vel_resp = ui.add(egui::Slider::new(&mut vel, 0..=127).text("Vel"));
+                            if vel_resp.changed() {
                                 row.steps[sk] = vel;
                                 changed = true;
+                                if !p.playing && vel > 0 {
+                                    preview_velocity_note(
+                                        v,
+                                        &mut s.audition,
+                                        row.pitch,
+                                        vel,
+                                        ti,
+                                        now_time,
+                                        PREVIEW_VEL_GATE,
+                                        false,
+                                    );
+                                }
+                            }
+                            if vel_resp.drag_stopped() && !p.playing && vel > 0 {
+                                preview_velocity_note(
+                                    v,
+                                    &mut s.audition,
+                                    row.pitch,
+                                    vel,
+                                    ti,
+                                    now_time,
+                                    PREVIEW_VEL_GATE,
+                                    true,
+                                );
                             }
                             let mut ch = row.chance[sk];
                             if ui
@@ -2177,6 +2419,32 @@ mod tests {
         let c = pattern_cell(16, 3, 9);
         rig.click(pos2(c.center().x, c.bottom() - 2.0));
         assert!(rig.pattern_params().rows[3].steps[9] < 40);
+    }
+
+    #[test]
+    fn toggling_a_step_previews_the_note_and_releases_it() {
+        let mut rig = Rig::pattern();
+        let c = pattern_cell(16, 2, 4);
+        rig.click(pos2(c.center().x, c.top() + 2.0));
+        let pitch = rig.pattern_params().rows[2].pitch;
+        assert!(
+            rig.s.audition.iter().any(|a| matches!(
+                a,
+                Audition::On { pitch: p, track, .. } if *p == pitch && *track == rig.t as u16
+            )),
+            "turning a step on previews its pitch: {:?}",
+            rig.s.audition
+        );
+        rig.h.time_passes(0.25);
+        rig.settle();
+        assert!(
+            rig.s
+                .audition
+                .iter()
+                .any(|a| matches!(a, Audition::Off { pitch: p } if *p == pitch)),
+            "the short preview releases itself: {:?}",
+            rig.s.audition
+        );
     }
 
     #[test]

@@ -22,6 +22,27 @@ pub fn floating<'a>(
     preferred: Vec2,
     minimum: Vec2,
 ) -> egui::Window<'a> {
+    floating_scrolled(ctx, window, preferred, minimum, [true, true])
+}
+
+/// Like [`floating`], for a window whose face reflows to its width and so must never scroll
+/// sideways; only the height scrolls when a small viewport cannot fit the whole face.
+pub fn floating_no_hscroll<'a>(
+    ctx: &egui::Context,
+    window: egui::Window<'a>,
+    preferred: Vec2,
+    minimum: Vec2,
+) -> egui::Window<'a> {
+    floating_scrolled(ctx, window, preferred, minimum, [false, true])
+}
+
+fn floating_scrolled<'a>(
+    ctx: &egui::Context,
+    window: egui::Window<'a>,
+    preferred: Vec2,
+    minimum: Vec2,
+    scroll: [bool; 2],
+) -> egui::Window<'a> {
     let viewport = ctx.content_rect();
     let bounds = viewport.shrink(16.0_f32.min(viewport.size().min_elem() * 0.25));
     window
@@ -29,7 +50,7 @@ pub fn floating<'a>(
         .max_size(bounds.size())
         .min_size(minimum.min(bounds.size()))
         .default_size(preferred.min(bounds.size()))
-        .scroll([true, true])
+        .scroll(scroll)
 }
 
 /// Keeps the position of a previous run when enough of the window is on a monitor, and centres

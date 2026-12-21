@@ -27,3 +27,8 @@ codegen-units = 1
 strip = true
 panic = "abort"
 opt-level = 3
+
+# nih-plug pins clap-sys to a git revision that has since been released to crates.io as 0.5.0.
+# Redirect the git source to the registry crate so `cargo deny` sources checks pass.
+[patch."https://github.com/micahrj/clap-sys.git"]
+clap-sys = { version = "0.5.0" }

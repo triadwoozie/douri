@@ -214,6 +214,8 @@ pub struct AudioClip {
 /// [`OFFLINE_DISK_STEPS`] sleeps of [`OFFLINE_DISK_STEP`], about half a minute. A live engine
 /// never waits; it plays silence instead.
 const OFFLINE_DISK_STEPS: u32 = 150_000;
+/// Linear edge fade (device frames, ~1.3 ms at 48 kHz) for clips without an explicit fade.
+const EDGE_FADE_FRAMES: u64 = 64;
 const OFFLINE_DISK_STEP: Duration = Duration::from_micros(200);
 
 /// Non-destructive region edits (Logic Pro: Region Inspector Gain, Fade In/Out, Reverse).
@@ -340,7 +342,17 @@ impl AudioClip {
                     }
                     if p < b.start + b.frames as u64 {
                         let i = (p - b.start) as usize * 2;
-                        return Some((b.data[i], b.data[i + 1]));
+                        // A short edge fade on an unfaded region avoids a click at the boundary
+                        // and guarantees the clip is exactly silent past its last frame.
+                        let mut gain = 1.0f32;
+                        if self.edit.fade_in_beats <= 0.0 {
+                            gain *= ((p + 1) as f32 / EDGE_FADE_FRAMES as f32).min(1.0);
+                        }
+                        if self.edit.fade_out_beats <= 0.0 {
+                            let left = self.len_frames - p;
+                            gain *= (left as f32 / EDGE_FADE_FRAMES as f32).min(1.0);
+                        }
+                        return Some((b.data[i] * gain, b.data[i + 1] * gain));
                     }
                 }
                 self.cur = None;
@@ -6525,5 +6537,53 @@ mod tests {
             (b_slow - 0.05).abs() < 0.01,
             "varispeed -50% should halve beat rate: {b_slow}"
         );
+    }
+    #[test]
+    fn audio_clip_is_silent_at_and_past_its_trimmed_end() {
+        let (mut core, mut tx, _) = rig();
+        let (mut producer, consumer) = rtrb::RingBuffer::new(8);
+        let clip = AudioClip::new(
+            0,
+            0.0,
+            500,
+            ClipEdit::default(),
+            consumer,
+            Arc::new(ClipShared::default()),
+        );
+        assert!(tx
+            .push(Command::SetSong(Box::new(
+                Song::new(vec![], vec![TrackMix::default()]).with_clips(vec![clip]),
+            )))
+            .is_ok());
+        assert!(tx.push(Command::SetPosition { beat: 0.0 }).is_ok());
+        assert!(tx.push(Command::Play).is_ok());
+        assert_no_alloc::assert_no_alloc(|| core.process(&mut []));
+        let gen = core.song.clips[0].gen;
+        assert!(producer
+            .push(Block {
+                gen,
+                start: 0,
+                frames: 1024,
+                data: [1.0; 2048],
+            })
+            .is_ok());
+        let mut out = vec![0.0f32; 2 * 600];
+        assert_no_alloc::assert_no_alloc(|| core.process(&mut out));
+        assert!(
+            out[200 * 2..400 * 2].iter().any(|s| s.abs() > 0.5),
+            "audio plays inside the region"
+        );
+        assert!(
+            out[500 * 2..].iter().all(|&s| s == 0.0),
+            "audio must be exactly silent after region_end"
+        );
+
+        // Seeking directly past the end is silent immediately, even with a long block ready.
+        assert!(tx.push(Command::SetPosition { beat: 100.0 }).is_ok());
+        assert!(tx.push(Command::Play).is_ok());
+        assert_no_alloc::assert_no_alloc(|| core.process(&mut []));
+        let mut out = vec![0.0f32; 2 * 256];
+        assert_no_alloc::assert_no_alloc(|| core.process(&mut out));
+        assert!(out.iter().all(|&s| s == 0.0));
     }
 }

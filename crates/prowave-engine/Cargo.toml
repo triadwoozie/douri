@@ -37,7 +37,7 @@ memmap2 = "0.9"
 mi-dsp = { version = "0.1.0", path = "../mi-dsp" }
 chip-dsp = { version = "0.1.0", path = "../chip-dsp" }
 # Pure Rust ONNX interpreter, Apache-2.0 OR MIT; only desktop stem analysis uses it.
-tract-onnx = { version = "0.21", optional = true }
+tract-onnx = { version = "0.22", optional = true }
 
 [dev-dependencies]
 tempfile = "3.27.0"

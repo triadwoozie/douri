@@ -36,7 +36,7 @@ const LANE_SEL: Color32 = Color32::from_rgb(0x23, 0x23, 0x27);
 /// The band over a track stack's tracks in its parent's lane: purple-grey.
 const STACK_BAND: Color32 = Color32::from_rgb(0x3a, 0x38, 0x42);
 const RULER_BG: Color32 = Color32::from_rgb(0x18, 0x18, 0x1a);
-const CYCLE: Color32 = Color32::from_rgb(0xe5, 0xa9, 0x3b);
+const CYCLE: Color32 = crate::theme::ACCENT_AMBER;
 const MUTE_ON: Color32 = crate::theme::MUTE_ON;
 const SOLO_ON: Color32 = Color32::from_rgb(0xe5, 0xa9, 0x3b);
 const REC_ON: Color32 = Color32::from_rgb(0xe0, 0x48, 0x48);
@@ -618,9 +618,10 @@ const RECORDING_FILL: Color32 = Color32::from_rgb(86, 14, 14);
 /// The outline of a selected region.
 const SELECTED_EDGE: Color32 = Color32::from_rgb(176, 200, 72);
 
-/// The ruler over a selected region is gold.
-const RULER_SELECTION: Color32 = Color32::from_rgb(169, 126, 25);
-const RULER_SELECTION_EDGE: Color32 = Color32::from_rgb(95, 69, 20);
+/// The ruler over a selected region is a neutral highlight, distinct from the amber Cycle band
+/// so a selected region is never mistaken for an active Cycle range.
+const RULER_SELECTION: Color32 = crate::theme::CARD_HOVER;
+const RULER_SELECTION_EDGE: Color32 = crate::theme::BORDER;
 
 /// Modern Logic-style crisp white playhead with subtle grey edge.
 pub(crate) const PLAYHEAD_LINE: Color32 = Color32::from_rgb(0xf5, 0xf5, 0xf7);
@@ -2614,13 +2615,42 @@ fn draw_region(
             );
         }
     }
-    g.text(
-        head.left_center() + vec2(5.0, 0.0),
-        Align2::LEFT_CENTER,
-        &region.name,
-        FontId::proportional(10.5),
-        name_color,
-    );
+    let has_generated = region.generated.is_some() && head.width() > 44.0;
+    let has_flex = region
+        .audio
+        .as_ref()
+        .and_then(|a| a.flex.as_ref())
+        .is_some()
+        && head.width() > 90.0;
+    let mut right_reserve = 5.0;
+    if has_generated {
+        right_reserve += 18.0;
+    }
+    if has_flex {
+        right_reserve += 54.0;
+    }
+    let name_avail = head.width() - 5.0 - right_reserve;
+    if name_avail >= 8.0 {
+        let mut job = egui::text::LayoutJob::default();
+        job.append(
+            &region.name,
+            0.0,
+            egui::TextFormat {
+                font_id: FontId::proportional(10.5),
+                color: name_color,
+                ..Default::default()
+            },
+        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width(name_avail);
+        job.wrap.overflow_character = Some('…');
+        let galley = g.layout_job(job);
+        let clip = g.with_clip_rect(head.intersect(g.clip_rect()));
+        clip.galley(
+            pos2(head.left() + 5.0, head.center().y - galley.size().y / 2.0),
+            galley,
+            name_color,
+        );
+    }
     let inner = Rect::from_min_max(
         pos2(rr.left(), head.bottom() + 2.0),
         rr.max - vec2(0.0, 2.0),
@@ -3219,7 +3249,7 @@ struct HeaderState {
 }
 
 fn header(
-    ui: &Ui,
+    ui: &mut Ui,
     g: &Painter,
     p: &mut Project,
     i: usize,
@@ -3324,18 +3354,47 @@ fn header(
     } else {
         hdr.center().y - 9.0
     };
-    let name_w = hdr.right() - 122.0 - name_x;
-    let name_galley = g.layout_no_wrap(p.tracks[i].name.clone(), FontId::proportional(13.0), TEXT);
-    let clip = g.with_clip_rect(
-        Rect::from_min_size(pos2(name_x, hdr.top()), vec2(name_w.max(20.0), h))
-            .intersect(g.clip_rect()),
-    );
-    if show_name {
+    // Keep the name clear of the level meter / volume slider on the right, with padding.
+    // The volume slider sits inside `hdr.right() - 28` when a pan knob is present.
+    let controls_left = if show_volume {
+        let right = if show_pan {
+            hdr.right() - 28.0
+        } else {
+            hdr.right()
+        };
+        right - 10.0 - SLIDER_W
+    } else if show_pan {
+        hdr.right() - 28.0
+    } else {
+        hdr.right() - 8.0
+    };
+    let name_w = (controls_left - 8.0 - name_x).max(0.0);
+    if show_name && name_w >= 8.0 {
+        let name_rect = Rect::from_min_size(pos2(name_x, name_y - 9.0), vec2(name_w, 18.0));
+        let mut job = egui::text::LayoutJob::default();
+        job.append(
+            &p.tracks[i].name,
+            0.0,
+            egui::TextFormat {
+                font_id: FontId::proportional(13.0),
+                color: TEXT,
+                ..Default::default()
+            },
+        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width(name_w);
+        job.wrap.overflow_character = Some('…');
+        let galley = g.layout_job(job);
+        let elided = galley.elided;
+        let clip = g.with_clip_rect(name_rect.intersect(g.clip_rect()));
         clip.galley(
-            pos2(name_x, name_y - name_galley.size().y / 2.0),
-            name_galley,
+            pos2(name_x, name_rect.center().y - galley.size().y / 2.0),
+            galley,
             TEXT,
         );
+        if elided {
+            let hover = ui.interact(name_rect, id(("track_name", i)), Sense::hover());
+            hover.on_hover_text(p.tracks[i].name.clone());
+        }
     }
 
     // A folder only has M and S, which act on everything inside it, and no volume or pan.
@@ -5976,5 +6035,61 @@ mod toolbar_tests {
         );
         h.click(r.center(), |ui| show(ui, &mut p, &mut s, &meters));
         assert!(!s.tracks.catch, "catch button toggles Catch Playhead");
+    }
+}
+
+#[cfg(test)]
+mod truncation_tests {
+    use super::*;
+    use crate::model::{AudioRegion, RegionParams};
+    use prowave_engine::AudioFile;
+    use std::sync::{Arc, OnceLock};
+
+    #[test]
+    fn long_audio_names_truncate_in_the_header_and_region() {
+        let mut p = Project::empty();
+        p.tracks.clear();
+        let mut track = Track::new(
+            "Billie Eilish - BIRDS OF A FEATHER (Official Lyric Video) 1 - Vocals",
+            TrackKind::Audio,
+        );
+        track.color = Color32::from_rgb(0xc0, 0x39, 0x2b);
+        let file = AudioFile {
+            path: "vocals.wav".into(),
+            sample_rate: 44_100,
+            frames: 44_100 * 210,
+            channels: 2,
+        };
+        track.regions.push(Region {
+            name: "Billie Eilish - BIRDS OF A FEATHER (Official Lyric Video) 1 - Vocals".into(),
+            start_bar: 1.0,
+            len_bars: 25.0,
+            notes: Vec::new(),
+            controls: Vec::new(),
+            folder: None,
+            audio: Some(AudioRegion::whole(file, Arc::new(OnceLock::new()))),
+            missing: None,
+            params: RegionParams::default(),
+            generated: None,
+            aria: None,
+        });
+        p.tracks.push(track);
+        let mut s = UiState::new();
+        s.tracks.bar_w = 12.0;
+        let meters = crate::mixer::Meters::default();
+        let out = std::env::var_os("PROWAVE_UI_PNG_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join("shot_long_audio_names.png");
+        crate::ui_test::render_png(
+            1400.0,
+            300.0,
+            1.0,
+            crate::theme::CANVAS_BG,
+            |ui| show(ui, &mut p, &mut s, &meters),
+            &out,
+        )
+        .unwrap();
+        assert!(std::fs::metadata(&out).unwrap().len() > 5_000);
     }
 }

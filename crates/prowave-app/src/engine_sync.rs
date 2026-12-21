@@ -698,42 +698,51 @@ fn audio_plays(p: &Project) -> Vec<AudioPlay<'_>> {
             continue;
         };
         let edit = clip_edit(p, t, r);
+        let (start, len) = audio.part();
+        let region_beats = p.region_len_beats(r);
+        let map = tempo.get_or_insert_with(|| p.tempo_map());
+        // Never stream past the region's visible end, even when the underlying file is longer
+        // (or was trimmed by resizing the region rather than the audio region's source part).
+        let base_span = |beats: f64| {
+            let seconds = map.seconds_at(origin + beats) - map.seconds_at(origin);
+            let frames = ((seconds * f64::from(audio.file.sample_rate)).round() as u64).min(len);
+            (frames != 0).then(|| prowave_engine::FileSpan {
+                start: if edit.reverse {
+                    start + len - frames
+                } else {
+                    start
+                },
+                len: Some(frames),
+            })
+        };
+        let Some(span) = base_span(region_beats) else {
+            continue;
+        };
         plays.push(AudioPlay {
             track,
             audio,
             origin,
             edit,
-            span: audio.span(),
+            span,
         });
-        let (start, len) = audio.part();
         for (origin, beats) in p.loop_repeats(r) {
-            if beats >= p.region_len_beats(r) - 1e-6 {
+            if beats >= region_beats - 1e-6 {
                 plays.push(AudioPlay {
                     track,
                     audio,
                     origin,
                     edit,
-                    span: audio.span(),
+                    span,
                 });
                 continue;
             }
-            let map = tempo.get_or_insert_with(|| p.tempo_map());
-            let seconds = map.seconds_at(origin + beats) - map.seconds_at(origin);
-            let frames = ((seconds * f64::from(audio.file.sample_rate)).round() as u64).min(len);
-            if frames != 0 {
+            if let Some(span) = base_span(beats) {
                 plays.push(AudioPlay {
                     track,
                     audio,
                     origin,
                     edit,
-                    span: prowave_engine::FileSpan {
-                        start: if edit.reverse {
-                            start + len - frames
-                        } else {
-                            start
-                        },
-                        len: Some(frames),
-                    },
+                    span,
                 });
             }
         }
@@ -3216,5 +3225,38 @@ mod tests {
         let mut d = a;
         d.params[prowave_engine::sd::WET] = -20.0;
         assert_eq!(ir_key(&a), ir_key(&d));
+    }
+    #[test]
+    fn a_long_audio_file_is_clamped_to_the_region_length_and_resize_rebuilds() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("long.wav");
+        // 192 000 frames = 4 seconds of stereo audio.
+        prowave_engine::write_wav(&path, &vec![0.0; 384_000], 48_000).unwrap();
+        let mut p = Project::empty();
+        p.tempo = 120.0;
+        p.sig = (4, 4);
+        crate::import::import_audio(&mut p, &path, &egui::Context::default()).unwrap();
+        let t = p.tracks.len() - 1;
+        let r = &mut p.tracks[t].regions[0];
+        r.start_bar = 1.0;
+        r.len_bars = 0.5;
+        p.tempo = 120.0;
+
+        let clips = audio_plays(&p);
+        assert_eq!(clips.len(), 1);
+        assert_eq!(
+            clips[0].span,
+            prowave_engine::FileSpan {
+                start: 0,
+                len: Some(48_000),
+            },
+            "a 0.5-bar region at 120 BPM is one second of source audio"
+        );
+
+        let before = audio_layout(&p);
+        p.tracks[t].regions[0].len_bars = 1.0;
+        let after = audio_layout(&p);
+        assert_ne!(before, after, "resizing a region rebuilds its clip");
+        assert_eq!(audio_plays(&p)[0].span.len, Some(96_000));
     }
 }

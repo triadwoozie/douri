@@ -40,8 +40,8 @@ fn collaborate_viewport_size(monitor: Option<Vec2>) -> (Vec2, Option<egui::Pos2>
     let mon = monitor.unwrap_or(vec2(1920.0, 1080.0));
     let max_w = (mon.x - 48.0).max(640.0);
     let max_h = (mon.y - 64.0).max(480.0);
-    let w = (mon.x * 0.58).clamp(760.0, 1120.0).min(max_w);
-    let h = (mon.y * 0.68).clamp(520.0, 760.0).min(max_h);
+    let w = (mon.x * 0.52).clamp(820.0, 1040.0).min(max_w);
+    let h = (mon.y * 0.62).clamp(500.0, 680.0).min(max_h);
     let size = vec2(w, h);
     let pos = pos2(((mon.x - w) * 0.5).max(24.0), ((mon.y - h) * 0.5).max(32.0));
     (size, Some(pos))
@@ -50,33 +50,33 @@ fn collaborate_viewport_size(monitor: Option<Vec2>) -> (Vec2, Option<egui::Pos2>
 fn primary_btn(label: &str) -> egui::Button<'static> {
     egui::Button::new(
         RichText::new(label.to_string())
-            .color(Color32::from_rgb(0x11, 0x12, 0x15))
+            .color(crate::theme::CANVAS_BG)
             .size(12.5)
             .strong(),
     )
-    .fill(Color32::from_rgb(0xf2, 0xf3, 0xf5))
+    .fill(crate::theme::TEXT)
     .corner_radius(CornerRadius::same(6))
 }
 
 fn secondary_btn(label: &str) -> egui::Button<'static> {
     egui::Button::new(
         RichText::new(label.to_string())
-            .color(Color32::from_rgb(0xe6, 0xe8, 0xec))
+            .color(crate::theme::TEXT)
             .size(12.0),
     )
-    .fill(Color32::from_rgb(0x22, 0x24, 0x29))
-    .stroke(Stroke::new(1.0, Color32::from_rgb(0x36, 0x39, 0x42)))
+    .fill(crate::theme::CONTROL_BAR_BG)
+    .stroke(Stroke::new(1.0, crate::theme::BORDER))
     .corner_radius(CornerRadius::same(6))
 }
 
 fn compact_secondary_btn(label: &str) -> egui::Button<'static> {
     egui::Button::new(
         RichText::new(label.to_string())
-            .color(Color32::from_rgb(0xe6, 0xe8, 0xec))
+            .color(crate::theme::TEXT)
             .size(11.0),
     )
-    .fill(Color32::from_rgb(0x22, 0x24, 0x29))
-    .stroke(Stroke::new(1.0, Color32::from_rgb(0x36, 0x39, 0x42)))
+    .fill(crate::theme::CONTROL_BAR_BG)
+    .stroke(Stroke::new(1.0, crate::theme::BORDER))
     .corner_radius(CornerRadius::same(6))
 }
 
@@ -173,7 +173,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState, project_path:
     let viewport_id = ViewportId::from_hash_of("douri_collaborate_window");
     let mut builder = ViewportBuilder::default()
         .with_inner_size(size)
-        .with_min_inner_size(vec2(760.0, 520.0))
+        .with_min_inner_size(vec2(760.0, 480.0))
         .with_resizable(true)
         .with_decorations(false)
         .with_transparent(true)
@@ -194,9 +194,9 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState, project_path:
             s.show_collaborate = false;
         }
 
-        let panel_bg = Color32::from_rgb(0x1c, 0x1c, 0x1e);
-        let card_bg = Color32::from_rgb(0x25, 0x25, 0x27);
-        let border_color = Color32::from_rgb(0x38, 0x38, 0x3c);
+        let panel_bg = crate::theme::CHROME_BG;
+        let card_bg = crate::theme::CARD_BG;
+        let border_color = crate::theme::BORDER;
         let border_stroke = Stroke::new(1.0, border_color);
 
         egui::CentralPanel::default()
@@ -248,29 +248,33 @@ fn render_window_chrome(ui: &mut Ui, s: &mut UiState) {
         ui.label(
             RichText::new(phosphor_egui::regular::USERS)
                 .size(18.0)
-                .color(Color32::from_rgb(0xe6, 0xe8, 0xec)),
+                .color(crate::theme::TEXT),
         );
         ui.add_space(4.0);
         ui.strong(
             RichText::new(tr("Collaborate"))
                 .size(15.0)
-                .color(Color32::from_rgb(0xf2, 0xf3, 0xf5)),
+                .color(crate::theme::TEXT),
         );
 
         ui.add_space(16.0);
         ui.checkbox(&mut s.collaborate_enabled, tr("Enable Collaborate"));
         ui.add_space(8.0);
         let ab_btn = ui.add(
-            egui::Button::new(RichText::new("A/B Diff").size(11.0).color(Color32::WHITE))
-                .fill(if s.git_ab_audition {
-                    Color32::from_rgb(0x2e, 0xa0, 0x43)
-                } else {
-                    Color32::from_rgb(0x28, 0x2a, 0x32)
-                })
-                .corner_radius(CornerRadius::same(4)),
+            egui::Button::new(
+                RichText::new(tr("A/B Diff"))
+                    .size(11.0)
+                    .color(crate::theme::TEXT),
+            )
+            .fill(if s.git_ab_audition {
+                crate::theme::ACCENT_EMERALD
+            } else {
+                crate::theme::CARD_HOVER
+            })
+            .corner_radius(CornerRadius::same(4)),
         );
         if ab_btn
-            .on_hover_text("Audible git diff A/B Switcher")
+            .on_hover_text(tr("Audible git diff A/B Switcher"))
             .clicked()
         {
             s.git_ab_audition = !s.git_ab_audition;
@@ -315,13 +319,13 @@ fn render_paused(ui: &mut Ui, s: &mut UiState, card_bg: Color32, border_stroke: 
                 ui.label(
                     RichText::new(phosphor_egui::regular::PAUSE_CIRCLE)
                         .size(40.0)
-                        .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                        .color(crate::theme::TEXT_MUTED),
                 );
                 ui.add_space(12.0);
                 ui.strong(
                     RichText::new(tr("Collaborate Paused"))
                         .size(15.0)
-                        .color(Color32::from_rgb(0xf2, 0xf3, 0xf5)),
+                        .color(crate::theme::TEXT),
                 );
                 ui.add_space(8.0);
                 ui.label(
@@ -329,7 +333,7 @@ fn render_paused(ui: &mut Ui, s: &mut UiState, card_bg: Color32, border_stroke: 
                         "Collaborate & version history is paused to save CPU and disk I/O.",
                     ))
                     .size(12.5)
-                    .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                    .color(crate::theme::TEXT_MUTED),
                 );
                 ui.add_space(16.0);
 
@@ -355,13 +359,13 @@ fn render_unsaved_project(ui: &mut Ui, s: &mut UiState, card_bg: Color32, border
                 ui.label(
                     RichText::new(phosphor_egui::regular::FLOPPY_DISK)
                         .size(44.0)
-                        .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                        .color(crate::theme::TEXT_MUTED),
                 );
                 ui.add_space(12.0);
                 ui.strong(
                     RichText::new(tr("Save Project First"))
                         .size(16.0)
-                        .color(Color32::from_rgb(0xf2, 0xf3, 0xf5)),
+                        .color(crate::theme::TEXT),
                 );
                 ui.add_space(8.0);
                 ui.label(
@@ -369,7 +373,7 @@ fn render_unsaved_project(ui: &mut Ui, s: &mut UiState, card_bg: Color32, border
                         "Please save your project to disk to enable Collaborate, track version history, and connect a Studio Link.",
                     ))
                     .size(12.5)
-                    .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                    .color(crate::theme::TEXT_MUTED),
                 );
                 ui.add_space(20.0);
 
@@ -395,13 +399,13 @@ fn render_uninitialized(ui: &mut Ui, s: &mut UiState, card_bg: Color32, border_s
                 ui.label(
                     RichText::new(phosphor_egui::regular::USERS)
                         .size(44.0)
-                        .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                        .color(crate::theme::TEXT_MUTED),
                 );
                 ui.add_space(12.0);
                 ui.strong(
                     RichText::new(tr("Project History"))
                         .size(16.0)
-                        .color(Color32::from_rgb(0xf2, 0xf3, 0xf5)),
+                        .color(crate::theme::TEXT),
                 );
                 ui.add_space(8.0);
                 ui.label(
@@ -409,7 +413,7 @@ fn render_uninitialized(ui: &mut Ui, s: &mut UiState, card_bg: Color32, border_s
                         "Keep track of all edits, manage project alternatives, and collaborate with your studio team.",
                     ))
                     .size(12.5)
-                    .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                    .color(crate::theme::TEXT_MUTED),
                 );
                 ui.add_space(20.0);
 
@@ -446,8 +450,8 @@ fn render_active(
     if let Some(ref err) = latest_state.error_msg {
         let mut dismiss = false;
         egui::Frame::new()
-            .fill(Color32::from_rgb(0x34, 0x19, 0x19))
-            .stroke(Stroke::new(1.0, Color32::from_rgb(0x8a, 0x2e, 0x2e)))
+            .fill(crate::theme::ACCENT_TINT)
+            .stroke(Stroke::new(1.0, crate::theme::ACCENT_CRIMSON))
             .corner_radius(CornerRadius::same(6))
             .inner_margin(egui::Margin {
                 left: 10,
@@ -460,7 +464,7 @@ fn render_active(
                     ui.label(
                         RichText::new(phosphor_egui::regular::WARNING_CIRCLE)
                             .size(14.0)
-                            .color(Color32::from_rgb(0xff, 0x6b, 0x6b)),
+                            .color(crate::theme::ACCENT_CRIMSON),
                     );
                     ui.add_space(2.0);
 
@@ -468,7 +472,7 @@ fn render_active(
                         let close_btn = egui::Button::new(
                             RichText::new("×")
                                 .size(14.0)
-                                .color(Color32::from_rgb(0xff, 0xaa, 0xaa)),
+                                .color(crate::theme::ACCENT_HIGHLIGHT),
                         )
                         .frame(false);
                         if ui.add(close_btn).on_hover_text("Dismiss").clicked() {
@@ -479,7 +483,7 @@ fn render_active(
                         let label = egui::Label::new(
                             RichText::new(err)
                                 .size(11.5)
-                                .color(Color32::from_rgb(0xff, 0xaa, 0xaa)),
+                                .color(crate::theme::ACCENT_HIGHLIGHT),
                         )
                         .truncate()
                         .wrap_mode(egui::TextWrapMode::Truncate);
@@ -499,8 +503,8 @@ fn render_active(
     } else if let Some(ref notice) = latest_state.notice_msg {
         let mut dismiss = false;
         egui::Frame::new()
-            .fill(Color32::from_rgb(0x18, 0x2b, 0x1f))
-            .stroke(Stroke::new(1.0, Color32::from_rgb(0x2d, 0x6a, 0x3e)))
+            .fill(crate::theme::CARD_BG)
+            .stroke(Stroke::new(1.0, crate::theme::ACCENT_EMERALD))
             .corner_radius(CornerRadius::same(6))
             .inner_margin(egui::Margin {
                 left: 10,
@@ -513,7 +517,7 @@ fn render_active(
                     ui.label(
                         RichText::new(phosphor_egui::regular::CHECK_CIRCLE)
                             .size(14.0)
-                            .color(Color32::from_rgb(0x4e, 0xcd, 0x76)),
+                            .color(crate::theme::ACCENT_EMERALD),
                     );
                     ui.add_space(2.0);
 
@@ -521,7 +525,7 @@ fn render_active(
                         let close_btn = egui::Button::new(
                             RichText::new("×")
                                 .size(14.0)
-                                .color(Color32::from_rgb(0x9a, 0xeb, 0xb2)),
+                                .color(crate::theme::ACCENT_EMERALD),
                         )
                         .frame(false);
                         if ui.add(close_btn).on_hover_text("Dismiss").clicked() {
@@ -532,7 +536,7 @@ fn render_active(
                         let label = egui::Label::new(
                             RichText::new(notice)
                                 .size(11.5)
-                                .color(Color32::from_rgb(0x9a, 0xeb, 0xb2)),
+                                .color(crate::theme::ACCENT_EMERALD),
                         )
                         .truncate()
                         .wrap_mode(egui::TextWrapMode::Truncate);
@@ -552,6 +556,7 @@ fn render_active(
     }
 
     let total_w = ui.available_width();
+    let col_h = ui.available_height();
     let gap = 16.0;
     let left_w = ((total_w - gap) * 0.42).clamp(310.0, 480.0);
     let right_w = total_w - gap - left_w;
@@ -560,8 +565,12 @@ fn render_active(
         // Left Column (~42%)
         ui.vertical(|ui| {
             ui.set_width(left_w);
+            let footer_h = 48.0;
+            let scroll_h = (col_h - footer_h - 8.0).max(140.0);
             egui::ScrollArea::vertical()
+                .id_salt("collab_left_scroll")
                 .auto_shrink([false, false])
+                .max_height(scroll_h)
                 .show(ui, |ui| {
                     render_left_column(
                         ui,
@@ -573,6 +582,8 @@ fn render_active(
                         border_stroke,
                     );
                 });
+            ui.add_space(6.0);
+            render_repo_footer(ui, s, project_path, &latest_state, card_bg, border_stroke);
         });
 
         ui.add_space(gap);
@@ -604,21 +615,18 @@ fn render_left_column(
 ) {
     // Alternatives & Status Header
     ui.horizontal(|ui| {
-        let (dot_color, status_text) =
-            if latest_state.status.is_clean && latest_state.changes.is_empty() {
-                (Color32::from_rgb(0x30, 0xd1, 0x58), tr("All edits saved"))
-            } else {
-                (
-                    Color32::from_rgb(0xff, 0xd6, 0x0a),
-                    tr("Recent edits in progress"),
-                )
-            };
+        let pending = !latest_state.changes.is_empty();
+        let (dot_color, status_text) = if pending {
+            (crate::theme::ACCENT_AMBER, tr("Unsaved edits"))
+        } else {
+            (crate::theme::ACCENT_EMERALD, tr("Up to date"))
+        };
 
         ui.label(RichText::new("●").size(10.0).color(dot_color));
         ui.label(
             RichText::new(status_text)
                 .size(12.0)
-                .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                .color(crate::theme::TEXT_MUTED),
         );
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -651,7 +659,7 @@ fn render_left_column(
         ui.label(
             RichText::new(tr("Alternative:"))
                 .size(12.0)
-                .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                .color(crate::theme::TEXT_MUTED),
         );
         egui::ComboBox::from_id_salt("collaborate_alt_selector_window")
             .selected_text(
@@ -694,7 +702,7 @@ fn render_left_column(
                 ui.label(
                     RichText::new(tr("New Alternative Name:"))
                         .size(11.0)
-                        .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                        .color(crate::theme::TEXT_MUTED),
                 );
                 ui.horizontal(|ui| {
                     ui.add(
@@ -719,15 +727,54 @@ fn render_left_column(
 
     ui.add_space(8.0);
 
+    // Studio Link / repository context
+    let has_remote = latest_state.remote_url.is_some();
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(phosphor_egui::regular::CLOUD)
+                .size(13.0)
+                .color(if has_remote {
+                    crate::theme::ACCENT_EMERALD
+                } else {
+                    crate::theme::TEXT_MUTED
+                }),
+        );
+        let label = ui.label(
+            RichText::new(if has_remote {
+                tr("Studio Link connected")
+            } else {
+                tr("Local only — no Studio Link connected")
+            })
+            .size(11.5)
+            .color(crate::theme::TEXT_MUTED),
+        );
+        if let Some(ref url) = latest_state.remote_url {
+            label.on_hover_text(url);
+        }
+    });
+    ui.add_space(6.0);
+
     // Sync Action Row
     ui.horizontal(|ui| {
-        if ui.add(secondary_btn(&tr("Get Updates"))).clicked() {
+        let get = ui.add_enabled(has_remote, secondary_btn(&tr("Get Updates")));
+        let get = if has_remote {
+            get.on_hover_text(tr("Pull updates from Studio Link"))
+        } else {
+            get.on_disabled_hover_text(tr("Connect a Studio Link to get updates"))
+        };
+        if get.clicked() {
             if let Some(ref worker) = s.collaborate_worker {
                 worker.send(VcsTask::Pull);
             }
         }
 
-        if ui.add(secondary_btn(&tr("Share Updates"))).clicked() {
+        let share = ui.add_enabled(has_remote, secondary_btn(&tr("Share Updates")));
+        let share = if has_remote {
+            share.on_hover_text(tr("Share updates to Studio Link"))
+        } else {
+            share.on_disabled_hover_text(tr("Connect a Studio Link to share updates"))
+        };
+        if share.clicked() {
             if let Some(ref worker) = s.collaborate_worker {
                 worker.send(VcsTask::Push);
             }
@@ -759,7 +806,7 @@ fn render_left_column(
                         ui.label(
                             RichText::new(format!("{}: {current_link}", tr("Current Link")))
                                 .size(11.0)
-                                .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                                .color(crate::theme::TEXT_MUTED),
                         );
                         if ui.add(compact_secondary_btn(&tr("Remove Link"))).clicked() {
                             if let Some(ref worker) = s.collaborate_worker {
@@ -774,7 +821,7 @@ fn render_left_column(
                 ui.label(
                     RichText::new(tr("Studio Link (Online / GitHub):"))
                         .size(11.0)
-                        .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                        .color(crate::theme::TEXT_MUTED),
                 );
                 ui.add_space(2.0);
                 ui.add(
@@ -791,14 +838,14 @@ fn render_left_column(
                             ui.label(
                                 RichText::new(format!("Preview: {norm}"))
                                     .size(10.5)
-                                    .color(Color32::from_rgb(0x80, 0xe6, 0xa0)),
+                                    .color(crate::theme::ACCENT_EMERALD),
                             );
                         }
                         Err(e) => {
                             ui.label(
                                 RichText::new(e)
                                     .size(10.5)
-                                    .color(Color32::from_rgb(0xff, 0x80, 0x80)),
+                                    .color(crate::theme::ACCENT_CRIMSON),
                             );
                         }
                     }
@@ -841,9 +888,14 @@ fn render_left_column(
                 RichText::new(tr("Save Version"))
                     .size(12.5)
                     .strong()
-                    .color(Color32::from_rgb(0xf2, 0xf3, 0xf5)),
+                    .color(crate::theme::TEXT),
             );
-            ui.add_space(4.0);
+            ui.label(
+                RichText::new(tr("Records a named version with your message."))
+                    .size(10.5)
+                    .color(crate::theme::TEXT_MUTED),
+            );
+            ui.add_space(6.0);
 
             ui.add(
                 egui::TextEdit::singleline(&mut s.collaborate_note_input)
@@ -873,7 +925,7 @@ fn render_left_column(
 
                 if ui
                     .add(secondary_btn(&tr("Quick Snapshot")))
-                    .on_hover_text("Ctrl+Alt+S / Cmd+Alt+S")
+                    .on_hover_text(tr("Saves an instant timestamped snapshot without a message (Ctrl+Alt+S / Cmd+Alt+S)"))
                     .clicked()
                 {
                     quick_snapshot(s, p, project_path);
@@ -891,7 +943,7 @@ fn render_left_column(
         ui.strong(
             RichText::new(format!("{} ({num_changes})", tr("Recent Edits")))
                 .size(12.5)
-                .color(Color32::from_rgb(0xf2, 0xf3, 0xf5)),
+                .color(crate::theme::TEXT),
         );
 
         if num_changes > 0 {
@@ -900,7 +952,7 @@ fn render_left_column(
                     if ui
                         .button(
                             RichText::new(tr("Confirm Discard"))
-                                .color(Color32::from_rgb(0xff, 0x45, 0x3a)),
+                                .color(crate::theme::ACCENT_CRIMSON),
                         )
                         .clicked()
                     {
@@ -916,7 +968,7 @@ fn render_left_column(
                     let discard_btn = egui::Button::new(
                         RichText::new(tr("Discard Unsaved Edits"))
                             .size(11.0)
-                            .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                            .color(crate::theme::TEXT_MUTED),
                     )
                     .frame(false);
 
@@ -931,11 +983,33 @@ fn render_left_column(
     ui.add_space(4.0);
 
     if num_changes == 0 {
-        ui.label(
-            RichText::new(tr("All edits saved to current version."))
-                .size(11.5)
-                .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
-        );
+        egui::Frame::new()
+            .fill(card_bg)
+            .stroke(border_stroke)
+            .corner_radius(CornerRadius::same(8))
+            .inner_margin(14.0)
+            .show(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.label(
+                        RichText::new(phosphor_egui::regular::CHECK_CIRCLE)
+                            .size(22.0)
+                            .color(crate::theme::ACCENT_EMERALD),
+                    );
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new(tr("No unsaved edits"))
+                            .size(12.0)
+                            .strong()
+                            .color(crate::theme::TEXT),
+                    );
+                    ui.add_space(2.0);
+                    ui.label(
+                        RichText::new(tr("Your project matches the latest saved version."))
+                            .size(11.0)
+                            .color(crate::theme::TEXT_MUTED),
+                    );
+                });
+            });
     } else {
         egui::Frame::new()
             .fill(card_bg)
@@ -944,24 +1018,25 @@ fn render_left_column(
             .inner_margin(8.0)
             .show(ui, |ui| {
                 egui::ScrollArea::vertical()
+                    .id_salt("collab_recent_edits_scroll")
                     .max_height(140.0)
                     .show(ui, |ui| {
                         for change in &latest_state.changes {
                             let (indicator, color) = match change {
                                 MusicalChange::TrackAdded { .. } => {
-                                    ("+", Color32::from_rgb(0x30, 0xd1, 0x58))
+                                    ("+", crate::theme::ACCENT_EMERALD)
                                 }
                                 MusicalChange::TrackRemoved { .. } => {
-                                    ("-", Color32::from_rgb(0xff, 0x45, 0x3a))
+                                    ("-", crate::theme::ACCENT_CRIMSON)
                                 }
                                 MusicalChange::RegionModified { .. } => {
                                     ("~", crate::theme::accent())
                                 }
                                 MusicalChange::TempoChanged { .. } => {
-                                    ("~", Color32::from_rgb(0xff, 0xd6, 0x0a))
+                                    ("~", crate::theme::ACCENT_AMBER)
                                 }
                                 MusicalChange::MixerChanged { .. } => {
-                                    ("~", Color32::from_rgb(0x8b, 0x5c, 0xf6))
+                                    ("~", crate::theme::ACCENT_VIOLET)
                                 }
                             };
                             ui.horizontal(|ui| {
@@ -969,7 +1044,7 @@ fn render_left_column(
                                 ui.label(
                                     RichText::new(change.description())
                                         .size(11.5)
-                                        .color(Color32::from_rgb(0xdd, 0xdd, 0xe0)),
+                                        .color(crate::theme::TEXT),
                                 );
                             });
                         }
@@ -978,21 +1053,103 @@ fn render_left_column(
     }
 }
 
+fn render_repo_footer(
+    ui: &mut Ui,
+    s: &mut UiState,
+    project_path: Option<&Path>,
+    latest_state: &VcsUiState,
+    card_bg: Color32,
+    border_stroke: Stroke,
+) {
+    let project_name = project_path
+        .and_then(|p| p.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| tr("Project").to_string());
+    let synced = latest_state.remote_url.is_some();
+    egui::Frame::new()
+        .fill(card_bg)
+        .stroke(border_stroke)
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(egui::Margin::symmetric(8, 5))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(phosphor_egui::regular::GIT_BRANCH)
+                        .size(13.0)
+                        .color(crate::theme::TEXT_MUTED),
+                );
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(project_name)
+                            .size(11.5)
+                            .strong()
+                            .color(crate::theme::TEXT),
+                    )
+                    .truncate(),
+                );
+                ui.label(
+                    RichText::new(&latest_state.current_branch)
+                        .size(10.5)
+                        .color(crate::theme::accent()),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add(compact_secondary_btn(&tr("Studio Link…"))).clicked() {
+                        s.collaborate_showing_link_modal = !s.collaborate_showing_link_modal;
+                        if s.collaborate_showing_link_modal {
+                            if let Some(ref url) = latest_state.remote_url {
+                                s.collaborate_link_input = url.clone();
+                            } else {
+                                s.collaborate_link_input.clear();
+                            }
+                        }
+                    }
+                    ui.label(
+                        RichText::new(if synced {
+                            tr("Synced via Studio Link")
+                        } else {
+                            tr("Local only")
+                        })
+                        .size(10.5)
+                        .color(if synced {
+                            crate::theme::ACCENT_EMERALD
+                        } else {
+                            crate::theme::TEXT_MUTED
+                        }),
+                    );
+                });
+            });
+        });
+}
+
 fn render_right_column(
     ui: &mut Ui,
-    _p: &mut Project,
+    p: &mut Project,
     s: &mut UiState,
-    _project_path: Option<&Path>,
+    project_path: Option<&Path>,
     latest_state: &VcsUiState,
     card_bg: Color32,
     border_stroke: Stroke,
 ) {
     let commits = &latest_state.commits;
-    ui.strong(
-        RichText::new(format!("{} ({})", tr("Version History"), commits.len()))
-            .size(13.0)
-            .color(Color32::from_rgb(0xf2, 0xf3, 0xf5)),
-    );
+    ui.horizontal(|ui| {
+        ui.strong(
+            RichText::new(format!("{} ({})", tr("Version History"), commits.len()))
+                .size(13.0)
+                .color(crate::theme::TEXT),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(
+                RichText::new(&latest_state.current_branch)
+                    .size(10.5)
+                    .color(crate::theme::accent()),
+            );
+            ui.label(
+                RichText::new(phosphor_egui::regular::GIT_BRANCH)
+                    .size(12.0)
+                    .color(crate::theme::TEXT_MUTED),
+            );
+        });
+    });
     ui.add_space(6.0);
 
     // Inline "New Alternative from Version"
@@ -1010,7 +1167,7 @@ fn render_right_column(
                         tr("New Alternative from Version")
                     ))
                     .size(11.0)
-                    .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
+                    .color(crate::theme::TEXT_MUTED),
                 );
                 ui.horizontal(|ui| {
                     ui.add(
@@ -1039,13 +1196,46 @@ fn render_right_column(
     }
 
     if commits.is_empty() {
-        ui.label(
-            RichText::new(tr("No versions saved yet."))
-                .size(12.0)
-                .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
-        );
+        egui::Frame::new()
+            .fill(card_bg)
+            .stroke(border_stroke)
+            .corner_radius(CornerRadius::same(8))
+            .inner_margin(22.0)
+            .show(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.add_space(16.0);
+                    ui.label(
+                        RichText::new(phosphor_egui::regular::CLOCK)
+                            .size(34.0)
+                            .color(crate::theme::TEXT_MUTED),
+                    );
+                    ui.add_space(8.0);
+                    ui.strong(
+                        RichText::new(tr("No versions saved yet"))
+                            .size(15.0)
+                            .color(crate::theme::TEXT),
+                    );
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new(tr(
+                            "Versions let you restore earlier arrangements and compare ideas. Connect a Studio Link to sync with collaborators.",
+                        ))
+                        .size(12.0)
+                        .color(crate::theme::TEXT_MUTED),
+                    );
+                    ui.add_space(14.0);
+                    if ui
+                        .add(primary_btn(&tr("Create First Snapshot")))
+                        .clicked()
+                    {
+                        quick_snapshot(s, p, project_path);
+                    }
+                    ui.add_space(18.0);
+                });
+            });
     } else {
         egui::ScrollArea::vertical()
+            .id_salt("collab_right_scroll")
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 for commit in commits {
@@ -1055,7 +1245,37 @@ fn render_right_column(
                         .corner_radius(CornerRadius::same(6))
                         .inner_margin(10.0)
                         .show(ui, |ui| {
+                            let title_w = (ui.available_width() - 8.0).max(40.0);
+                            ui.allocate_ui_with_layout(
+                                vec2(title_w, 20.0),
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    let label = egui::Label::new(
+                                        RichText::new(&commit.message)
+                                            .size(12.5)
+                                            .strong()
+                                            .color(crate::theme::TEXT),
+                                    )
+                                    .truncate()
+                                    .wrap_mode(egui::TextWrapMode::Truncate);
+                                    ui.add(label).on_hover_text(&commit.message);
+                                },
+                            );
+
+                            ui.add_space(4.0);
+
                             ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new(&commit.short_hash)
+                                        .monospace()
+                                        .size(10.5)
+                                        .color(crate::theme::accent()),
+                                );
+                                ui.label(
+                                    RichText::new(format_relative_time(commit.timestamp))
+                                        .size(10.5)
+                                        .color(crate::theme::TEXT_MUTED),
+                                );
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
@@ -1069,9 +1289,9 @@ fn render_right_column(
                                                 Some(commit.hash.clone());
                                             s.collaborate_alt_input.clear();
                                         }
-
                                         if ui
-                                            .add(compact_secondary_btn(&tr("Open Version")))
+                                            .add(compact_secondary_btn(&tr("Restore")))
+                                            .on_hover_text(tr("Restore this version"))
                                             .clicked()
                                         {
                                             if let Some(ref worker) = s.collaborate_worker {
@@ -1080,46 +1300,125 @@ fn render_right_column(
                                                 });
                                             }
                                         }
-
-                                        let label = egui::Label::new(
-                                            RichText::new(&commit.message)
-                                                .size(12.5)
-                                                .strong()
-                                                .color(Color32::from_rgb(0xf2, 0xf3, 0xf5)),
-                                        )
-                                        .truncate()
-                                        .wrap_mode(egui::TextWrapMode::Truncate);
-
-                                        let title_w = (ui.available_width() - 8.0).max(40.0);
-                                        ui.with_layout(
-                                            egui::Layout::left_to_right(egui::Align::Center),
-                                            |ui| {
-                                                ui.add_sized(vec2(title_w, 20.0), label)
-                                                    .on_hover_text(&commit.message);
-                                            },
-                                        );
+                                        if ui
+                                            .add(compact_secondary_btn(&tr("A/B Diff")))
+                                            .on_hover_text(tr("Toggle audible A/B comparison"))
+                                            .clicked()
+                                        {
+                                            s.git_ab_audition = !s.git_ab_audition;
+                                        }
                                     },
-                                );
-                            });
-
-                            ui.add_space(2.0);
-
-                            ui.horizontal(|ui| {
-                                ui.label(
-                                    RichText::new(&commit.short_hash)
-                                        .monospace()
-                                        .size(10.5)
-                                        .color(crate::theme::accent()),
-                                );
-                                ui.label(
-                                    RichText::new(format_relative_time(commit.timestamp))
-                                        .size(10.5)
-                                        .color(Color32::from_rgb(0x8e, 0x8e, 0x93)),
                                 );
                             });
                         });
                     ui.add_space(4.0);
                 }
             });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use prowave_vcs::{BranchInfo, CommitInfo, RepoStatus};
+
+    fn state(commits: Vec<CommitInfo>) -> VcsUiState {
+        VcsUiState {
+            is_repo: true,
+            current_branch: "main".into(),
+            branches: vec![BranchInfo {
+                name: "main".into(),
+                is_head: true,
+                upstream: Some("origin/main".into()),
+            }],
+            status: RepoStatus {
+                current_branch: "main".into(),
+                is_clean: true,
+                ..RepoStatus::default()
+            },
+            commits,
+            changes: Vec::new(),
+            remote_url: Some("https://studio.example/demo/song".into()),
+            is_busy: false,
+            error_msg: None,
+            notice_msg: None,
+        }
+    }
+
+    #[test]
+    fn collaborate_window_draws_balanced_empty_and_populated_states() {
+        let dir = std::env::var_os("PROWAVE_UI_PNG_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        for (name, populated) in [
+            ("shot_collaborate_empty.png", false),
+            ("shot_collaborate_populated.png", true),
+        ] {
+            let mut p = Project::empty();
+            let mut s = UiState::new();
+            s.collaborate_enabled = true;
+            let mut worker = prowave_vcs::VcsWorker::new(std::env::temp_dir());
+            worker.latest_state = state(if populated {
+                vec![
+                    CommitInfo {
+                        hash: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678".into(),
+                        short_hash: "a1b2c3d".into(),
+                        author: "Demo".into(),
+                        timestamp: 1_760_000_000,
+                        message: "Mix balance and vocal comp pass".into(),
+                    },
+                    CommitInfo {
+                        hash: "b2c3d4e5f60718293a4b5c6d7e8f90123456789a".into(),
+                        short_hash: "b2c3d4e".into(),
+                        author: "Demo".into(),
+                        timestamp: 1_759_900_000,
+                        message: "First arrangement with drum pattern".into(),
+                    },
+                ]
+            } else {
+                Vec::new()
+            });
+            s.collaborate_worker = Some(worker);
+            let path = Path::new("/tmp/Demo Song.douri");
+            let out = dir.join(name);
+            crate::ui_test::render_png(
+                920.0,
+                620.0,
+                1.0,
+                crate::theme::CHROME_BG,
+                |ui| {
+                    egui::CentralPanel::default()
+                        .frame(
+                            egui::Frame::NONE
+                                .fill(crate::theme::CHROME_BG)
+                                .inner_margin(1),
+                        )
+                        .show(ui, |ui| {
+                            egui::Frame::new()
+                                .corner_radius(CornerRadius::same(10))
+                                .fill(crate::theme::CHROME_BG)
+                                .stroke(Stroke::new(1.0, crate::theme::BORDER))
+                                .inner_margin(16.0)
+                                .show(ui, |ui| {
+                                    render_window_chrome(ui, &mut s);
+                                    ui.add_space(8.0);
+                                    ui.separator();
+                                    ui.add_space(12.0);
+                                    render_active(
+                                        ui,
+                                        &mut p,
+                                        &mut s,
+                                        Some(path),
+                                        crate::theme::CARD_BG,
+                                        Stroke::new(1.0, crate::theme::BORDER),
+                                    );
+                                });
+                        });
+                },
+                &out,
+            )
+            .unwrap();
+            assert!(std::fs::metadata(&out).unwrap().len() > 8_000, "{name}");
+        }
     }
 }

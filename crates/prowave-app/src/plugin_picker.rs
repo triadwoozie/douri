@@ -154,6 +154,14 @@ fn scrolled<R>(ui: &mut Ui, add_rows: impl FnOnce(&mut Ui) -> R) -> R {
         .inner
 }
 
+/// Keyboard state of one picker popup, kept in egui's temporary data so it lives only as
+/// long as the popup does.
+#[derive(Clone, Copy, Default)]
+struct PickerNav {
+    last_frame: Option<u64>,
+    highlight: usize,
+}
+
 /// Draws the picker into `ui` and returns the choice, if the user made one. `search` is kept
 /// by the caller so the field survives the frames the menu is open.
 pub fn show(ui: &mut Ui, search: &mut String, master: bool) -> Option<Pick> {
@@ -162,14 +170,56 @@ pub fn show(ui: &mut Ui, search: &mut String, master: bool) -> Option<Pick> {
     let catalog = crate::hosted_plugins::catalog_effects();
     ui.set_min_width(196.0);
     ui.set_max_width(210.0);
-    ui.add_sized(
+
+    // Focus the Search box once, on the frame the popup opens: asking every frame would
+    // take focus back from the list whenever the user clicks a row or presses Escape.
+    let frame = ui.ctx().cumulative_frame_nr();
+    let nav_id = ui.scope_id().with("picker_nav");
+    let mut nav: PickerNav = ui.data(|d| d.get_temp(nav_id).unwrap_or_default());
+    let opening = nav.last_frame != Some(frame.saturating_sub(1)) && nav.last_frame != Some(frame);
+    if opening {
+        nav.highlight = 0;
+    }
+    nav.last_frame = Some(frame);
+
+    // Take the navigation keys before the text field sees them: a single-line TextEdit
+    // consumes Enter as its return key and uses Up/Down to move the caret.
+    let search_id = ui.scope_id().with("picker_search");
+    let focused = ui.memory(|m| m.has_focus(search_id));
+    let (down, up, enter, escape) = if focused {
+        ui.input_mut(|i| {
+            (
+                i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+            )
+        })
+    } else {
+        (false, false, false, false)
+    };
+    if escape {
+        ui.memory_mut(|m| m.surrender_focus(search_id));
+        ui.close();
+        ui.data_mut(|d| d.insert_temp(nav_id, nav));
+        return None;
+    }
+    let search_resp = ui.add_sized(
         egui::vec2(ui.available_width(), 26.0),
         egui::TextEdit::singleline(search)
+            .id(search_id)
             .hint_text(tr("Search"))
             .align(egui::Align2::LEFT_CENTER)
             .margin(egui::Margin::symmetric(8, 5))
             .desired_width(f32::INFINITY),
     );
+    if opening {
+        search_resp.request_focus();
+    }
+    if search_resp.changed() {
+        nav.highlight = 0;
+    }
+
     ui.add_space(3.0);
     let mut picked = None;
     let kinds = FxKind::ALL
@@ -195,54 +245,78 @@ pub fn show(ui: &mut Ui, search: &mut String, master: bool) -> Option<Pick> {
         }
         hosted_menus(ui, &catalog, &mut picked);
     } else {
-        let mut any = false;
         let hidden = crate::plugins::hidden();
         let ratings = crate::plugin_ratings::ratings();
         // Every match is listed, in a list that scrolls: a bundle of hundreds of plug-ins
         // must not hide the ones past the first few.
-        let mut shown = 0usize;
-        scrolled(ui, |ui| {
-            for kind in kinds {
-                if !hidden.hides(&crate::plugins::builtin_fx_id(kind), "Dori")
-                    && matches(kind, search)
-                {
-                    any = true;
-                    shown += 1;
-                    if ui.button(crate::fx_ui::effect_name(kind)).clicked() {
-                        picked = Some(Pick::Effect(kind));
-                    }
-                }
+        let mut entries: Vec<(Pick, String, Option<String>)> = Vec::new();
+        for kind in kinds {
+            if !hidden.hides(&crate::plugins::builtin_fx_id(kind), "Dori") && matches(kind, search)
+            {
+                entries.push((
+                    Pick::Effect(kind),
+                    crate::fx_ui::effect_name(kind).to_string(),
+                    None,
+                ));
             }
-            for info in catalog.iter().filter(|info| {
-                !hidden.hides(&info.id, &info.vendor)
-                    && crate::plugin_ratings::matches(
-                        search,
-                        &info.name,
-                        &info.vendor,
-                        ratings.of(&info.id, None),
-                    )
-            }) {
-                any = true;
-                shown += 1;
-                let rated = ratings.of(&info.id, None);
-                let (shown_name, _) = crate::plugin_ratings::shown(&info.name, &info.vendor, rated);
-                let label = format!("{shown_name} ({})", info.format.name());
-                let mut resp = ui.button(label);
-                if let Some(r) = rated.filter(|r| !r.why.is_empty()) {
-                    resp = resp.on_hover_text(&r.why);
+        }
+        for info in catalog.iter().filter(|info| {
+            !hidden.hides(&info.id, &info.vendor)
+                && crate::plugin_ratings::matches(
+                    search,
+                    &info.name,
+                    &info.vendor,
+                    ratings.of(&info.id, None),
+                )
+        }) {
+            let rated = ratings.of(&info.id, None);
+            let (shown_name, _) = crate::plugin_ratings::shown(&info.name, &info.vendor, rated);
+            let label = format!("{shown_name} ({})", info.format.name());
+            let why = rated.filter(|r| !r.why.is_empty()).map(|r| r.why.clone());
+            entries.push((Pick::Hosted(info.clone()), label, why));
+        }
+        let count = entries.len();
+        let delta = isize::from(down) - isize::from(up);
+        nav.highlight = nav
+            .highlight
+            .saturating_add_signed(delta)
+            .min(count.saturating_sub(1));
+        let moved = delta != 0 || search_resp.changed();
+        if enter {
+            if let Some((pick, _, _)) = entries.get(nav.highlight.min(count.saturating_sub(1))) {
+                picked = Some(pick.clone());
+            }
+        }
+        let mut clicked_idx = None;
+        scrolled(ui, |ui| {
+            for (idx, (pick, label, tip)) in entries.iter().enumerate() {
+                let resp = ui.add(egui::Button::selectable(idx == nav.highlight, label));
+                let resp = match tip {
+                    Some(why) => resp.on_hover_text(why),
+                    None => resp,
+                };
+                if idx == nav.highlight && moved {
+                    resp.scroll_to_me(None);
                 }
                 if resp.clicked() {
-                    picked = Some(Pick::Hosted(info.clone()));
+                    clicked_idx = Some(idx);
                 }
             }
         });
-        if any {
+        if let Some(idx) = clicked_idx {
+            picked = entries.get(idx).map(|(pick, _, _)| pick.clone());
+        }
+        if count > 0 {
             ui.add_space(2.0);
-            ui.weak(crate::i18n::trf("{} matches", &[&shown]));
+            ui.weak(crate::i18n::trf("{} matches", &[&count]));
         } else {
             ui.weak(tr("No plug-ins match"));
         }
     }
+    if picked.is_some() {
+        ui.memory_mut(|m| m.surrender_focus(search_id));
+    }
+    ui.data_mut(|d| d.insert_temp(nav_id, nav));
     picked
 }
 
@@ -412,6 +486,90 @@ mod tests {
             height = ui.cursor().top() - before;
         });
         assert!(height < 120.0, "three rows take {height} points");
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn opening_the_picker_focuses_search_and_keys_navigate_results() {
+        use crate::ui_test::Harness;
+        let mut h = Harness::new(400.0, 600.0);
+        let mut search = String::new();
+        let mut picked = None;
+        let mut shown = 0u32;
+        let frame =
+            |ui: &mut Ui, search: &mut String, picked: &mut Option<Pick>, shown: &mut u32| {
+                let slot = ui.interact(
+                    egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(120.0, 20.0)),
+                    egui::Id::new("picker_slot"),
+                    egui::Sense::click(),
+                );
+                popup(&slot).show(|ui| {
+                    *shown += 1;
+                    if let Some(found) = show(ui, search, false) {
+                        *picked = Some(found);
+                    }
+                });
+            };
+        h.click(egui::pos2(60.0, 30.0), |ui| {
+            frame(ui, &mut search, &mut picked, &mut shown)
+        });
+        h.settle(|ui| frame(ui, &mut search, &mut picked, &mut shown));
+        assert!(shown > 0, "the picker opened");
+        // The Search box took focus on the opening frame, so typing goes straight into it.
+        h.frame(vec![egui::Event::Text("channel".into())], |ui| {
+            frame(ui, &mut search, &mut picked, &mut shown)
+        });
+        assert_eq!(search, "channel");
+        h.key(egui::Key::Enter, |ui| {
+            frame(ui, &mut search, &mut picked, &mut shown)
+        });
+        assert_eq!(picked, Some(Pick::Effect(FxKind::ChannelEq)));
+
+        // Escape closes the menu and gives up focus.
+        let mut search = String::new();
+        let mut picked = None;
+        let mut shown = 0u32;
+        let mut h = Harness::new(400.0, 600.0);
+        h.click(egui::pos2(60.0, 30.0), |ui| {
+            frame(ui, &mut search, &mut picked, &mut shown)
+        });
+        h.settle(|ui| frame(ui, &mut search, &mut picked, &mut shown));
+        h.key(egui::Key::Escape, |ui| {
+            frame(ui, &mut search, &mut picked, &mut shown)
+        });
+        shown = 0;
+        h.settle(|ui| frame(ui, &mut search, &mut picked, &mut shown));
+        assert_eq!(shown, 0, "Escape closed the picker");
+    }
+
+    #[test]
+    fn audio_fx_insert_menu_screenshot() {
+        let Some(dir) = std::env::var_os("PROWAVE_UI_PNG_DIR") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("shot_plugin_picker.png");
+        let mut search = String::from("comp");
+        crate::ui_test::render_png(
+            420.0,
+            520.0,
+            1.0,
+            theme::CANVAS_BG,
+            |ui| {
+                let slot = ui.interact(
+                    egui::Rect::from_min_size(egui::pos2(16.0, 16.0), egui::vec2(120.0, 22.0)),
+                    ui.make_persistent_id("picker_shot_slot"),
+                    egui::Sense::click(),
+                );
+                popup(&slot).open(true).show(|ui| {
+                    let _ = show(ui, &mut search, false);
+                });
+            },
+            &out,
+        )
+        .unwrap();
+        assert!(std::fs::metadata(&out).unwrap().len() > 5_000);
     }
 
     #[test]

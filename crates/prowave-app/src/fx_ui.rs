@@ -131,6 +131,12 @@ fn window_width(kind: FxKind) -> f32 {
     }
 }
 
+/// The smallest floating Channel EQ window that still fits all 8 band buttons, the mode
+/// buttons, the master gain fader, the full 20 Hz-20 kHz graph and the 8 band cards.
+pub(crate) fn channel_eq_min_window_size() -> egui::Vec2 {
+    egui::vec2(744.0, 520.0)
+}
+
 /// Draws the effect window for the insert the Mixer opened, if any.
 pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState, meters: &Meters) {
     if let Some(ti) = s.mixer.inst_window {
@@ -310,7 +316,16 @@ fn native_window(
     let window =
         // Tall enough for the faceplate and knob rack on standard desktop viewports;
         // window_place::floating clamps smaller viewports, where the window scrolls instead.
-        crate::window_place::floating(ctx, window, vec2(width + 26.0, 640.0), vec2(270.0, 170.0));
+        if edited.kind == FxKind::ChannelEq {
+            crate::window_place::floating_no_hscroll(
+                ctx,
+                window,
+                vec2(width + 26.0, 640.0),
+                channel_eq_min_window_size(),
+            )
+        } else {
+            crate::window_place::floating(ctx, window, vec2(width + 26.0, 640.0), vec2(270.0, 170.0))
+        };
     let window = if paired {
         window.max_width(width + 26.0)
     } else {
@@ -325,10 +340,14 @@ fn native_window(
             egui::Frame::NONE
                 .inner_margin(egui::Margin::symmetric(12, 10))
                 .show(ui, |ui| {
-                    let face_width = if matches!(edited.kind, FxKind::Amp | FxKind::GuitarBoard) {
-                        ui.available_width().clamp(220.0, width)
-                    } else {
-                        width
+                    let face_width = match edited.kind {
+                        FxKind::Amp | FxKind::GuitarBoard => {
+                            ui.available_width().clamp(220.0, width)
+                        }
+                        // The Channel EQ face reflows to the window width so nothing clips
+                        // or scrolls sideways when the window is resized.
+                        FxKind::ChannelEq => ui.available_width(),
+                        _ => width,
                     };
                     ui.set_width(face_width);
                     if edited.kind == FxKind::ChannelEq {
@@ -3170,7 +3189,7 @@ pub(crate) fn render_channel_eq_editor(
                 egui::Button::new(RichText::new(proc_label).size(10.0))
                     .fill(Color32::from_rgb(0x25, 0x26, 0x2b))
                     .stroke(Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x40)))
-                    .min_size(vec2(76.0, ctrl_btn_h)),
+                    .min_size(vec2(80.0, ctrl_btn_h)),
             );
             egui::Popup::menu(&proc_resp).show(|ui| {
                 for (idx, name) in PROCESSING_MODES.iter().enumerate() {
@@ -3196,7 +3215,7 @@ pub(crate) fn render_channel_eq_editor(
                 egui::Button::new(RichText::new(ana_label).size(10.0))
                     .fill(Color32::from_rgb(0x25, 0x26, 0x2b))
                     .stroke(Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x40)))
-                    .min_size(vec2(90.0, ctrl_btn_h)),
+                    .min_size(vec2(96.0, ctrl_btn_h)),
             );
             egui::Popup::menu(&ana_resp).show(|ui| {
                 for (idx, name) in ANALYZER_MODES.iter().enumerate() {
@@ -3260,7 +3279,7 @@ pub(crate) fn render_channel_eq_editor(
                         Color32::from_rgb(0x25, 0x26, 0x2b)
                     })
                     .stroke(Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x40)))
-                    .min_size(vec2(64.0, ctrl_btn_h)),
+                    .min_size(vec2(68.0, ctrl_btn_h)),
                 )
                 .clicked()
             {
@@ -3350,6 +3369,9 @@ pub(crate) fn render_channel_eq_editor(
                     });
             });
             ui.horizontal_wrapped(|ui| {
+                // Long names ("Dynamic Low Shelf") are wider than a knob cell; space the row
+                // so neighbouring labels never touch.
+                ui.spacing_mut().item_spacing.x = 16.0;
                 for param in eq_idx::DYNAMIC..=eq_idx::DYNAMIC_THRESHOLD {
                     knob(ui, insert, edits, param);
                 }
@@ -3365,19 +3387,30 @@ pub(crate) fn render_channel_eq_editor(
     let full_w = ui.available_width();
     let fader_w = 42.0;
     let graph_w = (full_w - fader_w - 8.0).max(100.0);
+    // The graph takes whatever height the window leaves after the pinned strips and the
+    // bottom band cards, shrinking to a readable minimum at compact heights and growing
+    // to fill a tall window (including when the Dynamic EQ panel is open).
+    let viewport_bottom = ui.clip_rect().bottom();
+    let cursor_top = ui.cursor().top();
+    let reserved_h = matrix_h + gap_v * 2.0 + 4.0;
+    let avail_graph_h = (viewport_bottom - cursor_top - reserved_h).max(0.0);
     let graph_h = if compact {
-        (ui.available_height() - matrix_h - gap_v * 2.0 - 4.0).clamp(72.0, 210.0)
-    } else if narrow {
-        178.0
+        avail_graph_h.clamp(72.0, 210.0)
     } else {
-        210.0
+        avail_graph_h.clamp(96.0, 1200.0)
     };
 
     let node_ids = ui.scope_id().with("eq_node");
     ui.horizontal(|ui| {
-        // Log Frequency Plot Rect
+        ui.spacing_mut().item_spacing.x = 8.0;
+        // Log Frequency Plot Rect (with a left gutter for the draggable dB scale)
         let (plot_rect, _) = ui.allocate_exact_size(vec2(graph_w, graph_h), Sense::hover());
         let g = ui.painter().with_clip_rect(plot_rect);
+        let axis_w = 34.0;
+        let plot = Rect::from_min_max(
+            pos2(plot_rect.left() + axis_w, plot_rect.top()),
+            plot_rect.max,
+        );
 
         g.rect_filled(plot_rect, CornerRadius::same(6), theme::CANVAS_BG);
         g.rect_stroke(
@@ -3386,71 +3419,107 @@ pub(crate) fn render_channel_eq_editor(
             theme::BORDER_STROKE,
             StrokeKind::Inside,
         );
+        g.line_segment(
+            [plot.left_top(), plot.left_bottom()],
+            Stroke::new(1.0, theme::GRID_LINE),
+        );
 
-        let x_of = |hz: f32| {
-            plot_rect.left() + (hz.clamp(20.0, 20000.0) / 20.0).log10() / 3.0 * plot_rect.width()
-        };
-        let hz_of = |x: f32| {
-            20.0 * 10.0f32.powf(((x - plot_rect.left()) / plot_rect.width()).clamp(0.0, 1.0) * 3.0)
-        };
+        // The dB scale axis can be dragged to offset the displayed dB range; double-click
+        // recentres it on 0 dB.
+        let db_id = ui.scope_id().with("eq_db_center");
+        let mut db_center: f32 = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(db_id, || 0.0));
+        let axis_rect = Rect::from_min_max(plot_rect.min, pos2(plot.left(), plot_rect.bottom()));
+        let axis_resp = ui.interact(
+            axis_rect,
+            ui.scope_id().with("eq_db_axis"),
+            Sense::click_and_drag(),
+        );
+        if axis_resp.hovered() || axis_resp.dragged() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+        }
+        if axis_resp.double_clicked() {
+            db_center = 0.0;
+            ui.data_mut(|d| d.insert_temp(db_id, db_center));
+        }
+        if axis_resp.dragged() {
+            let dy = axis_resp.drag_delta().y;
+            db_center = (db_center + dy / (plot.height().max(1.0) * 0.5) * 24.0).clamp(-48.0, 48.0);
+            ui.data_mut(|d| d.insert_temp(db_id, db_center));
+        }
+        let _ = axis_resp.on_hover_text(tr(
+            "Drag the dB scale to shift the range; double-click to reset",
+        ));
+
+        let db_span_half = 24.0f32;
+        let x_of =
+            |hz: f32| plot.left() + (hz.clamp(20.0, 20000.0) / 20.0).log10() / 3.0 * plot.width();
+        let hz_of =
+            |x: f32| 20.0 * 10.0f32.powf(((x - plot.left()) / plot.width()).clamp(0.0, 1.0) * 3.0);
         let y_of = |db: f32| {
-            plot_rect.center().y - (db.clamp(-24.0, 24.0) / 24.0) * (plot_rect.height() * 0.5)
+            let t = ((db - db_center) / db_span_half).clamp(-1.0, 1.0);
+            plot.center().y - t * (plot.height() * 0.5)
         };
-        let db_of = |y: f32| -((y - plot_rect.center().y) / (plot_rect.height() * 0.5)) * 24.0;
+        let db_of =
+            |y: f32| db_center - ((y - plot.center().y) / (plot.height() * 0.5)) * db_span_half;
 
-        // Vertical Frequency Grid Lines
+        // Vertical Frequency Grid Lines (full 20 Hz - 20 kHz span)
         let grid_freqs = [
-            50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0,
+            20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0,
         ];
+        let sparse = plot.width() < 420.0;
         for f in grid_freqs {
             let x = x_of(f);
             g.line_segment(
-                [pos2(x, plot_rect.top()), pos2(x, plot_rect.bottom())],
+                [pos2(x, plot.top()), pos2(x, plot.bottom())],
                 Stroke::new(1.0, theme::GRID_LINE),
             );
+            if sparse && !matches!(f, 20.0 | 100.0 | 1000.0 | 10000.0 | 20000.0) {
+                continue;
+            }
             let lbl = if f >= 1000.0 {
                 format!("{:.0}k", f / 1000.0)
             } else {
                 format!("{:.0}", f)
             };
-            g.text(
-                pos2(x, plot_rect.bottom() - 6.0),
-                Align2::CENTER_BOTTOM,
-                lbl,
-                FontId::monospace(8.5),
-                theme::TEXT_MUTED,
-            );
+            let (anchor, at) = if f <= 20.0 {
+                (Align2::LEFT_BOTTOM, pos2(x + 3.0, plot.bottom() - 6.0))
+            } else if f >= 20000.0 {
+                (Align2::RIGHT_BOTTOM, pos2(x - 3.0, plot.bottom() - 6.0))
+            } else {
+                (Align2::CENTER_BOTTOM, pos2(x, plot.bottom() - 6.0))
+            };
+            g.text(at, anchor, lbl, FontId::monospace(8.5), theme::TEXT_MUTED);
         }
 
-        // Horizontal dB Grid Lines
-        for db in [-18.0, -12.0, -6.0, 0.0, 6.0, 12.0, 18.0] {
+        // Horizontal dB Grid Lines: fewer lines when the plot is compact so labels never crowd.
+        let db_step = if plot.height() < 110.0 { 12.0 } else { 6.0 };
+        let db_lo = db_center - db_span_half;
+        let db_hi = db_center + db_span_half;
+        let mut db = (db_lo / db_step).ceil() * db_step;
+        while db <= db_hi + 0.001 {
             let y = y_of(db);
-            let stroke_grid = if db == 0.0 {
+            let stroke_grid = if db.abs() < 0.01 {
                 theme::BORDER_STROKE
             } else {
                 Stroke::new(1.0, theme::GRID_LINE)
             };
-            g.line_segment(
-                [pos2(plot_rect.left(), y), pos2(plot_rect.right(), y)],
-                stroke_grid,
-            );
-            if db != 0.0 {
+            g.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], stroke_grid);
+            if y > plot.top() + 5.0 && y < plot.bottom() - 5.0 {
+                let label = if db.abs() < 0.01 {
+                    "0 dB".to_string()
+                } else {
+                    format!("{:+.0}", db)
+                };
                 g.text(
                     pos2(plot_rect.left() + 4.0, y),
                     Align2::LEFT_CENTER,
-                    format!("{:+.0}", db),
+                    label,
                     FontId::monospace(8.0),
                     theme::TEXT_MUTED,
                 );
             }
+            db += db_step;
         }
-        g.text(
-            pos2(plot_rect.left() + 4.0, y_of(0.0)),
-            Align2::LEFT_CENTER,
-            "0 dB",
-            FontId::monospace(8.0),
-            theme::TEXT_MUTED,
-        );
 
         // Q-Bandwidth Highlight for Selected Band
         if selected_band < EQ_BANDS_META.len() {
@@ -3467,10 +3536,8 @@ pub(crate) fn render_channel_eq_editor(
                     let bw_ratio = 1.0 + 0.35 / q;
                     let x_lo = x_of(f0 / bw_ratio);
                     let x_hi = x_of(f0 * bw_ratio);
-                    let bw_rect = Rect::from_min_max(
-                        pos2(x_lo, plot_rect.top()),
-                        pos2(x_hi, plot_rect.bottom()),
-                    );
+                    let bw_rect =
+                        Rect::from_min_max(pos2(x_lo, plot.top()), pos2(x_hi, plot.bottom()));
                     g.rect_filled(bw_rect, 0.0, meta.color.gamma_multiply(0.07));
                 }
             }
@@ -3484,8 +3551,8 @@ pub(crate) fn render_channel_eq_editor(
                 .map(|(i, &level)| {
                     let t = i as f32 / (measured.len() - 1) as f32;
                     pos2(
-                        egui::lerp(plot_rect.x_range(), t),
-                        plot_rect.bottom() - plot_rect.height() * level,
+                        egui::lerp(plot.x_range(), t),
+                        plot.bottom() - plot.height() * level,
                     )
                 })
                 .collect();
@@ -3503,10 +3570,10 @@ pub(crate) fn render_channel_eq_editor(
                 let tilt = 1.0 - frac * 0.5;
                 let mag =
                     (input_level * tilt * (1.0 + 0.3 * (b as f32 * 1.7).sin())).clamp(0.0, 1.0);
-                let h = mag * (plot_rect.height() * 0.7);
+                let h = mag * (plot.height() * 0.7);
                 let bar_rect = Rect::from_min_max(
-                    pos2(x - 2.0, plot_rect.bottom() - h),
-                    pos2(x + 2.0, plot_rect.bottom()),
+                    pos2(x - 2.0, plot.bottom() - h),
+                    pos2(x + 2.0, plot.bottom()),
                 );
                 g.rect_filled(bar_rect, 1.0, theme::accent().gamma_multiply(0.16));
             }
@@ -3526,9 +3593,10 @@ pub(crate) fn render_channel_eq_editor(
 
         // Curve polygon fill
         if let (Some(first), Some(last)) = (pts.first(), pts.last()) {
+            let base_y = y_of(0.0).clamp(plot.top(), plot.bottom());
             let mut shape = pts.clone();
-            shape.push(pos2(last.x, y_of(0.0)));
-            shape.push(pos2(first.x, y_of(0.0)));
+            shape.push(pos2(last.x, base_y));
+            shape.push(pos2(first.x, base_y));
             let fill_col = if insert.bypass {
                 theme::TEXT_MUTED.gamma_multiply(0.07)
             } else {
@@ -3556,8 +3624,8 @@ pub(crate) fn render_channel_eq_editor(
             let handle_r = Rect::from_center_size(node_center, vec2(18.0, 18.0));
 
             let id = node_ids.with(i);
-            let handle_resp =
-                ui.interact(handle_r.intersect(plot_rect), id, Sense::click_and_drag());
+            let handle_rect = handle_r.intersect(plot);
+            let handle_resp = ui.interact(handle_rect, id, Sense::click_and_drag());
 
             if handle_resp.hovered() || handle_resp.dragged() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
@@ -3774,7 +3842,7 @@ pub(crate) fn render_channel_eq_editor(
     // Bottom 8-Column Parameter Matrix
     // -------------------------------------------------------------
     let matrix_w = ui.available_width();
-    let col_w = (matrix_w / 8.0).floor();
+    let col_w = ((matrix_w - 4.0) / 8.0).floor().max(56.0);
 
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
@@ -6100,6 +6168,99 @@ mod tests {
         assert!(edits
             .iter()
             .any(|edit| edit.param == eq_idx::HPF_SLOPE && edit.ended));
+    }
+
+    #[test]
+    fn channel_eq_min_size_fits_all_bands_and_scales_its_plot() {
+        let min = channel_eq_min_window_size();
+        // 8 band cards of 56 points plus gaps and margins, and enough height for the
+        // toolbar, graph, and bottom parameter strip.
+        assert!(min.x >= 8.0 * 56.0 + 7.0 * 4.0 + 16.0, "{}", min.x);
+        assert!(min.y >= 480.0);
+        let dir = std::env::var_os("PROWAVE_UI_PNG_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        for (name, w, h, dynamic) in [
+            ("shot_channel_eq_compact.png", 820.0, 520.0, false),
+            ("shot_channel_eq_tall.png", 980.0, 860.0, false),
+            ("shot_channel_eq_dynamic.png", 980.0, 900.0, true),
+        ] {
+            let mut insert = Insert::new(FxKind::ChannelEq);
+            for (i, on) in [
+                eq_idx::HPF_ON,
+                eq_idx::LOW_SHELF_ON,
+                eq_idx::LOW_MID_ON,
+                eq_idx::MID_ON,
+                eq_idx::HIGH_MID_ON,
+                eq_idx::UPPER_MID_ON,
+                eq_idx::HIGH_SHELF_ON,
+                eq_idx::LPF_ON,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                insert.params[on] = 1.0;
+                let gain_idx = [
+                    0,
+                    eq_idx::LOW_SHELF_GAIN,
+                    eq_idx::LOW_MID_GAIN,
+                    eq_idx::MID_GAIN,
+                    eq_idx::HIGH_MID_GAIN,
+                    eq_idx::UPPER_MID_GAIN,
+                    eq_idx::HIGH_SHELF_GAIN,
+                    0,
+                ][i];
+                if gain_idx != 0 {
+                    insert.params[gain_idx] = [-3.0, 4.0, -5.0, 3.0, -4.0, 2.0][i.min(5)];
+                }
+            }
+            let mut edits = Vec::new();
+            let out = dir.join(name);
+            crate::ui_test::render_png(
+                w,
+                h,
+                1.0,
+                WIN_BG,
+                |ui| {
+                    egui::CentralPanel::default()
+                        .frame(
+                            egui::Frame::NONE
+                                .fill(WIN_BG)
+                                .inner_margin(egui::Margin::same(8)),
+                        )
+                        .show(ui, |ui| {
+                            if dynamic {
+                                // CollapsingHeader::show wraps its content in a child `ui.vertical`,
+                                // so its persistent id lives under one more "child" salt.
+                                let id = ui
+                                    .scope_id()
+                                    .with(egui::IdSalt::new("child"))
+                                    .with(egui::IdSalt::new(tr("Dynamic EQ")));
+                                let mut state =
+                                    egui::collapsing_header::CollapsingState::load_with_default_open(
+                                        ui.ctx(),
+                                        id,
+                                        false,
+                                    );
+                                state.set_open(true);
+                                state.store(ui.ctx());
+                            }
+                            render_channel_eq_editor(
+                                ui,
+                                &mut insert,
+                                None,
+                                0,
+                                0.0,
+                                &mut edits,
+                                false,
+                            );
+                        });
+                },
+                &out,
+            )
+            .unwrap();
+            assert!(std::fs::metadata(&out).unwrap().len() > 5_000, "{name}");
+        }
     }
 
     #[test]

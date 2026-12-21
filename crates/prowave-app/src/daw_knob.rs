@@ -404,17 +404,28 @@ fn draw_impl(
     } else {
         cfg.label.to_ascii_uppercase()
     };
-    g.text(
-        pos2(cell.center().x, center.y - radius - 14.0),
-        Align2::CENTER_CENTER,
+    let title_color = if resp.hovered() || resp.dragged() {
+        crate::theme::ON_DARK
+    } else {
+        crate::theme::TEXT
+    };
+    let mut title_job = egui::text::LayoutJob::single_section(
         title,
-        FontId::proportional(CAPTION_PT),
-        if resp.hovered() || resp.dragged() {
-            crate::theme::ON_DARK
-        } else {
-            crate::theme::TEXT
+        egui::TextFormat {
+            font_id: FontId::proportional(CAPTION_PT),
+            color: title_color,
+            ..Default::default()
         },
     );
+    title_job.wrap = egui::text::TextWrapping::truncate_at_width((cell.width() - 4.0).max(8.0));
+    title_job.wrap.overflow_character = Some('…');
+    let title_galley = g.layout_job(title_job);
+    let title_pos = pos2(
+        cell.center().x - title_galley.size().x / 2.0,
+        center.y - radius - 14.0 - title_galley.size().y / 2.0,
+    );
+    let title_clip = g.with_clip_rect(cell.intersect(g.clip_rect()));
+    title_clip.galley(title_pos, title_galley, title_color);
 
     paint_daw_knob(
         g,

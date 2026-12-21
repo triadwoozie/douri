@@ -2767,6 +2767,12 @@ impl eframe::App for App {
         // Notes on tracks past the engine's limit are silent, like the rest of those tracks.
         // A rejected event stays queued (with everything after it, to keep On/Off order)
         // and is retried next frame, so a Note Off is never lost.
+        // Step Sequencer previews release when their gate ends or the editor is not drawn.
+        self.ui.steps.release_stale(
+            &mut self.ui.audition,
+            ctx.input(|i| i.time),
+            ctx.cumulative_frame_nr(),
+        );
         if let Some(sync) = self.sync.as_mut() {
             let mut sent = 0;
             for ev in &self.ui.audition {
