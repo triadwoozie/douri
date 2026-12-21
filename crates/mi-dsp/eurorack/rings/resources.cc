@@ -37,11 +37,13 @@ namespace rings {
 
 
 const int16_t* lookup_table_int16_table[] = {
+  nullptr,
 };
 
 
 
 const uint32_t* lookup_table_uint32_table[] = {
+  nullptr,
 };
 
 const float lut_sine[] = {
