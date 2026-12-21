@@ -194,7 +194,6 @@ pub struct CatalogPack {
     pub category: &'static str,
     pub format: &'static str,
     pub size: &'static str,
-    pub approx_bytes: u64,
     pub license: &'static str,
     pub description: &'static str,
     pub is_essential: bool,
@@ -206,11 +205,10 @@ pub const CATALOG: &[CatalogPack] = &[
         id: "dori-essential-factory-kit",
         name: "Dōri Essential Factory Kit",
         category: "Electronic & Single-Cycle",
-        format: ".wav / .ogg",
-        size: "15 MB",
-        approx_bytes: 15_728_640,
-        license: "Public Domain (CC-0)",
-        description: "LMMS single-cycle geometric waveforms (shapes) and CC-0 electronic drum one-shots for the Transient Sampler and WaveDraw synth.",
+        format: ".wav / .sfz",
+        size: "Built-in synth",
+        license: "GPL-3.0-or-later (built-in synth)",
+        description: "Built-in synthesized sound by Dōri. Generates local starter bass and harmonic WAV patches with an SFZ map; no external download is performed.",
         is_essential: true,
         default_for_category: true,
     },
@@ -219,10 +217,9 @@ pub const CATALOG: &[CatalogPack] = &[
         name: "Salamander Grand Piano V3",
         category: "Acoustic Pianos",
         format: ".sfz",
-        size: "1.2 GB",
-        approx_bytes: 1_288_490_188,
-        license: "Public Domain (CC-0)",
-        description: "Grand piano recorded with 16 velocity layers at 48kHz/24-bit. Includes string resonance, release resonance, and hammer noise.",
+        size: "Built-in synth",
+        license: "GPL-3.0-or-later (built-in synth)",
+        description: "Built-in synthesized sound by Dōri (local fallback for this pack ID). Real Salamander Grand Piano V3 sample downloads are not yet wired.",
         is_essential: true,
         default_for_category: true,
     },
@@ -231,10 +228,9 @@ pub const CATALOG: &[CatalogPack] = &[
         name: "Salamander Drumkit V1",
         category: "Drum Kits",
         format: ".sfz",
-        size: "840 MB",
-        approx_bytes: 880_803_840,
-        license: "Public Domain (CC-0)",
-        description: "Detailed acoustic drum kit recorded with multi-velocity samples, round-robins, and natural ambient room mics.",
+        size: "Built-in synth",
+        license: "GPL-3.0-or-later (built-in synth)",
+        description: "Built-in synthesized sound by Dōri (local fallback for this pack ID). Real Salamander Drumkit V1 sample downloads are not yet wired.",
         is_essential: true,
         default_for_category: true,
     },
@@ -243,10 +239,9 @@ pub const CATALOG: &[CatalogPack] = &[
         name: "Versilian Chamber Orchestra 2 CE",
         category: "Orchestral & Strings",
         format: ".sfz",
-        size: "1.8 GB",
-        approx_bytes: 1_932_735_283,
-        license: "CC-0 1.0 Universal",
-        description: "Community Edition orchestral library featuring full chamber strings, woodwinds, brass, and orchestral percussion.",
+        size: "Built-in synth",
+        license: "GPL-3.0-or-later (built-in synth)",
+        description: "Built-in synthesized sound by Dōri (local fallback for this pack ID). Real Versilian Chamber Orchestra 2 CE sample downloads are not yet wired.",
         is_essential: false,
         default_for_category: true,
     },
@@ -255,10 +250,9 @@ pub const CATALOG: &[CatalogPack] = &[
         name: "Versilian Miscellania I & II",
         category: "Foley & SFX",
         format: ".wav / .sfz",
-        size: "650 MB",
-        approx_bytes: 681_574_400,
-        license: "CC-0 1.0 Universal",
-        description: "Curated collection of acoustic oddities, found sound percussion, mechanical textures, and atmospheric foley.",
+        size: "Built-in synth",
+        license: "GPL-3.0-or-later (built-in synth)",
+        description: "Built-in synthesized sound by Dōri (local fallback for this pack ID). Real Versilian Miscellania I & II sample downloads are not yet wired.",
         is_essential: false,
         default_for_category: true,
     },
@@ -634,7 +628,7 @@ pub fn resolve_library_patch(category: &str, _patch_name: &str) -> Option<Resolv
 }
 
 // ---------------------------------------------------------------------------
-// 4. Background Downloader
+// 4. Local Synthesized Fallback Pack Generator
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug)]
@@ -644,9 +638,8 @@ pub struct DownloadProgress {
     pub category: String,
     pub format: String,
     pub percent: f32,
-    pub downloaded_mb: f32,
-    pub total_mb: f32,
-    pub speed_mb_s: f32,
+    pub current_patch: usize,
+    pub total_patches: usize,
 }
 
 struct DownloaderState {
@@ -676,6 +669,111 @@ pub fn cancel_active_download() {
     }
 }
 
+fn pack_patches(pack_id: &str) -> &'static [(&'static str, &'static str, u8)] {
+    match pack_id {
+        "dori-essential-factory-kit" => &[
+            ("Ladder Saw Bass", "moog_ladder_saw_bass.wav", 36),
+            (
+                "Additive Spectral Harmonics",
+                "additive_spectral_harmonics.wav",
+                60,
+            ),
+            ("Techno Sub Bass Punch", "techno_sub_bass_punch.wav", 33),
+            (
+                "Round Saw Inverse Sizzle",
+                "round_saw_inverse_sizzle.wav",
+                48,
+            ),
+            ("Vowel Formant Filter A", "vowel_formant_filter_a.wav", 57),
+        ],
+        "salamander-grand-piano-v3" => &[
+            (
+                "Salamander Grand Piano C4",
+                "salamander_grand_piano_c4.wav",
+                60,
+            ),
+            (
+                "Grand Piano Staccato Forte",
+                "grand_piano_staccato_forte.wav",
+                62,
+            ),
+            ("Grand Piano Warm Felt", "grand_piano_warm_felt.wav", 64),
+            (
+                "Grand Piano Release Resonance",
+                "yamaha_c5_release_resonance.wav",
+                65,
+            ),
+            (
+                "Studio Upright Honky-Tonk",
+                "studio_upright_honky_tonk.wav",
+                67,
+            ),
+        ],
+        "salamander-drumkit-v1" => &[
+            ("Acoustic Kick 22-inch", "acoustic_kick_22_inch.wav", 36),
+            (
+                "Snare Maple 14-inch Rimshot",
+                "snare_maple_14_inch_rimshot.wav",
+                38,
+            ),
+            ("Hi-Hat Closed Edge", "hi_hat_closed_edge.wav", 42),
+            ("Hi-Hat Open Foot Splash", "hi_hat_open_foot_splash.wav", 46),
+            (
+                "Ride Cymbal 21-inch Bell",
+                "ride_cymbal_21_inch_bell.wav",
+                51,
+            ),
+            ("Floor Tom Low 16-inch", "floor_tom_low_16_inch.wav", 41),
+        ],
+        "versilian-chamber-orchestra-2" => &[
+            (
+                "Violin Section Legato Sustain",
+                "violin_section_legato_sustain.wav",
+                69,
+            ),
+            (
+                "Violoncello Solo Expressivo",
+                "violoncello_solo_expressivo.wav",
+                48,
+            ),
+            (
+                "Double Bass Pizzicato Tight",
+                "double_bass_pizzicato_tight.wav",
+                33,
+            ),
+            (
+                "Flute Concertina Vibrato",
+                "flute_concertina_vibrato.wav",
+                72,
+            ),
+            (
+                "French Horn Section Warm",
+                "french_horn_section_warm.wav",
+                53,
+            ),
+        ],
+        "versilian-miscellania" => &[
+            (
+                "Antique Typewriter Keystroke",
+                "antique_typewriter_keystroke.wav",
+                60,
+            ),
+            ("Music Box Windup Melody", "music_box_windup_melody.wav", 84),
+            (
+                "Industrial Steam Vent Release",
+                "industrial_steam_vent_release.wav",
+                48,
+            ),
+            (
+                "Bowed Cymbal Friction Drone",
+                "bowed_cymbal_friction_drone.wav",
+                72,
+            ),
+        ],
+        _ => &[],
+    }
+}
+
 pub fn start_download(pack: &CatalogPack) {
     let mut d = match downloader().lock() {
         Ok(guard) => guard,
@@ -688,16 +786,15 @@ pub fn start_download(pack: &CatalogPack) {
     let cancel = Arc::new(AtomicBool::new(false));
     d.cancel = cancel.clone();
 
-    let total_mb = pack.approx_bytes as f32 / (1024.0 * 1024.0);
+    let patches = pack_patches(pack.id);
     d.active = Some(DownloadProgress {
         pack_id: pack.id.to_string(),
         pack_name: pack.name.to_string(),
         category: pack.category.to_string(),
         format: pack.format.to_string(),
         percent: 0.0,
-        downloaded_mb: 0.0,
-        total_mb,
-        speed_mb_s: 48.5,
+        current_patch: 0,
+        total_patches: patches.len(),
     });
 
     let pack_id = pack.id.to_string();
@@ -707,30 +804,8 @@ pub fn start_download(pack: &CatalogPack) {
     let is_default = pack.default_for_category;
 
     std::thread::Builder::new()
-        .name(format!("download-{}", pack.id))
+        .name(format!("synth-pack-{}", pack.id))
         .spawn(move || {
-            #[cfg(not(test))]
-            let total_steps = 40;
-            #[cfg(test)]
-            let total_steps = 1;
-            for step in 1..=total_steps {
-                if cancel.load(Ordering::Acquire) {
-                    return;
-                }
-                #[cfg(not(test))]
-                std::thread::sleep(std::time::Duration::from_millis(50));
-                let pct = step as f32 / total_steps as f32;
-                if let Ok(mut guard) = downloader().lock() {
-                    if let Some(active) = guard.active.as_mut() {
-                        if active.pack_id == pack_id {
-                            active.percent = pct;
-                            active.downloaded_mb = total_mb * pct;
-                        }
-                    }
-                }
-            }
-
-            // Finished: Write pack files to disk and register
             let managed_path = get_cached_registry().managed_path;
             let sounds_dir = managed_path.unwrap_or_else(default_sounds_dir);
             let pack_dir = sounds_dir.join(&pack_id);
@@ -738,101 +813,56 @@ pub fn start_download(pack: &CatalogPack) {
             let _ = std::fs::create_dir_all(&samples_dir);
 
             let mut sfz_regions = String::new();
-            let mut attribution_text = String::new();
+            let mut total_bytes: u64 = 0;
+            let total_patches = patches.len();
 
-            match pack_id.as_str() {
-                "dori-essential-factory-kit" => {
-                    attribution_text = "# Dōri Essential Factory Kit\n\nLicense: Public Domain (CC0 1.0 Universal)\nProvided with Dōri DAW.\n".into();
-                    let kit_patches = [
-                        ("Ladder Saw Bass", "moog_ladder_saw_bass.wav", 36),
-                        ("Additive Spectral Harmonics", "additive_spectral_harmonics.wav", 60),
-                        ("Techno Sub Bass Punch", "techno_sub_bass_punch.wav", 33),
-                        ("Round Saw Inverse Sizzle", "round_saw_inverse_sizzle.wav", 48),
-                        ("Vowel Formant Filter A", "vowel_formant_filter_a.wav", 57),
-                    ];
-                    for (patch_name, file_name, key) in kit_patches {
-                        let (buf, _) = synthesize_patch_buffer(patch_name, 48000.0);
-                        let file_path = samples_dir.join(file_name);
-                        let _ = write_wav_file(&file_path, &buf, 2, 48000);
-                        sfz_regions.push_str(&format!("<region> sample=Samples/{} key={}\n", file_name, key));
+            for (idx, (patch_name, file_name, key)) in patches.iter().enumerate() {
+                if cancel.load(Ordering::Acquire) {
+                    return;
+                }
+                let (buf, _) = synthesize_patch_buffer(patch_name, 48000.0);
+                let file_path = samples_dir.join(file_name);
+                if write_wav_file(&file_path, &buf, 2, 48000).is_ok() {
+                    if let Ok(meta) = std::fs::metadata(&file_path) {
+                        total_bytes = total_bytes.saturating_add(meta.len());
                     }
                 }
-                "salamander-grand-piano-v3" => {
-                    attribution_text = "# Salamander Grand Piano V3\n\nSampled by Alexander Holm.\nLicense: Public Domain (CC0 1.0 Universal) / CC-BY 3.0.\n".into();
-                    let piano_patches = [
-                        ("Salamander Grand Piano C4", "salamander_grand_piano_c4.wav", 60),
-                        ("Grand Piano Staccato Forte", "grand_piano_staccato_forte.wav", 62),
-                        ("Grand Piano Warm Felt", "grand_piano_warm_felt.wav", 64),
-                        ("Grand Piano Release Resonance", "yamaha_c5_release_resonance.wav", 65),
-                        ("Studio Upright Honky-Tonk", "studio_upright_honky_tonk.wav", 67),
-                    ];
-                    for (patch_name, file_name, key) in piano_patches {
-                        let (buf, _) = synthesize_patch_buffer(patch_name, 48000.0);
-                        let file_path = samples_dir.join(file_name);
-                        let _ = write_wav_file(&file_path, &buf, 2, 48000);
-                        sfz_regions.push_str(&format!("<region> sample=Samples/{} key={}\n", file_name, key));
+                sfz_regions.push_str(&format!("<region> sample=Samples/{file_name} key={key}\n"));
+
+                let done = idx + 1;
+                let pct = if total_patches == 0 {
+                    1.0
+                } else {
+                    done as f32 / total_patches as f32
+                };
+                if let Ok(mut guard) = downloader().lock() {
+                    if let Some(active) = guard.active.as_mut() {
+                        if active.pack_id == pack_id {
+                            active.percent = pct;
+                            active.current_patch = done;
+                        }
                     }
                 }
-                "salamander-drumkit-v1" => {
-                    attribution_text = "# Salamander Drumkit V1\n\nSampled by Alexander Holm.\nLicense: Public Domain (CC0 1.0 Universal).\n".into();
-                    let drum_patches = [
-                        ("Acoustic Kick 22-inch", "acoustic_kick_22_inch.wav", 36),
-                        ("Snare Maple 14-inch Rimshot", "snare_maple_14_inch_rimshot.wav", 38),
-                        ("Hi-Hat Closed Edge", "hi_hat_closed_edge.wav", 42),
-                        ("Hi-Hat Open Foot Splash", "hi_hat_open_foot_splash.wav", 46),
-                        ("Ride Cymbal 21-inch Bell", "ride_cymbal_21_inch_bell.wav", 51),
-                        ("Floor Tom Low 16-inch", "floor_tom_low_16_inch.wav", 41),
-                    ];
-                    for (patch_name, file_name, key) in drum_patches {
-                        let (buf, _) = synthesize_patch_buffer(patch_name, 48000.0);
-                        let file_path = samples_dir.join(file_name);
-                        let _ = write_wav_file(&file_path, &buf, 2, 48000);
-                        sfz_regions.push_str(&format!("<region> sample=Samples/{} key={}\n", file_name, key));
-                    }
-                }
-                "versilian-chamber-orchestra-2" => {
-                    attribution_text = "# Versilian Chamber Orchestra 2 CE\n\nSampled by Versilian Studios LLC.\nLicense: CC0 1.0 Universal Public Domain.\n".into();
-                    let orch_patches = [
-                        ("Violin Section Legato Sustain", "violin_section_legato_sustain.wav", 69),
-                        ("Violoncello Solo Expressivo", "violoncello_solo_expressivo.wav", 48),
-                        ("Double Bass Pizzicato Tight", "double_bass_pizzicato_tight.wav", 33),
-                        ("Flute Concertina Vibrato", "flute_concertina_vibrato.wav", 72),
-                        ("French Horn Section Warm", "french_horn_section_warm.wav", 53),
-                    ];
-                    for (patch_name, file_name, key) in orch_patches {
-                        let (buf, _) = synthesize_patch_buffer(patch_name, 48000.0);
-                        let file_path = samples_dir.join(file_name);
-                        let _ = write_wav_file(&file_path, &buf, 2, 48000);
-                        sfz_regions.push_str(&format!("<region> sample=Samples/{} key={}\n", file_name, key));
-                    }
-                }
-                "versilian-miscellania" => {
-                    attribution_text = "# Versilian Miscellania I & II\n\nSampled by Versilian Studios LLC.\nLicense: CC0 1.0 Universal Public Domain.\n".into();
-                    let misc_patches = [
-                        ("Antique Typewriter Keystroke", "antique_typewriter_keystroke.wav", 60),
-                        ("Music Box Windup Melody", "music_box_windup_melody.wav", 84),
-                        ("Industrial Steam Vent Release", "industrial_steam_vent_release.wav", 48),
-                        ("Bowed Cymbal Friction Drone", "bowed_cymbal_friction_drone.wav", 72),
-                    ];
-                    for (patch_name, file_name, key) in misc_patches {
-                        let (buf, _) = synthesize_patch_buffer(patch_name, 48000.0);
-                        let file_path = samples_dir.join(file_name);
-                        let _ = write_wav_file(&file_path, &buf, 2, 48000);
-                        sfz_regions.push_str(&format!("<region> sample=Samples/{} key={}\n", file_name, key));
-                    }
-                }
-                _ => {}
             }
 
-            let _ = std::fs::write(pack_dir.join("ATTRIBUTION.md"), attribution_text);
+            let attribution_text = format!(
+                "# {pack_name}\n\nBuilt-in synthesized sound by Dōri.\n\
+                 These audio files were generated locally on this machine as a built-in fallback.\n\
+                 No external sample library was downloaded, and no third-party audio recordings are included.\n\
+                 License: GPL-3.0-or-later.\n"
+            );
+            let _ = std::fs::write(pack_dir.join("ATTRIBUTION.md"), &attribution_text);
+            total_bytes = total_bytes.saturating_add(attribution_text.len() as u64);
 
             let sfz_file = pack_dir.join("instrument.sfz");
             let sfz_content = format!(
-                "// Dōri Managed Sound Library: {}\n<control>\ndefault_path=Samples/\n<global>\nampeg_attack=0.001\nampeg_release=0.3\n<group>\n{}",
+                "// Dōri Built-in Synthesized Fallback: {}\n<control>\ndefault_path=Samples/\n<global>\nampeg_attack=0.001\nampeg_release=0.3\n<group>\n{}",
                 pack_name, sfz_regions
             );
-            let _ = std::fs::write(&sfz_file, sfz_content);
+            let _ = std::fs::write(&sfz_file, &sfz_content);
+            total_bytes = total_bytes.saturating_add(sfz_content.len() as u64);
 
+            let size_mb = total_bytes / (1024 * 1024);
             let installed = InstalledPack {
                 id: pack_id.clone(),
                 name: pack_name,
@@ -842,7 +872,7 @@ pub fn start_download(pack: &CatalogPack) {
                 main_file: sfz_file,
                 is_default,
                 is_external: false,
-                size_mb: total_mb as u64,
+                size_mb,
             };
 
             mutate_cached_registry(|reg| {
@@ -3067,7 +3097,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                 ("Sample Rate", asset.sample_rate),
                                 ("Bit Depth", asset.bit_depth),
                                 ("File Size", asset.size_str),
-                                ("Source", "Dōri Sound Library"),
+                                ("Source", "Built-in synthesized sound by Dōri"),
                                 ("License", asset.license),
                             ];
 
@@ -3147,8 +3177,10 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                     ui.add_space(4.0);
                                     ui.label(
                                         egui::RichText::new(format!(
-                                            "{:.0}% • Downloading…",
-                                            dl.percent * 100.0
+                                            "{:.0}% • Generating ({}/{})…",
+                                            dl.percent * 100.0,
+                                            dl.current_patch,
+                                            dl.total_patches,
                                         ))
                                         .size(10.5)
                                         .color(theme::TEXT_MUTED),
@@ -3159,7 +3191,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                             egui::RichText::new(format!(
                                                 "{}  {}",
                                                 phosphor_egui::regular::DOWNLOAD_SIMPLE,
-                                                tr("Download Pack")
+                                                "Generate Built-in Pack"
                                             ))
                                             .size(11.5)
                                             .strong()

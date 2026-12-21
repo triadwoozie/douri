@@ -119,9 +119,14 @@ fn main() {
     if let Ok(out) = std::env::var("OUT_DIR") {
         let _ = std::fs::write(PathBuf::from(out).join("douri.exe.manifest"), &text);
     }
-    // A missing resource compiler should not fail a build (a GNU build without windres, say),
-    // but it is worth saying so: it is exactly what a Defender report would be missing.
+    // Fail the build when Windows resource compilation fails so release binaries never ship
+    // without icon, VERSIONINFO, and asInvoker manifest. Developers on non-Windows hosts
+    // without a resource compiler may opt out explicitly with DOURI_ALLOW_MISSING_WINRES=1.
     if let Err(e) = res.compile() {
-        println!("cargo:warning=could not embed the Windows icon, version info and manifest: {e}");
+        if std::env::var("DOURI_ALLOW_MISSING_WINRES").as_deref() == Ok("1") {
+            println!("cargo:warning=DOURI_ALLOW_MISSING_WINRES=1; skipping failed Windows resource embedding: {e}");
+        } else {
+            panic!("failed to embed Windows icon, version info, and manifest: {e} (set DOURI_ALLOW_MISSING_WINRES=1 to bypass locally)");
+        }
     }
 }

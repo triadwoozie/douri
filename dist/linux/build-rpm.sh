@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
-version=${1:-0.1.0-alpha.7}
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$root"
+
+version=${1:-$(sed -n '/^\[workspace\.package\]/,/^\[/{s/^version = "\([^"]*\)"/\1/p;}' Cargo.toml | head -1)}
+if [ -z "$version" ]; then
+  echo "error: could not determine version (pass version as \$1 or set [workspace.package].version in Cargo.toml)" >&2
+  exit 1
+fi
 
 rpm_sources=$(mktemp -d)
 trap 'rm -rf "$rpm_sources"' EXIT

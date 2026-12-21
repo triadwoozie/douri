@@ -1,7 +1,7 @@
-#!/bin/bash
-# Pro Wave (Yuri's Version): free plug-in installer.
+#!/bin/sh
+# Dori (Pro Wave): free plug-in installer.
 #
-# Downloads each plug-in from its maker's own server and installs it.
+# Downloads each plug-in from its maker's own server over HTTPS and installs it.
 # Nothing here is re-hosted. Read it before you run it.
 #
 #   sh install-free-plugins.sh                 install everything it can fetch (asks first)
@@ -12,13 +12,18 @@
 #   --gui                                      no terminal: one macOS password dialog
 #   --yes                                      do not ask before starting
 #   --resolve                                  print id, download address, time found; install nothing
+#   --allow-unverified                         explicitly permit downloads without a pinned SHA-256
 #
-# Download addresses come from links.tsv on the Pro Wave site, which a job on the site's server
-# refreshes every hour from the makers' pages (the addresses only; the files stay with the makers).
-# Rows missing from it, older than 48 hours, or all of them when it cannot be read, are looked up
-# here on the makers' pages. PROWAVE_LINKS=off skips links.tsv; PROWAVE_LINKS=<address> reads another.
+# Download addresses come from links.tsv on the site, which a server job refreshes from the
+# makers' pages. Format: id<TAB>https_url<TAB>unix_timestamp<TAB>sha256_hex.
+# PROWAVE_LINKS=off skips links.tsv; PROWAVE_LINKS=<https://...> reads another manifest.
+# PROWAVE_LINKS overrides MUST still supply valid 64-hex SHA-256 hashes in column 4 (or via
+# PROWAVE_SHA256_MANIFEST, formatted as id<TAB>sha256_hex). Missing or mismatched hashes abort
+# and delete the downloaded temp file unless --allow-unverified is explicitly passed.
+# Only https:// URLs are allowed.
 #
-# Installers (.pkg) need the Mac password once. Loose plug-ins are copied to
+# Installers (.pkg) need the Mac password once (via sudo or macOS auth dialog), scoped strictly
+# to running the verified installer(s). Loose plug-ins are copied to
 # ~/Library/Audio/Plug-Ins (Components and VST3), no password.
 # What it installs is listed in ~/Library/Application Support/prowave-free-plugins/installed.tsv
 # for the uninstaller (uninstall-free-plugins.sh).
@@ -310,7 +315,8 @@ zero9-signal-switch	effect	Signal Switch	ZERO9	manual		https://zero9.uk/plugins/
 PROWAVE_CATALOG_END
 }
 
-KIND="$DEFAULT_KIND"; ONLY="$DEFAULT_ONLY"; LIST=0; DRY=0; GUI=0; YES=0; RESOLVE=0
+KIND="$DEFAULT_KIND"; ONLY="$DEFAULT_ONLY"; LIST=0; DRY=0; GUI=0; YES=0; RESOLVE=0; ALLOW_UNVERIFIED=0
+UNPACK_SEQ=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --list) LIST=1 ;;
@@ -318,9 +324,10 @@ while [ $# -gt 0 ]; do
     --gui) GUI=1; YES=1 ;;
     --yes) YES=1 ;;
     --resolve) RESOLVE=1; YES=1 ;;
-    --kind) shift; KIND="$1" ;;
-    --only) shift; ONLY="$1"; KIND="" ;;
-    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --allow-unverified) ALLOW_UNVERIFIED=1 ;;
+    --kind) shift; KIND="${1:-}" ;;
+    --only) shift; ONLY="${1:-}"; KIND="" ;;
+    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -349,8 +356,10 @@ fix() {
     f="\$d/\$1"
     [ -d "\$f" ] || continue
     u="\$(stat -f %u:%g "\$f")"
+    echo "WARNING: removing com.apple.quarantine from \$f"
     xattr -dr com.apple.quarantine "\$f" 2>/dev/null
     if ! codesign --verify --deep "\$f" >/dev/null 2>&1; then
+      echo "WARNING: applying ad-hoc codesign (-s -) to unsigned bundle \$f"
       codesign --force --deep -s - "\$f" >/dev/null 2>&1 && echo "signed \$f for this Mac"
     fi
     chown -R "\$u" "\$f" 2>/dev/null
@@ -391,26 +400,83 @@ fetch_page() {
   curl -fsSL --compressed --max-time 60 --retry 2 -A "$UA" -w '\n@@EFFECTIVE %{url_effective}\n' "$1" 2>/dev/null
 }
 
-# links.tsv: id, address, unix time found. Read once; a row counts when under 48 hours old.
+# links.tsv: id, https_url, unix time found, optional pinned sha256 (64 hex chars).
+# Read once; a row counts when under 48 hours old and uses https://.
 LINKS_URL="${PROWAVE_LINKS:-off}"
+SHA_MANIFEST="${PROWAVE_SHA256_MANIFEST:-}"
+is_https() {
+  case "$1" in
+    https://*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 load_links() {
   : > "$WORK/links.tsv"
   [ "$LINKS_URL" = off ] && return 0
-  curl -fsS --max-time 15 -A "$UA" "$LINKS_URL" -o "$WORK/links.tsv.new" 2>/dev/null &&
-    awk -F"$TAB" -v now="$(date +%s)" 'NF >= 3 && $2 ~ /^https?:\/\// && $3 ~ /^[0-9]+$/ && now - $3 < 172800 && now - $3 > -3600' "$WORK/links.tsv.new" > "$WORK/links.tsv"
+  if ! is_https "$LINKS_URL"; then
+    say "WARNING: ignoring non-HTTPS PROWAVE_LINKS URL: $LINKS_URL" >&2
+    return 0
+  fi
+  if curl -fsS --max-time 15 -A "$UA" "$LINKS_URL" -o "$WORK/links.tsv.new" 2>/dev/null; then
+    awk -F"$TAB" -v now="$(date +%s)" 'NF >= 3 && $2 ~ /^https:\/\// && $3 ~ /^[0-9]+$/ && now - $3 < 172800 && now - $3 > -3600' "$WORK/links.tsv.new" > "$WORK/links.tsv"
+  fi
   rm -f "$WORK/links.tsv.new"
 }
 cached_url() { awk -F"$TAB" -v i="$1" '$1 == i {print $2; exit}' "$WORK/links.tsv"; }
+cached_sha256() {
+  h="$(awk -F"$TAB" -v i="$1" '$1 == i && NF >= 4 {print tolower($4); exit}' "$WORK/links.tsv")"
+  if [ -z "$h" ] && [ -n "$SHA_MANIFEST" ] && [ -f "$SHA_MANIFEST" ]; then
+    h="$(awk -F"$TAB" -v i="$1" '$1 == i && NF >= 2 {print tolower($2); exit}' "$SHA_MANIFEST")"
+  fi
+  case "$h" in
+    [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f])
+      printf '%s' "$h" ;;
+    *) printf '' ;;
+  esac
+}
+verify_sha256() {
+  v_id="$1"; v_file="$2"
+  expected="$(cached_sha256 "$v_id")"
+  if [ -z "$expected" ]; then
+    if [ "$ALLOW_UNVERIFIED" = 1 ]; then
+      say "  WARNING: no pinned SHA-256 for $v_id; continuing because --allow-unverified was set" >&2
+      return 0
+    fi
+    rm -f "$v_file"
+    fail "$v_id" "missing pinned SHA-256 hash (refusing unverified download)"
+    return 1
+  fi
+  if ! command -v shasum >/dev/null 2>&1; then
+    rm -f "$v_file"
+    fail "$v_id" "shasum tool not available to verify SHA-256"
+    return 1
+  fi
+  actual="$(shasum -a 256 "$v_file" | awk '{print tolower($1)}')"
+  if [ "$actual" != "$expected" ]; then
+    rm -f "$v_file"
+    fail "$v_id" "SHA-256 mismatch (expected $expected, got $actual)"
+    return 1
+  fi
+  say "  SHA-256 verified ($actual)"
+  return 0
+}
 
-# resolve LINK against BASE (the page's final address)
+# resolve LINK against BASE (the page's final address); HTTPS only
 resolve() {
   link="$1"; base="$2"
   link="$(printf '%s' "$link" | sed -e 's/&amp;/\&/g' -e 's/ /%20/g')"
   case "$link" in
-    http://*|https://*) printf '%s' "$link" ;;
+    https://*) printf '%s' "$link" ;;
+    http://*) return 1 ;;
     //*) printf 'https:%s' "$link" ;;
-    /*) printf '%s%s' "$(printf '%s' "$base" | sed -E 's#^(https?://[^/]+).*#\1#')" "$link" ;;
-    *) printf '%s/%s' "$(printf '%s' "$base" | sed -E 's#[?\#].*$##; s#/[^/]*$##')" "$link" ;;
+    /*)
+      origin="$(printf '%s' "$base" | sed -E 's#^(https://[^/]+).*#\1#')"
+      is_https "$origin" || return 1
+      printf '%s%s' "$origin" "$link" ;;
+    *)
+      dir="$(printf '%s' "$base" | sed -E 's#[?\#].*$##; s#/[^/]*$##')"
+      is_https "$dir" || return 1
+      printf '%s/%s' "$dir" "$link" ;;
   esac
 }
 
@@ -470,13 +536,20 @@ scan() {
 unpack() {
   f="$1"; id="$2"; depth="$3"
   magic="$(head -c 4 "$f" 2>/dev/null)"
-  out="$WORK/$id.x$depth.$$.$RANDOM"
+  UNPACK_SEQ=$((UNPACK_SEQ + 1))
+  out="$WORK/$id.x$depth.$$.$UNPACK_SEQ"
   case "$magic" in
     xar!) printf '%s\n' "$f" >> "$WORK/$id.pkgs" ;;
     PK*)  mkdir -p "$out" && ditto -x -k "$f" "$out" 2>/dev/null && scan "$out" "$id" "$depth" ;;
     *)
-      mp="$WORK/$id.mnt$depth.$RANDOM"; mkdir -p "$mp"
-      if yes 2>/dev/null | hdiutil attach "$f" -nobrowse -readonly -noverify -noautoopen -mountpoint "$mp" >/dev/null 2>&1; then
+      mp="$WORK/$id.mnt$depth.$UNPACK_SEQ"; mkdir -p "$mp"
+      if [ "$GUI" = 1 ] || ( [ ! -t 0 ] && [ ! -r /dev/tty ] ); then
+        say "  cannot attach $(basename "$f"): interactive confirmation is required for disk image license prompts"
+        rmdir "$mp" 2>/dev/null
+        return 1
+      fi
+      say "  mounting $(basename "$f") interactively (user confirmation required for any license prompt)..."
+      if hdiutil attach "$f" -nobrowse -readonly -noautoopen -mountpoint "$mp" < /dev/tty; then
         printf '%s\n' "$mp" >> "$MOUNTS"
         mkdir -p "$out"
         # copy out so the image can be released straight away
@@ -506,9 +579,11 @@ copy_bundle() {
   rm -rf "$dest/$name.prowave-new"
   ditto "$b" "$dest/$name.prowave-new" || return 1
   rm -rf "$dest/$name" && mv "$dest/$name.prowave-new" "$dest/$name" || return 1
+  say "  WARNING: removing com.apple.quarantine from $dest/$name"
   xattr -dr com.apple.quarantine "$dest/$name" 2>/dev/null
   # Apple Silicon refuses unsigned code: sign for this Mac only when the maker did not
   if ! codesign --verify --deep "$dest/$name" >/dev/null 2>&1; then
+    say "  WARNING: applying ad-hoc codesign (-s -) to unsigned bundle $dest/$name"
     codesign --force --deep -s - "$dest/$name" >/dev/null 2>&1
   fi
   record "$id" file "$dest/$name"
@@ -565,6 +640,7 @@ while IFS="$US" read -r id kind name maker mode tag page desc src pat pick; do
   url="$(cached_url "$id")"
   [ -n "$url" ] || url="$(find_url "$src" "$pat" "$pick")"
   if [ -z "$url" ]; then fail "$id" "download link not found, get it from $page"; continue; fi
+  if ! is_https "$url"; then fail "$id" "refusing non-HTTPS download URL: $url"; continue; fi
   prev="$(awk -F"$TAB" -v u="$url" '$1 == u {print $2; exit}' "$SEEN")"
   if [ -n "$prev" ]; then
     # same installer as an earlier row (one installer, several plug-ins)
@@ -578,8 +654,12 @@ while IFS="$US" read -r id kind name maker mode tag page desc src pat pick; do
   printf '%s\t%s\n' "$url" "$id" >> "$SEEN"
   file="$WORK/$id.download"
   say "  $url"
-  if ! curl -fL --max-time 1800 --retry 2 -sS -A "$UA" -e "$page" -o "$file" "$url" 2>"$WORK/$id.err"; then
+  if ! curl -fL --proto '=https' --proto-redir '=https' --max-time 1800 --retry 2 -sS -A "$UA" -e "$page" -o "$file" "$url" 2>"$WORK/$id.err"; then
+    rm -f "$file"
     fail "$id" "download failed: $(tail -1 "$WORK/$id.err" | cut -c1-120)"; continue
+  fi
+  if ! verify_sha256 "$id" "$file"; then
+    continue
   fi
   : > "$WORK/$id.pkgs"; : > "$WORK/$id.bundles"
   unpack "$file" "$id" 0
@@ -590,7 +670,8 @@ while IFS="$US" read -r id kind name maker mode tag page desc src pat pick; do
       say "  installer: $(basename "$p")"
       printf 'installer -pkg %s -target / >/dev/null 2>&1 || r=1\n' "$(squote "$p")" >> "$ROOTSH"
       # the plug-in bundles this installer holds, for fix after it runs
-      ex="$WORK/$id.expand.$RANDOM"
+      UNPACK_SEQ=$((UNPACK_SEQ + 1))
+      ex="$WORK/$id.expand.$UNPACK_SEQ"
       if pkgutil --expand "$p" "$ex" >/dev/null 2>&1; then
         find "$ex" -name Bom -exec lsbom -s {} \; 2>/dev/null > "$WORK/$id.bom"
         grep -oE '[^/]+\.(component|vst3)(/|$)' "$WORK/$id.bom" | sed 's#/$##' >> "$WORK/$id.inst"
@@ -634,6 +715,7 @@ if [ -s "$PKGIDS" ]; then
       -e 'end run' -- "$ROOTSH" "$ROOTLOG" "Pro Wave wants to run $NPKG plug-in installer(s)." >/dev/null 2>"$WORK/osa.err" ||
       say "  $(cut -c1-160 "$WORK/osa.err")"
   else
+    say "WARNING: sudo will now execute $NPKG .pkg installer(s) as root (and clear quarantine / ad-hoc sign unsigned bundles)."
     say "Running $NPKG installer(s). Type the Mac password if asked."
     sudo /bin/sh "$ROOTSH" > "$ROOTLOG" 2>&1 < /dev/tty || true
   fi

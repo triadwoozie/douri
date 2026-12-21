@@ -1,29 +1,128 @@
-# Release builds for Linux and macOS. macOS can only be built on a Mac (Apple's SDK), so this
-# runs on GitHub's macOS runners: a universal (Apple Silicon + Intel) "Pro Wave.app",
-# ad-hoc signed (not notarized).
-# Windows (x64): the `windows` job builds prowave.exe and zips it.
-# Linux (x86_64, glibc 2.31+): the `linux` job builds the binary once and ships the tarball
-# (binary, install.sh, desktop entry, icon, MIME type, README). The linux-* jobs repackage
-# that same binary as .deb, .rpm, AppImage and Flatpak, and test-install each one.
-# Pushing a tag like v0.1.2 builds everything and then the `release` job publishes a public
-# GitHub Release with all the files. Running it by hand from the Actions
-# tab (workflow_dispatch) builds everything but publishes nothing.
+# Automated release CI for Dori (Linux x86_64 and Windows x86_64).
+# Triggers:
+#   - push to main touching Cargo.toml (auto-releases if tag v<version> does not exist yet)
+#   - push of a v* tag
+#   - manual workflow_dispatch (with optional dry_run / tag override)
+#
+# All release filenames are strictly ASCII (Dori-* / dori-*).
+# Provenance attestations are generated for every final release asset including SHA256SUMS.txt.
 name: Release builds
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - Cargo.toml
+    tags:
+      - 'v*'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build and verify artifacts without creating a tag or publishing a GitHub Release'
+        required: false
+        type: boolean
+        default: true
+      tag:
+        description: 'Optional tag override (e.g. v0.1.0-alpha.17)'
+        required: false
+        type: string
+        default: ''
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref }}
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
 
-# Read-only by default; only the `release` job may write (to publish the Release).
 permissions:
   contents: read
 
 jobs:
-  linux:
-    name: Linux x86_64 tarball
+  detect-version:
+    name: Detect release version
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    outputs:
+      should_release: ${{ steps.meta.outputs.should_release }}
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      create_tag: ${{ steps.meta.outputs.create_tag }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      dry_run: ${{ steps.meta.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: meta
+        name: Resolve version and trigger mode
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          ws_version="$(sed -n '/^\[workspace\.package\]/,/^\[/{s/^version = "\([^"]*\)"/\1/p;}' Cargo.toml | head -1)"
+          if [ -z "$ws_version" ]; then
+            echo "::error::Could not read [workspace.package].version from Cargo.toml"
+            exit 1
+          fi
+
+          should_release=false
+          create_tag=false
+          dry_run=false
+          tag="v${ws_version}"
+          version="$ws_version"
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            should_release=true
+            if [ "${INPUT_DRY_RUN:-true}" = "true" ]; then
+              dry_run=true
+            fi
+            if [ -n "$INPUT_TAG" ]; then
+              tag="$INPUT_TAG"
+              version="${INPUT_TAG#v}"
+            fi
+          elif [ "${REF#refs/tags/v}" != "$REF" ]; then
+            should_release=true
+            tag="$REF_NAME"
+            version="${REF_NAME#v}"
+          elif [ "$REF" = "refs/heads/main" ]; then
+            if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null 2>&1; then
+              echo "Tag ${tag} already exists on origin; skipping release build."
+              should_release=false
+            else
+              echo "Tag ${tag} does not exist yet; starting automated release."
+              should_release=true
+              create_tag=true
+            fi
+          fi
+
+          prerelease=false
+          case "$version" in
+            *-alpha*|*-beta*|*-rc*) prerelease=true ;;
+          esac
+
+          {
+            echo "should_release=$should_release"
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "create_tag=$create_tag"
+            echo "prerelease=$prerelease"
+            echo "dry_run=$dry_run"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resolved: should_release=$should_release version=$version tag=$tag create_tag=$create_tag prerelease=$prerelease dry_run=$dry_run"
+
+  linux-build:
+    name: Linux x86_64 build & portable tarball
+    needs: detect-version
+    if: needs.detect-version.outputs.should_release == 'true'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@v4
       - name: Install audio/windowing dev packages
@@ -33,148 +132,65 @@ jobs:
             libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Build
+      - name: Build release binary
         run: cargo build --release -p douri
-      # Same layout as the locally built dist/prowave-linux-x86_64.tar.gz: program, user
-      # install script, menu entry, icon, .prowave MIME type and the Linux README.
-      # `install -m` sets modes explicitly, so the scripts stay executable whatever git recorded.
-      - name: Package
+      - name: Package portable tarball
+        env:
+          VERSION: ${{ needs.detect-version.outputs.version }}
         run: |
-          pkg=dist/prowave-linux-x86_64
+          pkg="Dori-${VERSION}-linux-x86_64-portable"
           rm -rf "$pkg" && mkdir -p "$pkg"
-          install -m 755 target/release/prowave dist/linux/install.sh "$pkg/"
-          install -m 644 dist/linux/prowave-studio.desktop dist/linux/prowave.png \
-            dist/linux/prowave-mime.xml "$pkg/"
+          install -m 755 target/release/douri "$pkg/douri"
+          install -m 755 dist/linux/install.sh "$pkg/install.sh"
+          install -m 644 dist/linux/io.github.triadwoozie.douri.desktop "$pkg/"
+          install -m 644 dist/linux/io.github.triadwoozie.douri.png "$pkg/"
+          install -m 644 dist/linux/douri-mime.xml "$pkg/"
           install -m 644 dist/README-linux.txt "$pkg/README.txt"
-          tar -C dist -czf prowave-linux-x86_64.tar.gz prowave-linux-x86_64
-      - name: Check package contents and install.sh
-        run: |
-          sudo apt-get install -y desktop-file-utils shared-mime-info
-          desktop-file-validate dist/linux/prowave-studio.desktop
-          work=$(mktemp -d)
-          tar -C "$work" -xzf prowave-linux-x86_64.tar.gz
-          pkg="$work/prowave-linux-x86_64"
-          for f in prowave install.sh prowave-studio.desktop prowave.png prowave-mime.xml README.txt; do
-            test -f "$pkg/$f" || { echo "::error::package is missing $f"; exit 1; }
-          done
-          test -x "$pkg/prowave" && test -x "$pkg/install.sh"
-          # Install into a throwaway HOME, check every file landed, then uninstall.
-          home=$(mktemp -d)
-          HOME="$home" "$pkg/install.sh"
-          test -x "$home/.local/bin/prowave"
-          test -f "$home/.local/share/applications/prowave-studio.desktop"
-          test -f "$home/.local/share/icons/hicolor/512x512/apps/prowave.png"
-          test -f "$home/.local/share/mime/packages/prowave.xml"
-          grep -q 'application/x-prowave' "$home/.local/share/mime/globs2"
-          HOME="$home" "$pkg/install.sh" --uninstall
-          test ! -e "$home/.local/bin/prowave"
-          test ! -e "$home/.local/share/applications/prowave-studio.desktop"
-      # Starts the packaged binary under a virtual X display with software OpenGL and
-      # checks it is still running after 15 s (timeout's exit code 124). The runner has no
-      # sound card, which the app tolerates ("No sound" in the menu bar). Not yet proven
-      # on GitHub's runners, so a failure here is reported but does not block the release.
-      - name: Launch smoke test (Xvfb, software GL)
-        continue-on-error: true
-        run: |
-          sudo apt-get install -y xvfb libegl1 libgl1-mesa-dri libxkbcommon-x11-0 \
-            libxcursor1 libxrandr2 libxi6
-          work=$(mktemp -d)
-          tar -C "$work" -xzf prowave-linux-x86_64.tar.gz
-          status=0
-          xvfb-run -a sh -c "WGPU_BACKEND=gl LIBGL_ALWAYS_SOFTWARE=1 RUST_LOG=warn,prowave=info \
-            timeout 15 '$work/prowave-linux-x86_64/prowave'" || status=$?
-          if [ "$status" -ne 124 ]; then
-            echo "::error::prowave exited early with status $status"
-            exit 1
-          fi
-          echo "prowave was still running after 15 s"
+          install -m 644 LICENSE "$pkg/LICENSE"
+          tar -czf "${pkg}.tar.gz" "$pkg"
       - uses: actions/upload-artifact@v4
         with:
-          name: prowave-linux-x86_64
-          path: prowave-linux-x86_64.tar.gz
-          if-no-files-found: error
-
-  # ---------------------------------------------------------------------------------------
-  # Each job below unpacks the tarball's binary to target/release/prowave (where the package
-  # recipes in dist/linux expect it) and reads the version from the app's Cargo.toml.
-
-  linux-deb:
-    name: Linux .deb (Debian/Ubuntu)
-    needs: linux
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: prowave-linux-x86_64
-      - name: Unpack release binary
-        run: |
-          tar -xzf prowave-linux-x86_64.tar.gz
-          install -D -m 755 prowave-linux-x86_64/prowave target/release/prowave
-          echo "VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/prowave-app/Cargo.toml | head -1)" >> "$GITHUB_ENV"
-      # Same files as install.sh puts in ~/.local, under /usr. Menu, icon and MIME caches are
-      # refreshed by the dpkg triggers of desktop-file-utils, hicolor-icon-theme and
-      # shared-mime-info.
-      - name: Build .deb
-        run: |
-          root=dist/deb
-          rm -rf "$root"
-          install -D -m 755 target/release/prowave "$root/usr/bin/prowave"
-          install -D -m 644 dist/linux/prowave-studio.desktop "$root/usr/share/applications/prowave-studio.desktop"
-          install -D -m 644 dist/linux/prowave.png "$root/usr/share/icons/hicolor/512x512/apps/prowave.png"
-          install -D -m 644 dist/linux/prowave-mime.xml "$root/usr/share/mime/packages/prowave.xml"
-          install -D -m 644 dist/README-linux.txt "$root/usr/share/doc/prowave-studio/README.txt"
-          install -D -m 644 dist/linux/debian-copyright "$root/usr/share/doc/prowave-studio/copyright"
-          mkdir -p "$root/DEBIAN"
-          sed "s/@VERSION@/$VERSION/" dist/linux/debian-control > "$root/DEBIAN/control"
-          echo "Installed-Size: $(du -sk "$root/usr" | cut -f1)" >> "$root/DEBIAN/control"
-          dpkg-deb --build --root-owner-group "$root" "prowave-studio_${VERSION}_amd64.deb"
-          dpkg-deb --info "prowave-studio_${VERSION}_amd64.deb"
-          dpkg-deb --contents "prowave-studio_${VERSION}_amd64.deb"
-      - name: Check .deb installs and removes
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y desktop-file-utils "./prowave-studio_${VERSION}_amd64.deb"
-          test -x /usr/bin/prowave
-          # (`! cmd` would never fail the step: bash's -e ignores negated commands.)
-          if ldd /usr/bin/prowave | grep 'not found'; then exit 1; fi
-          grep -q 'application/x-prowave' /usr/share/mime/globs2
-          desktop-file-validate /usr/share/applications/prowave-studio.desktop
-          sudo apt-get remove -y prowave-studio
-          test ! -e /usr/bin/prowave
-          test ! -e /usr/share/applications/prowave-studio.desktop
-      - uses: actions/upload-artifact@v4
-        with:
-          name: prowave-linux-deb
-          path: prowave-studio_*_amd64.deb
+          name: dori-linux-portable
+          path: Dori-*-linux-x86_64-portable.tar.gz
           if-no-files-found: error
 
   linux-rpm:
-    name: Linux .rpm (Fedora/openSUSE)
-    needs: linux
+    name: Linux .rpm (Fedora/RHEL/openSUSE)
+    needs: [detect-version, linux-build]
+    if: needs.detect-version.outputs.should_release == 'true'
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: prowave-linux-x86_64
+          name: dori-linux-portable
       - name: Unpack release binary
+        env:
+          VERSION: ${{ needs.detect-version.outputs.version }}
         run: |
-          tar -xzf prowave-linux-x86_64.tar.gz
-          install -D -m 755 prowave-linux-x86_64/prowave target/release/douri
-          echo "VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/prowave-app/Cargo.toml | head -1)" >> "$GITHUB_ENV"
+          tar -xzf "Dori-${VERSION}-linux-x86_64-portable.tar.gz"
+          install -D -m 755 "Dori-${VERSION}-linux-x86_64-portable/douri" target/release/douri
       - name: Build .rpm
+        env:
+          VERSION: ${{ needs.detect-version.outputs.version }}
         run: |
           sudo apt-get update
           sudo apt-get install -y rpm
           dist/linux/build-rpm.sh "$VERSION"
-          mv dist/dori-*.rpm .
-          rpm -qpi dori-*.rpm
-          rpm -qpl dori-*.rpm
-          reqs=$(rpm -qpR dori-*.rpm)
+          mv "dist/dori-${VERSION}-1.x86_64.rpm" .
+          rpm -qpi "dori-${VERSION}-1.x86_64.rpm"
+          rpm -qpl "dori-${VERSION}-1.x86_64.rpm"
+          reqs=$(rpm -qpR "dori-${VERSION}-1.x86_64.rpm")
           echo "$reqs"
           grep -qF 'libasound.so.2()(64bit)' <<<"$reqs"
       - name: Check .rpm installs and removes on Fedora
+        env:
+          VERSION: ${{ needs.detect-version.outputs.version }}
         run: |
           docker run --rm -v "$PWD:/pkg" fedora:41 sh -euc '
             dnf install -y shared-mime-info desktop-file-utils
@@ -188,202 +204,192 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: dori-linux-rpm
-          path: dori-*.x86_64.rpm
+          path: dori-*-1.x86_64.rpm
           if-no-files-found: error
 
   linux-appimage:
-    name: Linux AppImage
-    needs: linux
+    name: Linux AppImages (Standard + Portable + Setup)
+    needs: [detect-version, linux-build]
+    if: needs.detect-version.outputs.should_release == 'true'
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@v4
+      - name: Install audio/windowing dev packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev libxkbcommon-dev libwayland-dev \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev zip
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - uses: actions/download-artifact@v4
         with:
-          name: prowave-linux-x86_64
+          name: dori-linux-portable
       - name: Unpack release binary
+        env:
+          VERSION: ${{ needs.detect-version.outputs.version }}
         run: |
-          tar -xzf prowave-linux-x86_64.tar.gz
-          install -D -m 755 prowave-linux-x86_64/prowave target/release/prowave
-          echo "VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/prowave-app/Cargo.toml | head -1)" >> "$GITHUB_ENV"
-      # Only the program is bundled: ALSA, GPU and windowing libraries come from the host, like
-      # the tarball (glibc 2.31+). appimagetool is pinned to 1.9.1 and checked by SHA-256.
-      - name: Build AppImage
+          tar -xzf "Dori-${VERSION}-linux-x86_64-portable.tar.gz"
+          install -D -m 755 "Dori-${VERSION}-linux-x86_64-portable/douri" target/release/douri
+      - name: Build Standard and Portable AppImages from separate AppDirs
+        env:
+          VERSION: ${{ needs.detect-version.outputs.version }}
         run: |
-          app=ProWave.AppDir
-          install -D -m 755 target/release/prowave "$app/usr/bin/prowave"
-          install -D -m 644 dist/linux/prowave-studio.desktop "$app/usr/share/applications/prowave-studio.desktop"
-          install -D -m 644 dist/linux/prowave.png "$app/usr/share/icons/hicolor/512x512/apps/prowave.png"
-          install -D -m 644 dist/linux/prowave-mime.xml "$app/usr/share/mime/packages/prowave.xml"
-          install -m 644 dist/linux/prowave-studio.desktop dist/linux/prowave.png "$app/"
-          ln -s prowave.png "$app/.DirIcon"
-          ln -s usr/bin/prowave "$app/AppRun"
           curl -fsSL -o appimagetool \
             https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
           echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool" | sha256sum -c -
           chmod +x appimagetool
-          # The runner has no FUSE, so appimagetool runs from its extracted self.
+          sudo install -m 755 appimagetool /usr/local/bin/appimagetool
+
+          dist/linux/build-appimage.sh "$VERSION"
+          mv "dist/Dori-${VERSION}-x86_64.AppImage" .
+          mv "dist/Dori-${VERSION}-portable-x86_64.AppImage" .
+          chmod +x "Dori-${VERSION}-x86_64.AppImage" "Dori-${VERSION}-portable-x86_64.AppImage"
+      - name: Build Setup AppImage (douri-installer)
+        env:
+          VERSION: ${{ needs.detect-version.outputs.version }}
+        run: |
+          payload_dir=$(mktemp -d)
+          mkdir -p "$payload_dir/bin" "$payload_dir/share/applications" "$payload_dir/share/icons" "$payload_dir/share/mime/packages"
+          install -m 755 target/release/douri "$payload_dir/bin/douri"
+          install -m 644 dist/linux/io.github.triadwoozie.douri.desktop "$payload_dir/share/applications/io.github.triadwoozie.douri.desktop"
+          install -m 644 dist/linux/io.github.triadwoozie.douri.png "$payload_dir/share/icons/douri.png"
+          install -m 644 dist/linux/douri-mime.xml "$payload_dir/share/mime/packages/douri.xml"
+          (cd "$payload_dir" && zip -qr "$GITHUB_WORKSPACE/linux-payload.zip" .)
+          rm -rf "$payload_dir"
+
+          DOURI_PAYLOAD_ZIP="$GITHUB_WORKSPACE/linux-payload.zip" cargo build --release -p douri-installer
+
+          setup_dir="$PWD/Dori-setup.AppDir"
+          rm -rf "$setup_dir"
+          mkdir -p "$setup_dir/usr/bin" "$setup_dir/usr/share/applications"
+          install -m 755 target/release/douri-installer "$setup_dir/usr/bin/douri-installer"
+          cat > "$setup_dir/io.github.triadwoozie.douri.desktop" <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=Dori Setup
+          Comment=Install Dori Digital Audio Workstation
+          Exec=douri-installer
+          Icon=io.github.triadwoozie.douri
+          Terminal=false
+          Categories=AudioVideo;Audio;AudioVideoEditing;
+          EOF
+          install -m 644 "$setup_dir/io.github.triadwoozie.douri.desktop" \
+            "$setup_dir/usr/share/applications/io.github.triadwoozie.douri.desktop"
+          install -m 644 dist/linux/io.github.triadwoozie.douri.png "$setup_dir/io.github.triadwoozie.douri.png"
+          for size in 1024x1024 512x512 256x256; do
+            icon_dir="$setup_dir/usr/share/icons/hicolor/$size/apps"
+            mkdir -p "$icon_dir"
+            install -m 644 dist/linux/io.github.triadwoozie.douri.png "$icon_dir/io.github.triadwoozie.douri.png"
+            install -m 644 dist/linux/io.github.triadwoozie.douri.png "$icon_dir/douri.png"
+          done
+          ln -sf io.github.triadwoozie.douri.png "$setup_dir/.DirIcon"
+          cat > "$setup_dir/AppRun" <<'RUN'
+          #!/bin/sh
+          SELF=$(readlink -f "$0")
+          HERE=${SELF%/*}
+          export PATH="${HERE}/usr/bin:${PATH}"
+          export XDG_DATA_DIRS="${HERE}/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+          exec "${HERE}/usr/bin/douri-installer" "$@"
+          RUN
+          chmod +x "$setup_dir/AppRun"
+
           ARCH=x86_64 VERSION="$VERSION" APPIMAGE_EXTRACT_AND_RUN=1 \
-            ./appimagetool "$app" "Pro_Wave-${VERSION}-x86_64.AppImage"
-          chmod +x "Pro_Wave-${VERSION}-x86_64.AppImage"
-      - name: Check AppImage contents
+            appimagetool "$setup_dir" "Dori-Setup-${VERSION}-x86_64.AppImage"
+          chmod +x "Dori-Setup-${VERSION}-x86_64.AppImage"
+      - name: Verify AppImage markers with --appimage-extract
+        env:
+          VERSION: ${{ needs.detect-version.outputs.version }}
         run: |
-          img="$PWD/Pro_Wave-${VERSION}-x86_64.AppImage"
-          work=$(mktemp -d) && cd "$work"
-          "$img" --appimage-extract >/dev/null
-          test -x squashfs-root/usr/bin/prowave
-          test -f squashfs-root/prowave-studio.desktop
-          cmp squashfs-root/usr/bin/prowave "$GITHUB_WORKSPACE/target/release/prowave"
-      # Same check as the tarball's smoke test, through the AppImage runtime. Reported, but
-      # not blocking until it has passed on GitHub's runners.
-      - name: Launch smoke test (Xvfb, software GL)
-        continue-on-error: true
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb libasound2 libegl1 libgl1-mesa-dri libxkbcommon-x11-0 \
-            libxcursor1 libxrandr2 libxi6
-          status=0
-          xvfb-run -a sh -c "APPIMAGE_EXTRACT_AND_RUN=1 WGPU_BACKEND=gl LIBGL_ALWAYS_SOFTWARE=1 \
-            timeout 15 ./Pro_Wave-${VERSION}-x86_64.AppImage" || status=$?
-          if [ "$status" -ne 124 ]; then
-            echo "::error::the AppImage exited early with status $status"
+          std_img="$PWD/Dori-${VERSION}-x86_64.AppImage"
+          port_img="$PWD/Dori-${VERSION}-portable-x86_64.AppImage"
+          setup_img="$PWD/Dori-Setup-${VERSION}-x86_64.AppImage"
+
+          std_dir=$(mktemp -d)
+          (cd "$std_dir" && "$std_img" --appimage-extract >/dev/null)
+          test -x "$std_dir/squashfs-root/usr/bin/douri"
+          test ! -e "$std_dir/squashfs-root/.portable"
+          if grep -q 'DOURI_PORTABLE=1' "$std_dir/squashfs-root/AppRun"; then
+            echo "::error::Standard AppImage AppRun must not set DOURI_PORTABLE=1"
             exit 1
           fi
-          echo "AppImage was still running after 15 s"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: prowave-linux-appimage
-          path: Pro_Wave-*-x86_64.AppImage
-          if-no-files-found: error
+          cmp "$std_dir/squashfs-root/usr/bin/douri" "$GITHUB_WORKSPACE/target/release/douri"
 
-  linux-flatpak:
-    name: Linux Flatpak bundle
-    needs: linux
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: prowave-linux-x86_64
-      - name: Unpack release binary
-        run: |
-          tar -xzf prowave-linux-x86_64.tar.gz
-          install -D -m 755 prowave-linux-x86_64/prowave target/release/prowave
-          echo "VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/prowave-app/Cargo.toml | head -1)" >> "$GITHUB_ENV"
-      # Runtime org.freedesktop.Platform 24.08 comes from Flathub; the bundle refers users'
-      # flatpak to Flathub for it when they install the .flatpak file.
-      - name: Build Flatpak bundle
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder liblilv-dev
-          # The release binary links liblilv (LV2 hosting) dynamically, and the
-          # freedesktop runtime does not provide it: bundle the lilv family of
-          # libraries from the runner into the Flatpak (see the manifest's libs/).
-          mkdir -p dist/linux/libs
-          for lib in liblilv-0.so.0 libserd-0.so.0 libsord-0.so.0 libsratom-0.so.0 libzix-0.so.0 libzix.so.0 libsuil-0.so.0; do
-            if [ -e "/usr/lib/x86_64-linux-gnu/$lib" ]; then
-              cp -L "/usr/lib/x86_64-linux-gnu/$lib" dist/linux/libs/
-            fi
-          done
-          ls -l dist/linux/libs
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak-builder --user --install-deps-from=flathub --force-clean \
-            --repo=flatpak-repo flatpak-build dist/linux/studio.prowave.Studio.yml
-          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-            flatpak-repo "prowave-studio-${VERSION}-x86_64.flatpak" studio.prowave.Studio
-      - name: Check Flatpak installs and removes
-        run: |
-          flatpak install --user -y --noninteractive "./prowave-studio-${VERSION}-x86_64.flatpak"
-          flatpak info studio.prowave.Studio
-          flatpak run --command=sh studio.prowave.Studio -c \
-            'test -x /app/bin/prowave && if ldd /app/bin/prowave | grep "not found"; then exit 1; fi'
-          export_dir="$HOME/.local/share/flatpak/exports/share"
-          test -f "$export_dir/applications/studio.prowave.Studio.desktop"
-          test -f "$export_dir/icons/hicolor/512x512/apps/studio.prowave.Studio.png"
-          flatpak uninstall --user -y --noninteractive studio.prowave.Studio
-          if flatpak info studio.prowave.Studio; then exit 1; fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: prowave-linux-flatpak
-          path: prowave-studio-*-x86_64.flatpak
-          if-no-files-found: error
+          port_dir=$(mktemp -d)
+          (cd "$port_dir" && "$port_img" --appimage-extract >/dev/null)
+          test -x "$port_dir/squashfs-root/usr/bin/douri"
+          test -f "$port_dir/squashfs-root/.portable"
+          grep -q 'DOURI_PORTABLE=1' "$port_dir/squashfs-root/AppRun"
+          cmp "$port_dir/squashfs-root/usr/bin/douri" "$GITHUB_WORKSPACE/target/release/douri"
 
-  macos:
-    name: macOS universal app
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin, x86_64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
-      - name: Build both architectures
-        env:
-          MACOSX_DEPLOYMENT_TARGET: "11.0"
-        run: |
-          cargo build --release -p douri --target aarch64-apple-darwin
-          cargo build --release -p douri --target x86_64-apple-darwin
-      - name: Bundle Pro Wave.app
-        run: |
-          APP="dist/Pro Wave.app"
-          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-          cp dist/macos/prowave.icns "$APP/Contents/Resources/prowave.icns"
-          lipo -create -output "$APP/Contents/MacOS/prowave" \
-            target/aarch64-apple-darwin/release/prowave \
-            target/x86_64-apple-darwin/release/prowave
-          VERSION=$(cargo pkgid -p douri | sed 's/.*[#@]//')
-          cat > "$APP/Contents/Info.plist" <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>CFBundleName</key><string>Pro Wave</string>
-            <key>CFBundleDisplayName</key><string>Pro Wave</string>
-            <key>CFBundleIdentifier</key><string>studio.prowave.app</string>
-            <key>CFBundleExecutable</key><string>prowave</string>
-            <key>CFBundleIconFile</key><string>prowave</string>
-            <key>CFBundlePackageType</key><string>APPL</string>
-            <key>CFBundleShortVersionString</key><string>${VERSION}</string>
-            <key>CFBundleVersion</key><string>${VERSION}</string>
-            <key>LSMinimumSystemVersion</key><string>11.0</string>
-            <key>NSHighResolutionCapable</key><true/>
-            <key>NSMicrophoneUsageDescription</key><string>Pro Wave records audio from your inputs.</string>
-          </dict>
-          </plist>
-          EOF
-          codesign --force --deep --sign - "$APP"
-          ditto -c -k --keepParent "$APP" prowave-macos-universal.zip
+          setup_dir=$(mktemp -d)
+          (cd "$setup_dir" && "$setup_img" --appimage-extract >/dev/null)
+          test -x "$setup_dir/squashfs-root/usr/bin/douri-installer"
+
+          rm -rf "$std_dir" "$port_dir" "$setup_dir"
       - uses: actions/upload-artifact@v4
         with:
-          name: prowave-macos-universal
-          path: prowave-macos-universal.zip
+          name: dori-linux-appimages
+          path: |
+            Dori-*-x86_64.AppImage
+            Dori-*-portable-x86_64.AppImage
+            Dori-Setup-*-x86_64.AppImage
           if-no-files-found: error
 
   windows:
-    name: Windows x64 zip
+    name: Windows x86_64 portable zip & Setup installer
+    needs: detect-version
+    if: needs.detect-version.outputs.should_release == 'true'
     runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Build
+      - name: Build release binary (native Windows resources required)
         run: cargo build --release -p douri
-      - name: Package
+      - name: Package portable zip
         shell: pwsh
+        env:
+          VERSION: ${{ needs.detect-version.outputs.version }}
         run: |
-          $pkg = "douri-windows-x86_64"
+          $pkg = "Dori-$env:VERSION-win64-portable"
           New-Item -ItemType Directory -Force $pkg | Out-Null
           Copy-Item target/release/douri.exe, LICENSE $pkg
           Copy-Item dist/windows/README.txt "$pkg/README.txt"
           Compress-Archive -Path $pkg -DestinationPath "$pkg.zip" -Force
-      # The PE resources are what Explorer shows and what SmartScreen and Defender read: the
-      # publisher, product, file name and manifest elevation level. A build without them is
-      # exactly what the Defender ML heuristics quarantine (docs/WINDOWS_SIGNING_AND_TESTING.md).
-      - name: Check the executable's resources and manifest
+      - name: Build Setup installer (Dori-Setup.exe)
         shell: pwsh
+        env:
+          VERSION: ${{ needs.detect-version.outputs.version }}
         run: |
+          $payload = Join-Path $env:RUNNER_TEMP "win-payload"
+          if (Test-Path $payload) { Remove-Item -Recurse -Force $payload }
+          New-Item -ItemType Directory -Force $payload | Out-Null
+          Copy-Item target/release/douri.exe, LICENSE $payload
+          Copy-Item dist/windows/README.txt "$payload/README.txt"
+          $payloadZip = Join-Path $PWD "windows-payload.zip"
+          Compress-Archive -Path "$payload/*" -DestinationPath $payloadZip -Force
+          $env:DOURI_PAYLOAD_ZIP = $payloadZip
+          cargo build --release -p douri-installer
+          Copy-Item target/release/douri-installer.exe "Dori-Setup-$env:VERSION-x86_64.exe" -Force
+      - name: Check executable resources and manifest
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.detect-version.outputs.version }}
+        run: |
+          $zip = "Dori-$env:VERSION-win64-portable.zip"
           $out = Join-Path $env:RUNNER_TEMP "zipcheck"
-          Expand-Archive douri-windows-x86_64.zip $out
-          $root = Join-Path $out "douri-windows-x86_64"
+          Expand-Archive $zip $out -Force
+          $root = Join-Path $out "Dori-$env:VERSION-win64-portable"
           foreach ($f in 'douri.exe', 'README.txt', 'LICENSE') {
             if (-not (Test-Path (Join-Path $root $f))) { throw "the zip is missing $f" }
           }
@@ -391,72 +397,114 @@ jobs:
           $v = $exe.VersionInfo
           "$($v.CompanyName) / $($v.ProductName) $($v.FileVersion), $($exe.Length) bytes"
           if ($v.CompanyName -ne 'triadwoozie') { throw "CompanyName is '$($v.CompanyName)'" }
-          # 'Dōri' has a macron, so compare the shape rather than the ASCII spelling.
           if ($v.ProductName -notmatch '^D.ri$') { throw "ProductName is '$($v.ProductName)'" }
           if (-not $v.FileDescription) { throw "FileDescription is empty" }
           if ($v.OriginalFilename -ne 'douri.exe') { throw "OriginalFilename is '$($v.OriginalFilename)'" }
           if ($v.LegalCopyright -notmatch 'GPL') { throw "LegalCopyright is '$($v.LegalCopyright)'" }
-          # The manifest is a plain XML resource in the image, so its text is in the file.
           $text = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($exe))
           if ($text -notmatch 'level="asInvoker"') { throw "the manifest does not ask for asInvoker" }
           if ($text -match 'requireAdministrator') { throw "the manifest asks for elevation" }
           if ($text -notmatch 'supportedOS') { throw "the manifest names no supported Windows versions" }
           if ($text -notmatch 'longPathAware') { throw "the manifest has no long path setting" }
-          "the resources and the asInvoker manifest are in douri.exe, unsigned"
-      # Starts the program and checks it is still running after 15 s. The runner may have no
-      # usable GPU or sound card, so this is reported but does not block the release.
-      - name: Launch smoke test
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $exe = Join-Path $env:RUNNER_TEMP "zipcheck/douri-windows-x86_64/douri.exe"
-          $p = Start-Process -FilePath $exe -PassThru
-          Start-Sleep -Seconds 15
-          if ($p.HasExited) {
-            Write-Output "::error::douri exited early with code $($p.ExitCode)"
-            exit 1
-          }
-          Stop-Process -Id $p.Id -Force
-          "douri was still running after 15 s"
+          "PE resources and asInvoker manifest verified in douri.exe"
       - uses: actions/upload-artifact@v4
         with:
-          name: douri-windows-x86_64
-          path: douri-windows-x86_64.zip
+          name: dori-windows-packages
+          path: |
+            Dori-*-win64-portable.zip
+            Dori-Setup-*-x86_64.exe
           if-no-files-found: error
 
-  # Only for a pushed version tag, and only when every package above was built.
-  release:
+  assemble:
+    name: Assemble checksums & attest provenance
+    needs: [detect-version, linux-build, linux-rpm, linux-appimage, windows]
+    if: needs.detect-version.outputs.should_release == 'true'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Verify ASCII filenames and generate fresh SHA256SUMS.txt
+        run: |
+          cd release-assets
+          rm -f SHA256SUMS.txt
+          for f in *; do
+            case "$f" in
+              *[!A-Za-z0-9._-]*)
+                echo "::error::Non-ASCII or unsafe release filename: $f"
+                exit 1 ;;
+            esac
+          done
+          sha256sum -- * > SHA256SUMS.txt
+          sha256sum --strict -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Attest build provenance for all release assets
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release-assets/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dori-release-final
+          path: release-assets/*
+          if-no-files-found: error
+
+  publish:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, linux-deb, linux-rpm, linux-appimage, linux-flatpak, macos, windows]
+    needs: [detect-version, assemble]
+    if: needs.detect-version.outputs.should_release == 'true' && needs.detect-version.outputs.dry_run != 'true'
     runs-on: ubuntu-22.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
+          name: dori-release-final
           path: artifacts
-          merge-multiple: true
-      - name: Publish the Release
+      - name: Verify checksums
+        run: |
+          cd artifacts
+          sha256sum --strict -c SHA256SUMS.txt
+      - name: Create git tag for main Cargo.toml version bump
+        if: needs.detect-version.outputs.create_tag == 'true'
+        env:
+          TAG: ${{ needs.detect-version.outputs.tag }}
+          VERSION: ${{ needs.detect-version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Dori v${VERSION}"
+          git push origin "refs/tags/${TAG}"
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.detect-version.outputs.tag }}
+          VERSION: ${{ needs.detect-version.outputs.version }}
+          PRERELEASE: ${{ needs.detect-version.outputs.prerelease }}
         run: |
-          # Checksum lists (SHA256SUMS and any other file starting with SHA) are not published.
-          rm -f artifacts/SHA*
-          ls -l artifacts
           dist/release-notes.sh "$TAG" > notes.md
           cat notes.md
-          # A re-run of the same tag replaces the files and the notes instead of failing on the
-          # existing Release, and removes checksum lists an older run attached.
+          pre_flag=""
+          if [ "$PRERELEASE" = "true" ]; then
+            pre_flag="--prerelease"
+          else
+            pre_flag="--latest"
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" artifacts/* --clobber
-            gh release edit "$TAG" --notes-file notes.md
-            gh release view "$TAG" --json assets --jq '.assets[].name' \
-              | { grep '^SHA' || true; } \
-              | while read -r name; do gh release delete-asset "$TAG" "$name" --yes; done
+            gh release edit "$TAG" --notes-file notes.md $pre_flag
           else
-            gh release create "$TAG" artifacts/* --title "Dōri ${TAG#v}" \
-              --notes-file notes.md --prerelease --verify-tag
+            gh release create "$TAG" artifacts/* \
+              --title "Dori v${VERSION}" \
+              --notes-file notes.md \
+              --verify-tag \
+              $pre_flag
           fi

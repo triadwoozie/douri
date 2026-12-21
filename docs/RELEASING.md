@@ -40,10 +40,12 @@ This produces all release packages in `dist/`:
 
 - `Dori-Setup-<VERSION>-x86_64.exe` (Windows x86_64 guided dark minimal installer)
 - `Dori-<VERSION>-win64-portable.zip` (Windows x86_64 portable zip)
-- `Dori-Setup-<VERSION>-x86_64.AppImage` (Linux x86_64 standalone AppImage installer)
+- `Dori-Setup-<VERSION>-x86_64.AppImage` (Linux x86_64 guided AppImage installer)
+- `Dori-<VERSION>-x86_64.AppImage` (Linux x86_64 standalone AppImage)
+- `Dori-<VERSION>-portable-x86_64.AppImage` (Linux x86_64 portable AppImage)
 - `Dori-<VERSION>-linux-x86_64-portable.tar.gz` (Linux x86_64 portable tarball)
 - `dori-<VERSION>-1.x86_64.rpm` (Fedora / RHEL / openSUSE RPM)
-- `SHA256SUMS.txt` (cryptographic SHA-256 checksums for all 5 packages)
+- `SHA256SUMS.txt` (cryptographic SHA-256 checksums for all 7 packages)
 
 Check that all five packages are present. Copy the generated manifest from `dist/release-<VERSION>/` to the tracked location and verify it against the final packages:
 
@@ -54,35 +56,22 @@ cp "dist/release-<VERSION>/SHA256SUMS.txt" dist/SHA256SUMS.txt
 
 ### Dual Linux AppImage Artifacts (Standard + Portable)
 
-Publish **two** Linux AppImage artifacts from the same compiled `AppDir` without recompiling Rust twice:
+Publish **two** Linux AppImage artifacts from **separate** `AppDir` copies without recompiling Rust twice, using strictly ASCII `Dori-*` filenames:
 
-- **Standard AppImage** (`Dōri-<VERSION>-x86_64.AppImage`): Normal build that prompts for desktop integration on first launch unless already integrated.
-- **Portable AppImage** (`Dōri-<VERSION>-portable-x86_64.AppImage`): Packaged from the same `AppDir` with a `.portable` marker file and `DOURI_PORTABLE=1` `AppRun` wrapper so it launches straight into Dōri without a desktop-integration modal (compatible with GearLever and AppImage `.home`/`.config` portable sidecar folders).
+- **Standard AppImage** (`Dori-<VERSION>-x86_64.AppImage`): Normal build that prompts for desktop integration on first launch unless already integrated. Contains no `.portable` marker and does not set `DOURI_PORTABLE=1`.
+- **Portable AppImage** (`Dori-<VERSION>-portable-x86_64.AppImage`): Built from a separate `AppDir` copy with a `.portable` marker file and `DOURI_PORTABLE=1` in `AppRun` so it launches straight into Dōri without a desktop-integration modal (compatible with GearLever and AppImage `.home`/`.config` portable sidecar folders).
 
-From the repository root, using the already-populated `AppDir` (no second Cargo build):
+Using `dist/linux/build-appimage.sh` (invoked automatically by `.github/workflows/release.yml`):
 
 ```bash
-# 1. Package the Standard AppImage
-chmod +x AppDir/AppRun
-ARCH=x86_64 appimagetool AppDir "dist/Dōri-<VERSION>-x86_64.AppImage"
-
-# 2. Mark the same AppDir portable (DOURI_PORTABLE=1 + .portable marker) and package the Portable AppImage
-touch AppDir/.portable
-cat <<'EOF' > AppDir/AppRun
-#!/bin/sh
-HERE="$(dirname "$(readlink -f "$0")")"
-export DOURI_PORTABLE=1
-exec "$HERE/usr/bin/douri" "$@"
-EOF
-chmod +x AppDir/AppRun
-ARCH=x86_64 appimagetool AppDir "dist/Dōri-<VERSION>-portable-x86_64.AppImage"
+dist/linux/build-appimage.sh "<VERSION>"
 ```
 
 Release checklist verification for dual AppImages:
-- [ ] Both `Dōri-<VERSION>-x86_64.AppImage` and `Dōri-<VERSION>-portable-x86_64.AppImage` are built from the same compiled binary (`AppDir/usr/bin/douri`) without recompiling Rust.
-- [ ] `Dōri-<VERSION>-x86_64.AppImage` prompts for desktop integration on first launch (when not already integrated).
-- [ ] `Dōri-<VERSION>-portable-x86_64.AppImage` contains `.portable` / `DOURI_PORTABLE=1`, skips the desktop-integration modal, and works with GearLever and `.home`/`.config` portable sidecar directories.
-- [ ] Both AppImages are executable (`chmod +x`) and included in `dist/SHA256SUMS.txt` and the GitHub Release assets.
+- [ ] Both `Dori-<VERSION>-x86_64.AppImage` and `Dori-<VERSION>-portable-x86_64.AppImage` are built from separate `AppDir` copies using the same compiled binary (`usr/bin/douri`).
+- [ ] `--appimage-extract` confirms the standard AppImage has no `.portable` file and no `DOURI_PORTABLE=1` in `AppRun`.
+- [ ] `--appimage-extract` confirms the portable AppImage contains `.portable` and exports `DOURI_PORTABLE=1` in `AppRun`.
+- [ ] Both AppImages are executable (`chmod +x`), use strictly ASCII filenames, and are attested and listed in the freshly generated `SHA256SUMS.txt`.
 
 ## 4. Commit, Tag, and Publish GitHub Release
 
@@ -99,15 +88,17 @@ Release checklist verification for dual AppImages:
    git tag -a "v<VERSION>" -m "Dōri v<VERSION>"
    git push --atomic origin main "refs/tags/v<VERSION>"
    ```
-3. Publish a regular GitHub Release with all 6 assets attached. Keep the `-alpha.N` version suffix, but leave GitHub's prerelease flag off:
+3. Automated releases run via `.github/workflows/release.yml` on `push` to `main` touching `Cargo.toml` (when tag `v<VERSION>` does not exist yet), on `push` of `v*` tags, or manually via `workflow_dispatch`. The workflow generates a fresh `SHA256SUMS.txt`, attests every asset with `actions/attest-build-provenance@v4`, uses `dist/release-notes.sh`, and automatically marks `-alpha`/`-beta`/`-rc` versions as prereleases. For manual publishing, attach all assets (including `SHA256SUMS.txt`):
    ```bash
    gh release create "v<VERSION>" \
-     --verify-tag --latest \
-     --title "Dōri v<VERSION>" \
+     --verify-tag --prerelease \
+     --title "Dori v<VERSION>" \
      --notes-file dist/release-notes.md \
      dist/Dori-Setup-<VERSION>-x86_64.exe \
      dist/Dori-<VERSION>-win64-portable.zip \
      dist/Dori-Setup-<VERSION>-x86_64.AppImage \
+     dist/Dori-<VERSION>-x86_64.AppImage \
+     dist/Dori-<VERSION>-portable-x86_64.AppImage \
      dist/Dori-<VERSION>-linux-x86_64-portable.tar.gz \
      dist/dori-<VERSION>-1.x86_64.rpm \
      dist/SHA256SUMS.txt
