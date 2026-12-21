@@ -356,6 +356,9 @@ jobs:
       # supported by clang-cl (matching local cargo-xwin builds), not MSVC cl.exe.
       CC_x86_64_pc_windows_msvc: clang-cl
       CXX_x86_64_pc_windows_msvc: clang-cl
+      # windows-latest pairs VS 2026 (MSVC 14.52 STL) with Clang 20; allow the STL mismatch.
+      CFLAGS_x86_64_pc_windows_msvc: -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
+      CXXFLAGS_x86_64_pc_windows_msvc: -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
     permissions:
       contents: read
       id-token: write
