@@ -1,6 +1,6 @@
 [package]
 name = "prowave-piano"
-version = "0.1.0-alpha.17"
+version = "0.1.0-alpha.18"
 edition = "2024"
 description = "Zero-dependency physical-modeling piano engine adapted from mgth/unsampled-piano (GPL-3.0-or-later)"
 license = "GPL-3.0-or-later"

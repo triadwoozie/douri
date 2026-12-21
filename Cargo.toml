@@ -10,7 +10,7 @@ exclude = [
 ]
 
 [workspace.package]
-version = "0.1.0-alpha.17"
+version = "0.1.0-alpha.18"
 
 [workspace.dependencies]
 lg-core = { git = "https://github.com/bramble-apps/echoes-pro-studio", rev = "55d5f86d6c2c4f797e05e252fdf323df81599dd4", default-features = false }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0-alpha.18
+*2026-12-21*
+
+- **UI & audio bug-fix pass (`8f05585b`):** Collaborate window overhaul, Step Sequencer audition, Channel EQ scaling, audio region clamping & edge fades, FX menu focus/navigation, header/region truncation, and synced translations across all 19 locales.
+- **Sound Library honesty (`sound_library.rs`):** Replaced fake `48.5 MB/s` download progress, spoofed multi-GB pack sizes, and fabricated third-party sample attributions with honest built-in synthesized fallback labeling, real patch generation progress, and real on-disk byte counts while preserving existing pack IDs and SFZ/WAV filenames.
+- **Free plug-in installer hardening (`install-free-plugins.sh`):** Converted to strict POSIX `/bin/sh`, removed blind `yes | hdiutil attach` (interactive TTY confirmation required), added mandatory `shasum -a 256` verification (with explicit `--allow-unverified` opt-in), restricted URLs to `https://` only, and added clear warnings before `sudo`, quarantine removal, and ad-hoc signing.
+- **Dependencies:** Updated `tract-onnx` to `0.22` (`tract-nnef 0.22.7`), `serde_json` to `1.0.157`, `ab_glyph` to `0.2.33` (fixing `owned_ttf_parser 0.25.3` incompatibility), and redirected `clap-sys` to crates.io `0.5.0` via root `[patch]`.
+- **Automated attested release CI:** Reworked `.github/workflows/release.yml` with `detect-version`, `Swatinem/rust-cache@v2`, native Windows resource-enforcing builds (`build.rs`), separate standard/portable AppDir builds verified via `--appimage-extract`, `Dori-Setup-*-x86_64.AppImage` and `Dori-Setup-*-x86_64.exe`, strictly ASCII `Dori-*` filenames, fresh `SHA256SUMS.txt` verification, and `actions/attest-build-provenance@v4` attestations across all release assets.
+
 ## Unreleased
 - **NAM A2 Capture Playback (`Amp Designer`):** added pure-Rust **A2-Lite (3ch)** and **A2-Full (8ch)** `.nam` / `.namb` capture playback inside the Amp Head (**Modeled | Capture** toggle, off-thread loading/prewarming, lock-free swap with off-thread retirement, sibling folder stepping, **Input** / **Level** controls, `.douri` path persistence, and amber fallback to **Modeled** on missing/unsupported captures), following `tone-3000/nam-a2-engine` and `tone-3000/nam-binary-loader` (`MIT`).
 - **Original Guitar Board DSP:** added sample-rate-normalized **Slew Distortion** and deterministic zero-crossing **Half-Cycle Glitch** pedals at the end of **Guitar Board** (preserving all existing saved pedal parameter indices), written from first-principles math with zero audio-thread allocation.
