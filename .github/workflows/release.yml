@@ -351,6 +351,11 @@ jobs:
     needs: detect-version
     if: needs.detect-version.outputs.should_release == 'true'
     runs-on: windows-latest
+    env:
+      # Vendored C/C++ DSP cores (stmlib/eurorack, msfa) use GCC extensions (__attribute__)
+      # supported by clang-cl (matching local cargo-xwin builds), not MSVC cl.exe.
+      CC_x86_64_pc_windows_msvc: clang-cl
+      CXX_x86_64_pc_windows_msvc: clang-cl
     permissions:
       contents: read
       id-token: write
