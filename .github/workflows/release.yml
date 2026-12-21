@@ -83,6 +83,12 @@ jobs:
               tag="$INPUT_TAG"
               version="${INPUT_TAG#v}"
             fi
+            if [ "$dry_run" != "true" ]; then
+              if ! git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null 2>&1; then
+                echo "Tag ${tag} does not exist yet on origin; publish will create it."
+                create_tag=true
+              fi
+            fi
           elif [ "${REF#refs/tags/v}" != "$REF" ]; then
             should_release=true
             tag="$REF_NAME"
