@@ -861,6 +861,8 @@ impl AuditionPlayer {
 }
 
 pub enum Garbage {
+    /// Nothing to drop: a command that replaced nothing still gives its return slot back.
+    Nothing,
     Song(Box<Song>),
     LiveCell(Box<LiveCell>),
     Notes(Vec<NoteEvent>),
@@ -1224,10 +1226,27 @@ pub(crate) struct Readers {
     pub clock: Option<Consumer<ClockMessage>>,
 }
 
+/// The queue the replaced state goes back to the app through, counting what it took.
+struct Trash {
+    tx: Producer<Garbage>,
+    pushed: u32,
+}
+
+impl Trash {
+    fn push(&mut self, g: Garbage) -> Result<(), ()> {
+        self.pushed = self.pushed.wrapping_add(1);
+        self.tx.push(g).map_err(drop)
+    }
+
+    fn is_full(&self) -> bool {
+        self.tx.is_full()
+    }
+}
+
 pub struct EngineCore {
     sr: f32,
     rx: Consumer<Command>,
-    trash: Producer<Garbage>,
+    trash: Trash,
     shared: Arc<Shared>,
     live_midi_rx: Option<Consumer<LiveMidiEvent>>,
     armed_track: Arc<AtomicUsize>,
@@ -1419,7 +1438,10 @@ impl EngineCore {
         Self {
             sr: sample_rate.max(1) as f32,
             rx,
-            trash,
+            trash: Trash {
+                tx: trash,
+                pushed: 0,
+            },
             shared,
             live_midi_rx: None,
             armed_track: Arc::new(AtomicUsize::new(0)),
@@ -2332,15 +2354,28 @@ impl EngineCore {
         }
     }
 
+    /// The app counts on one return for every command that retires state; one that had nothing
+    /// to replace returns [`Garbage::Nothing`], or its slot would never come back.
+    fn settle_return(&mut self, owed: &mut Option<u32>) {
+        if owed.take() == Some(self.trash.pushed) {
+            let _ = self.trash.push(Garbage::Nothing);
+        }
+    }
+
     fn drain_commands(&mut self) {
-        while let Ok(next) = self.rx.peek() {
+        let mut owed = None;
+        loop {
+            self.settle_return(&mut owed);
+            let Ok(next) = self.rx.peek() else { break };
             // Leave owning commands in the queue until their old state can be returned.
             // This is the only garbage producer; the consumer can only free more slots,
             // so the single push below is guaranteed to fit after this check.
-            if next.retires_state() && self.trash.is_full() {
+            let retires = next.retires_state();
+            if retires && self.trash.is_full() {
                 break;
             }
             let Ok(cmd) = self.rx.pop() else { break };
+            owed = retires.then_some(self.trash.pushed);
             match cmd {
                 Command::QueueLiveCell {
                     track,
