@@ -294,6 +294,8 @@ fn start(rec: &mut Recorder, p: &mut Project, pedal: u8) -> Outcome {
         pedal: rec.pedal,
         cycle_len: cycle,
         last_pos: p.position_beats,
+        // The attempt goes on: it has had its count-in.
+        count_in: rec.count_in,
         ..Recorder::default()
     };
     p.selected_track = t;
