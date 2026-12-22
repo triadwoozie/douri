@@ -20,6 +20,8 @@ pub mod calibration;
 pub mod capstone;
 #[cfg(not(target_arch = "wasm32"))]
 mod capture;
+#[cfg(not(target_arch = "wasm32"))]
+mod capture_config;
 pub mod clavinet;
 mod clock;
 mod convolver;
