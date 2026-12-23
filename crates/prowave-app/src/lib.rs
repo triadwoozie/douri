@@ -2357,7 +2357,7 @@ impl eframe::App for App {
             .inner_margin(egui::Margin::ZERO);
         if s.show_library {
             let library_frame = egui::Frame::new()
-                .fill(egui::Color32::from_rgb(0x18, 0x18, 0x1a))
+                .fill(crate::theme::CHROME_BG)
                 .inner_margin(egui::Margin::ZERO);
             egui::Panel::left("library")
                 .resizable(true)
@@ -2626,7 +2626,7 @@ impl eframe::App for App {
                                 1.0,
                                 match target {
                                     Some(track_drop_slice::CrossPanelDropTarget::SoundLibrary) => {
-                                        egui::Color32::from_rgb(0x51, 0xee, 0xfc)
+                                        crate::theme::ALLOY_CYAN
                                     }
                                     _ => theme::selection(),
                                 },
@@ -2672,7 +2672,7 @@ impl eframe::App for App {
                             .fill(egui::Color32::from_rgb(0x1c, 0x1c, 0x1e))
                             .stroke(egui::Stroke::new(
                                 1.0,
-                                egui::Color32::from_rgb(0x51, 0xee, 0xfc),
+                                crate::theme::ALLOY_CYAN,
                             ))
                             .corner_radius(6)
                             .inner_margin(egui::Margin::symmetric(8, 4))

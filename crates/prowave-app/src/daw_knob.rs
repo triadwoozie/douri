@@ -501,7 +501,7 @@ fn paint_daw_knob(
     let arc_col = if let Some(col) = custom_arc {
         col
     } else if accent {
-        Color32::from_rgb(0x51, 0xee, 0xfc)
+        crate::theme::ALLOY_CYAN
     } else {
         crate::theme::accent()
     };
@@ -595,7 +595,7 @@ fn paint_daw_knob(
 
     match finish {
         DawKnobFinish::StudioMatte => {
-            g.circle_filled(c, cap_r, Color32::from_rgb(0x26, 0x26, 0x2a));
+            g.circle_filled(c, cap_r, crate::theme::CARD_BG);
             g.circle_stroke(c, cap_r, Stroke::new(1.0, rim_stroke));
             g.line_segment(
                 [c + dir * (cap_r * 0.28), c + dir * (cap_r - 2.0)],

@@ -556,7 +556,7 @@ fn section_header(
     g.rect_filled(r, 0.0, HEADER_BG);
     g.line_segment(
         [r.left_bottom(), r.right_bottom()],
-        Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+        Stroke::new(1.0, crate::theme::BORDER),
     );
     let t = g.text(
         pos2(r.left() + 12.0, r.center().y),
@@ -730,7 +730,7 @@ fn popup(
     let col = if enabled {
         TEXT
     } else {
-        Color32::from_rgb(0x8e, 0x8e, 0x93)
+        crate::theme::TEXT_MUTED
     };
     let resp = enabled.then(|| ui.interact(r, id(("popup", key)), Sense::click()));
     let hovered = resp.as_ref().is_some_and(|r| r.hovered());
@@ -791,7 +791,7 @@ fn drag_value(
     enabled: bool,
 ) -> Option<i32> {
     let col = if !enabled || (value == 0 && reset == 0) {
-        Color32::from_rgb(0x8e, 0x8e, 0x93)
+        crate::theme::TEXT_MUTED
     } else {
         Color32::from_rgb(0xe5, 0xe5, 0xea)
     };
@@ -1999,7 +1999,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                         g_upper.rect_stroke(
                             icon_r,
                             5.0,
-                            Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+                            Stroke::new(1.0, crate::theme::BORDER),
                             egui::StrokeKind::Inside,
                         );
                         draw_icon_tinted(

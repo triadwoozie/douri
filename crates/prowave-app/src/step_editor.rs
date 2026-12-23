@@ -43,7 +43,7 @@ pub fn row_color_family(r: usize) -> Color32 {
     match r % 4 {
         0 => Color32::from_rgb(0xe1, 0x1d, 0x8a), // Magenta
         1 => Color32::from_rgb(0xd9, 0x77, 0x06), // Amber / Orange
-        2 => Color32::from_rgb(0x06, 0xb6, 0xd4), // Cyan
+        2 => crate::theme::ACCENT_CYAN, // Cyan
         _ => Color32::from_rgb(0x22, 0xc5, 0x5e), // Green
     }
 }

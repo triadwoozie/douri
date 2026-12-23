@@ -238,19 +238,19 @@ fn choose(choice: Choice, c: &Chooser, s: &mut UiState) {
 }
 
 const BG: Color32 = Color32::from_rgb(0x1e, 0x1e, 0x21);
-const SIDEBAR: Color32 = Color32::from_rgb(0x18, 0x18, 0x1a);
+const SIDEBAR: Color32 = crate::theme::CHROME_BG;
 const TEXT: Color32 = Color32::from_rgb(0xea, 0xee, 0xf4);
 const DIM: Color32 = Color32::from_rgb(0x9a, 0x9a, 0xa2);
 const ACCENT: Color32 = Color32::from_rgb(0x38, 0x39, 0x3e);
-const TILE: Color32 = Color32::from_rgb(0x26, 0x26, 0x2a);
-const BORDER: Color32 = Color32::from_rgb(0x34, 0x34, 0x39);
+const TILE: Color32 = crate::theme::CARD_BG;
+const BORDER: Color32 = crate::theme::BORDER;
 
 /// A tile in the New Project grid. Returns (clicked, double-clicked).
 fn tile(ui: &egui::Ui, r: Rect, t: Template, selected: bool, key: usize) -> (bool, bool) {
     let resp = ui.interact(r, egui::Id::unique(("chooser_tile", key)), Sense::click());
     let g = ui.painter();
     let fill = if resp.hovered() {
-        Color32::from_rgb(0x30, 0x30, 0x35)
+        crate::theme::CARD_HOVER
     } else {
         TILE
     };
@@ -275,7 +275,7 @@ fn tile(ui: &egui::Ui, r: Rect, t: Template, selected: bool, key: usize) -> (boo
     g.rect_stroke(
         icon_box,
         6.0,
-        Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+        Stroke::new(1.0, crate::theme::BORDER),
         StrokeKind::Inside,
     );
     draw_icon(g, icon_box.shrink(6.0), t.icon());
@@ -303,7 +303,7 @@ fn empty_project_card(ui: &egui::Ui, r: Rect, selected: bool) -> (bool, bool) {
     let resp = ui.interact(r, egui::Id::unique("empty_project_tile"), Sense::click());
     let g = ui.painter();
     let fill = if resp.hovered() {
-        Color32::from_rgb(0x30, 0x30, 0x35)
+        crate::theme::CARD_HOVER
     } else {
         TILE
     };
@@ -328,7 +328,7 @@ fn empty_project_card(ui: &egui::Ui, r: Rect, selected: bool) -> (bool, bool) {
     g.rect_stroke(
         icon_box,
         6.0,
-        Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+        Stroke::new(1.0, crate::theme::BORDER),
         StrokeKind::Inside,
     );
     crate::icons::paint_regular(

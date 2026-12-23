@@ -20,13 +20,13 @@ pub const RIM_STROKE: Stroke = Stroke {
 };
 
 pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(0xF5, 0xF5, 0xF7);
-pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(0x8E, 0x8E, 0x93);
+pub const TEXT_SECONDARY: Color32 = crate::theme::TEXT_MUTED;
 pub const TEXT_MUTED: Color32 = Color32::from_rgb(0x63, 0x63, 0x66);
 
 pub const CANCEL_BTN_BG: Color32 = Color32::from_rgb(0x3A, 0x3B, 0x3F);
 pub const CANCEL_BTN_HOVER: Color32 = Color32::from_rgb(0x48, 0x49, 0x4E);
 
-pub const ACCENT_GREEN: Color32 = Color32::from_rgb(0x30, 0xD1, 0x58);
+pub const ACCENT_GREEN: Color32 = crate::theme::ACCENT_EMERALD;
 pub const ACCENT_AMBER: Color32 = Color32::from_rgb(0xFF, 0x9F, 0x0A);
 pub const ACCENT_PURPLE: Color32 = Color32::from_rgb(0xBF, 0x5A, 0xF2);
 

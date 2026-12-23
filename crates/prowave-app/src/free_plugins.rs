@@ -996,7 +996,7 @@ fn plugin_row(
         RowState::Failed(reason) if !reason.is_empty() => {
             (reason.as_str(), Color32::from_rgb(0xff, 0x5c, 0x5c))
         }
-        _ => (e.description.as_str(), Color32::from_rgb(0x8e, 0x8e, 0x93)),
+        _ => (e.description.as_str(), crate::theme::TEXT_MUTED),
     };
     let desc_x = x0 + name_w + maker_w;
     let g_desc = g.with_clip_rect(Rect::from_min_max(
@@ -1044,7 +1044,7 @@ fn plugin_row(
                 None,
             ),
             RowState::Ok => (Color32::from_rgb(0x34, 0xc7, 0x59), None),
-            RowState::Failed(_) => (Color32::from_rgb(0xff, 0x45, 0x3a), Some(tr("Failed"))),
+            RowState::Failed(_) => (crate::theme::ACCENT_CRIMSON, Some(tr("Failed"))),
             _ => (Color32::from_rgb(0x3a, 0x3a, 0x3e), None),
         };
         g.circle_filled(pos2(right.right() - 8.0, cy), 4.0, dot_col);
@@ -1063,7 +1063,7 @@ fn plugin_row(
             pos2(r.left() + 8.0, r.bottom() - 1.0),
             pos2(r.right() - 8.0, r.bottom() - 1.0),
         ],
-        Stroke::new(1.0, Color32::from_rgb(0x26, 0x26, 0x2a)),
+        Stroke::new(1.0, crate::theme::CARD_BG),
     );
     clicked
 }

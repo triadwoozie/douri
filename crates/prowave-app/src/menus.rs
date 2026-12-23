@@ -641,7 +641,7 @@ struct Look {
 }
 
 const DARK: Look = Look {
-    bar: Color32::from_rgb(0x18, 0x18, 0x1a),
+    bar: crate::theme::CHROME_BG,
     bar_text: Color32::from_rgb(0xdc, 0xdc, 0xdc),
     menu: Color32::from_rgb(0x1a, 0x1b, 0x1e),
     text: Color32::from_rgb(0xe6, 0xe6, 0xe6),

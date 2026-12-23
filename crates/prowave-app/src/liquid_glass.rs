@@ -363,7 +363,7 @@ pub fn paint_glass_pill(
 
     if is_recessed {
         // Recessed cavity styling (LCD display & recessed wells)
-        let tint = tint_opt.unwrap_or(Color32::from_rgb(0x11, 0x11, 0x13)); // #111113 deep pill LCD cavity
+        let tint = tint_opt.unwrap_or(crate::theme::TOP_DIVIDER); // #111113 deep pill LCD cavity
         painter.rect_filled(rect, corners, tint);
         // Subtle top inset shadow
         let top_shadow = Rect::from_min_max(rect.min, Pos2::new(rect.max.x, rect.min.y + 2.0));
@@ -446,7 +446,7 @@ pub fn glass_window(name: impl Into<egui::WidgetText>) -> egui::Window<'static> 
     egui::Window::new(name).frame(
         egui::Frame::window(&egui::Style::default())
             .fill(Color32::from_rgb(28, 28, 30))
-            .stroke(Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)))
+            .stroke(Stroke::new(1.0, crate::theme::BORDER))
             .corner_radius(CornerRadius::same(12))
             .inner_margin(egui::Margin::same(12))
             .shadow(egui::Shadow {
