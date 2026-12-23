@@ -17,22 +17,22 @@ use egui::{
     StrokeKind, Ui,
 };
 
-const BAR_BG: Color32 = Color32::from_rgb(0x18, 0x18, 0x1a);
-const ICON: Color32 = Color32::from_rgb(0x8e, 0x8e, 0x93);
-const ICON_ON: Color32 = Color32::from_rgb(0xe6, 0xe6, 0xeb);
+const BAR_BG: Color32 = crate::theme::CHROME_BG;
+const ICON: Color32 = crate::theme::TEXT_MUTED;
+const ICON_ON: Color32 = crate::theme::TEXT;
 const ICON_DIM: Color32 = Color32::from_rgb(0x55, 0x55, 0x5a);
-const LCD_BG: Color32 = Color32::from_rgb(0x11, 0x11, 0x13);
-const LCD_TEXT: Color32 = Color32::from_rgb(0xe6, 0xe6, 0xeb);
-const LCD_MID: Color32 = Color32::from_rgb(0x8e, 0x8e, 0x93);
+const LCD_BG: Color32 = crate::theme::TOP_DIVIDER;
+const LCD_TEXT: Color32 = crate::theme::TEXT;
+const LCD_MID: Color32 = crate::theme::TEXT_MUTED;
 const LCD_DIM: Color32 = Color32::from_rgb(0x42, 0x42, 0x48);
-const PLAY_GREEN: Color32 = Color32::from_rgb(0x30, 0xd1, 0x58);
+const PLAY_GREEN: Color32 = crate::theme::ACCENT_EMERALD;
 /// The LCD while recording turns dark crimson, as in Logic.
 const LCD_REC_BG: Color32 = Color32::from_rgb(32, 14, 16);
 const LCD_REC_TEXT: Color32 = Color32::from_rgb(244, 98, 86);
 const LCD_REC_MID: Color32 = Color32::from_rgb(170, 62, 54);
 const LCD_REC_DIM: Color32 = Color32::from_rgb(84, 30, 28);
 /// The record button's background while recording.
-const REC_BUTTON_ON: Color32 = Color32::from_rgb(0xff, 0x45, 0x3a);
+const REC_BUTTON_ON: Color32 = crate::theme::ACCENT_CRIMSON;
 
 /// Stop (0, the Stop key): stops the song. When it has stopped already, the playhead goes to
 /// the start of the project, or to the left locator while Cycle is on, as in Logic.
@@ -98,8 +98,8 @@ impl LcdColors {
     }
 }
 
-const REC_RED: Color32 = Color32::from_rgb(0xff, 0x45, 0x3a);
-const CYCLE_YELLOW: Color32 = Color32::from_rgb(0xff, 0xd6, 0x0a);
+const REC_RED: Color32 = crate::theme::ACCENT_CRIMSON;
+const CYCLE_YELLOW: Color32 = crate::theme::ACCENT_AMBER;
 
 fn stroke(c: Color32) -> Stroke {
     Stroke::new(1.4, c)
@@ -330,7 +330,7 @@ fn segmented(
         let icon_col = if selected {
             Color32::from_rgb(0xf5, 0xf5, 0xf7)
         } else {
-            Color32::from_rgb(0x8e, 0x8e, 0x93)
+            crate::theme::TEXT_MUTED
         };
         draw(g, r, icon_col, selected);
         if resp.clicked() {
@@ -905,9 +905,9 @@ fn lcd(
                 let cpu_fill_w = cpu_bar_r.width() * s.cpu_load.clamp(0.0, 1.0);
                 if cpu_fill_w > 0.5 {
                     let col = if s.cpu_load > 0.85 {
-                        Color32::from_rgb(0xff, 0x45, 0x3a)
+                        crate::theme::ACCENT_CRIMSON
                     } else {
-                        Color32::from_rgb(0x30, 0xd1, 0x58)
+                        crate::theme::ACCENT_EMERALD
                     };
                     g.rect_filled(
                         Rect::from_min_size(cpu_bar_r.min, vec2(cpu_fill_w, 5.0)),
@@ -929,7 +929,7 @@ fn lcd(
                 let hd_fill_w = hd_bar_r.width() * s.hd_load.clamp(0.0, 1.0);
                 if hd_fill_w > 0.5 {
                     let col = if s.hd_load > 0.85 {
-                        Color32::from_rgb(0xff, 0x45, 0x3a)
+                        crate::theme::ACCENT_CRIMSON
                     } else {
                         crate::theme::highlight()
                     };
@@ -958,7 +958,7 @@ fn lcd(
                     in_dot,
                     3.0,
                     if in_active {
-                        Color32::from_rgb(0x30, 0xd1, 0x58)
+                        crate::theme::ACCENT_EMERALD
                     } else {
                         Color32::from_rgb(0x28, 0x28, 0x2c)
                     },
@@ -978,7 +978,7 @@ fn lcd(
                     out_dot,
                     3.0,
                     if out_active {
-                        Color32::from_rgb(0x30, 0xd1, 0x58)
+                        crate::theme::ACCENT_EMERALD
                     } else {
                         Color32::from_rgb(0x28, 0x28, 0x2c)
                     },
@@ -1414,7 +1414,7 @@ pub(crate) fn master_volume(
     g.rect_stroke(
         track,
         4.5,
-        Stroke::new(1.0, Color32::from_rgb(0x26, 0x26, 0x2a)),
+        Stroke::new(1.0, crate::theme::CARD_BG),
         StrokeKind::Inside,
     );
 
@@ -1492,7 +1492,7 @@ pub fn control_bar(
     g.rect_filled(bar, 0.0, BAR_BG);
     g.line_segment(
         [bar.left_bottom(), bar.right_bottom()],
-        Stroke::new(1.0, Color32::from_rgb(0x11, 0x11, 0x13)),
+        Stroke::new(1.0, crate::theme::TOP_DIVIDER),
     );
     let cy = bar.center().y;
 
@@ -1699,7 +1699,7 @@ pub fn control_bar(
                     egui::WidgetInfo::selected(egui::Role::Button, true, on, label)
                 });
                 if p.playing {
-                    g.rect_filled(r.shrink(1.0), cr, Color32::from_rgb(0x30, 0xd1, 0x58));
+                    g.rect_filled(r.shrink(1.0), cr, crate::theme::ACCENT_EMERALD);
                     g.rect_stroke(
                         r.shrink(1.0),
                         cr,
@@ -1783,7 +1783,7 @@ pub fn control_bar(
                     egui::WidgetInfo::selected(egui::Role::Button, true, on, label)
                 });
                 if p.recording {
-                    g.rect_filled(r.shrink(1.0), cr, Color32::from_rgb(0xff, 0x45, 0x3a));
+                    g.rect_filled(r.shrink(1.0), cr, crate::theme::ACCENT_CRIMSON);
                     g.rect_stroke(
                         r.shrink(1.0),
                         cr,
@@ -1799,7 +1799,7 @@ pub fn control_bar(
                             Color32::from_rgba_unmultiplied(255, 255, 255, 18),
                         );
                     }
-                    icon_record(&g, r, Color32::from_rgb(0xff, 0x45, 0x3a));
+                    icon_record(&g, r, crate::theme::ACCENT_CRIMSON);
                 }
                 if resp.clicked() {
                     crate::menus::trigger_record(p, s);
@@ -1815,14 +1815,14 @@ pub fn control_bar(
                     egui::WidgetInfo::selected(egui::Role::Button, true, on, label)
                 });
                 if p.cycle {
-                    g.rect_filled(r.shrink(1.0), cr, Color32::from_rgb(0xff, 0xd6, 0x0a));
+                    g.rect_filled(r.shrink(1.0), cr, crate::theme::ACCENT_AMBER);
                     g.rect_stroke(
                         r.shrink(1.0),
                         cr,
                         Stroke::new(1.0, Color32::from_rgb(0xff, 0xe6, 0x3a)),
                         StrokeKind::Inside,
                     );
-                    icon_cycle(&g, r, Color32::from_rgb(0x11, 0x11, 0x13), true);
+                    icon_cycle(&g, r, crate::theme::TOP_DIVIDER, true);
                 } else {
                     if resp.hovered() {
                         g.rect_filled(

@@ -28,14 +28,14 @@ const NUM_W: f32 = 24.0;
 /// How far each folder nesting level moves a track header's contents to the right.
 const INDENT_W: f32 = 14.0;
 
-const TOOLBAR_BG: Color32 = Color32::from_rgb(0x22, 0x22, 0x25);
-const HEADER_BG: Color32 = Color32::from_rgb(0x26, 0x26, 0x2a);
-const HEADER_SEL: Color32 = Color32::from_rgb(0x30, 0x30, 0x35);
-const LANE_BG: Color32 = Color32::from_rgb(0x14, 0x15, 0x18);
+const TOOLBAR_BG: Color32 = crate::theme::MENU_BAR_BG;
+const HEADER_BG: Color32 = crate::theme::CARD_BG;
+const HEADER_SEL: Color32 = crate::theme::CARD_HOVER;
+const LANE_BG: Color32 = crate::theme::CANVAS_BG;
 const LANE_SEL: Color32 = Color32::from_rgb(0x23, 0x23, 0x27);
 /// The band over a track stack's tracks in its parent's lane: purple-grey.
 const STACK_BAND: Color32 = Color32::from_rgb(0x3a, 0x38, 0x42);
-const RULER_BG: Color32 = Color32::from_rgb(0x18, 0x18, 0x1a);
+const RULER_BG: Color32 = crate::theme::CHROME_BG;
 const CYCLE: Color32 = crate::theme::ACCENT_AMBER;
 const MUTE_ON: Color32 = crate::theme::MUTE_ON;
 const SOLO_ON: Color32 = Color32::from_rgb(0xe5, 0xa9, 0x3b);
@@ -842,7 +842,7 @@ fn icon_button(
         g.rect_stroke(
             rect,
             5.0,
-            Stroke::new(1.0, Color32::from_rgb(0x11, 0x11, 0x13)),
+            Stroke::new(1.0, crate::theme::TOP_DIVIDER),
             StrokeKind::Inside,
         );
         if resp.hovered() {
@@ -866,7 +866,7 @@ fn mini_slider(ui: &Ui, g: &Painter, rect: Rect, key: &str, value: f32) -> f32 {
     }
     let cy = rect.center().y;
     let trough = Rect::from_center_size(pos2(rect.center().x, cy), vec2(rect.width(), 4.0));
-    g.rect_filled(trough, 2.0, Color32::from_rgb(0x14, 0x15, 0x18));
+    g.rect_filled(trough, 2.0, crate::theme::CANVAS_BG);
     g.rect_stroke(
         trough,
         2.0,
@@ -892,7 +892,7 @@ fn mini_slider(ui: &Ui, g: &Painter, rect: Rect, key: &str, value: f32) -> f32 {
 
 fn header_button_bg(selected_row: bool) -> Color32 {
     if selected_row {
-        Color32::from_rgb(0x30, 0x30, 0x35)
+        crate::theme::CARD_HOVER
     } else {
         Color32::from_rgb(0x1e, 0x1e, 0x21)
     }
@@ -941,7 +941,7 @@ fn header_button(
         g.rect_stroke(
             rect,
             pill_r,
-            Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+            Stroke::new(1.0, crate::theme::BORDER),
             egui::StrokeKind::Inside,
         );
     }
@@ -1100,7 +1100,7 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect, lanes_w: f32) {
     g.rect_filled(bar, 0.0, TOOLBAR_BG);
     g.line_segment(
         [bar.left_bottom(), bar.right_bottom()],
-        Stroke::new(1.0, Color32::from_rgb(0x11, 0x11, 0x13)),
+        Stroke::new(1.0, crate::theme::TOP_DIVIDER),
     );
     let cy = bar.center().y;
     let (can_undo, can_redo) = (s.can_undo, s.can_redo);
@@ -1486,11 +1486,11 @@ fn tool_menus(ui: &Ui, g: &Painter, v: &mut TracksView, rx: f32, cy: f32) {
             vec2(40.0, 20.0),
         );
         let resp = ui.interact(r, id(*key), Sense::click());
-        g.rect_filled(r, 5.0, Color32::from_rgb(0x26, 0x26, 0x2a));
+        g.rect_filled(r, 5.0, crate::theme::CARD_BG);
         g.rect_stroke(
             r,
             5.0,
-            Stroke::new(1.0, Color32::from_rgb(0x11, 0x11, 0x13)),
+            Stroke::new(1.0, crate::theme::TOP_DIVIDER),
             StrokeKind::Inside,
         );
         if resp.hovered() {
@@ -3273,7 +3273,7 @@ fn header(
     g.rect_filled(hdr, 0.0, if selected { HEADER_SEL } else { HEADER_BG });
     g.line_segment(
         [hdr.left_bottom(), hdr.right_bottom()],
-        Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+        Stroke::new(1.0, crate::theme::BORDER),
     );
     // 4px flush left vertical track color bar
     let color_bar = Rect::from_min_size(hdr.min, vec2(4.0, hdr.height()));
@@ -3328,11 +3328,11 @@ fn header(
         vec2(badge_size, badge_size),
     );
     if show_icon {
-        g.rect_filled(badge_r, 5.0, Color32::from_rgb(0x18, 0x18, 0x1a));
+        g.rect_filled(badge_r, 5.0, crate::theme::CHROME_BG);
         g.rect_stroke(
             badge_r,
             5.0,
-            Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+            Stroke::new(1.0, crate::theme::BORDER),
             egui::StrokeKind::Inside,
         );
         draw_icon_tinted(

@@ -35,7 +35,7 @@ const STRIP_FOOTER_H: f32 = 50.0;
 /// what a too-short Mixer panel left on screen (see [`min_panel_height`]).
 const MIN_FADER_H: f32 = 72.0;
 
-const TOOLBAR_BG: Color32 = Color32::from_rgb(0x18, 0x18, 0x1a);
+const TOOLBAR_BG: Color32 = crate::theme::CHROME_BG;
 const MIXER_BG: Color32 = Color32::from_rgb(0x1c, 0x1c, 0x1e);
 const STRIP_BG: Color32 = Color32::from_rgb(0x21, 0x21, 0x23);
 const STRIP_SEL: Color32 = Color32::from_rgb(0x2b, 0x2b, 0x2e);
@@ -575,7 +575,7 @@ fn fader_and_meter(
         pos2(meter_left - 2.0, top - 1.0),
         pos2(meter_left + 2.0 * bar_w + 3.0, bottom + 1.0),
     );
-    g.rect_filled(housing, 4.0, Color32::from_rgb(0x18, 0x18, 0x1a));
+    g.rect_filled(housing, 4.0, crate::theme::CHROME_BG);
     for (i, (lvl, hd)) in [(levels.0, hold.0), (levels.1, hold.1)]
         .into_iter()
         .enumerate()
@@ -1192,7 +1192,7 @@ fn insert_slot(
                 Stroke::new(
                     1.5,
                     if copy {
-                        Color32::from_rgb(0x51, 0xee, 0xfc)
+                        crate::theme::ALLOY_CYAN
                     } else {
                         crate::theme::selection()
                     },
@@ -1259,7 +1259,7 @@ fn insert_slot(
             apply_insert(p, v, i, k, InsertAct::Bypass);
         }
         let p_col = if off {
-            Color32::from_rgb(0x8e, 0x8e, 0x93)
+            crate::theme::TEXT_MUTED
         } else if power_resp.hovered() {
             Color32::from_rgb(0xcc, 0xe0, 0xff)
         } else {
@@ -1276,7 +1276,7 @@ fn insert_slot(
 
     if show_chev {
         let chev_col = if off {
-            Color32::from_rgb(0x8e, 0x8e, 0x93)
+            crate::theme::TEXT_MUTED
         } else {
             Color32::WHITE
         };
@@ -1291,7 +1291,7 @@ fn insert_slot(
 
     // 3. Center plugin name label
     let text_ink = if off {
-        Color32::from_rgb(0x8e, 0x8e, 0x93)
+        crate::theme::TEXT_MUTED
     } else {
         Color32::WHITE
     };
@@ -1328,7 +1328,7 @@ fn insert_slot(
             Stroke::new(
                 1.5,
                 if copy {
-                    Color32::from_rgb(0x51, 0xee, 0xfc)
+                    crate::theme::ALLOY_CYAN
                 } else {
                     crate::theme::selection()
                 },
@@ -1769,7 +1769,7 @@ pub fn channel_strip(
         g.rect_stroke(
             strip,
             2.0,
-            Stroke::new(1.0, Color32::from_rgb(0x14, 0x15, 0x18)),
+            Stroke::new(1.0, crate::theme::CANVAS_BG),
             StrokeKind::Inside,
         );
     }
@@ -2403,7 +2403,7 @@ pub fn channel_strip(
         g.rect_filled(
             vol_r,
             CornerRadius::same(2),
-            Color32::from_rgb(0x18, 0x18, 0x1a),
+            crate::theme::CHROME_BG,
         );
         g.text(
             vol_r.center(),
@@ -2429,7 +2429,7 @@ pub fn channel_strip(
         g.rect_filled(
             pk_r,
             CornerRadius::same(2),
-            Color32::from_rgb(0x18, 0x18, 0x1a),
+            crate::theme::CHROME_BG,
         );
         g.text(
             pk_r.center(),
@@ -2575,7 +2575,7 @@ pub fn channel_strip(
             );
         }
         NameStyle::Plain => {
-            g.rect_filled(name_r, corner, Color32::from_rgb(0x18, 0x18, 0x1a));
+            g.rect_filled(name_r, corner, crate::theme::CHROME_BG);
             g.line_segment(
                 [name_r.left_top(), name_r.right_top()],
                 Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
@@ -3084,22 +3084,22 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
         let r = Rect::from_min_size(pos2(rx - 26.0, cy - 10.0), vec2(26.0, 20.0));
         let resp = ui.interact(r, id(NS, key), Sense::click());
         if v.wide == wide {
-            g.rect_filled(r, 4.0, Color32::from_rgb(0x30, 0x30, 0x35));
+            g.rect_filled(r, 4.0, crate::theme::CARD_HOVER);
         } else {
             g.rect_filled(
                 r,
                 4.0,
                 if resp.hovered() {
-                    Color32::from_rgb(0x30, 0x30, 0x35)
+                    crate::theme::CARD_HOVER
                 } else {
-                    Color32::from_rgb(0x26, 0x26, 0x2a)
+                    crate::theme::CARD_BG
                 },
             );
         }
         g.rect_stroke(
             r,
             4.0,
-            Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+            Stroke::new(1.0, crate::theme::BORDER),
             StrokeKind::Inside,
         );
         let c = r.center();
@@ -3128,16 +3128,16 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
             r_slots,
             4.0,
             if resp_slots.hovered() {
-                Color32::from_rgb(0x30, 0x30, 0x35)
+                crate::theme::CARD_HOVER
             } else {
-                Color32::from_rgb(0x26, 0x26, 0x2a)
+                crate::theme::CARD_BG
             },
         );
     }
     g.rect_stroke(
         r_slots,
         4.0,
-        Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+        Stroke::new(1.0, crate::theme::BORDER),
         StrokeKind::Inside,
     );
     g.text(
@@ -3178,7 +3178,7 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
                 if active {
                     crate::theme::accent()
                 } else if resp.hovered() {
-                    Color32::from_rgb(0x30, 0x30, 0x35)
+                    crate::theme::CARD_HOVER
                 } else {
                     Color32::from_rgb(0x22, 0x23, 0x27)
                 },
@@ -3191,7 +3191,7 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
                     if active {
                         crate::theme::accent()
                     } else {
-                        Color32::from_rgb(0x34, 0x34, 0x39)
+                        crate::theme::BORDER
                     },
                 ),
                 StrokeKind::Inside,
@@ -3353,9 +3353,9 @@ fn draw_sends_on_faders(ui: &Ui, g: &egui::Painter, x: f32, cy: f32, bus: &mut O
         if bus.is_some() {
             Color32::from_rgb(0x28, 0xb4, 0x46)
         } else if pw_resp.hovered() {
-            Color32::from_rgb(0x30, 0x30, 0x35)
+            crate::theme::CARD_HOVER
         } else {
-            Color32::from_rgb(0x26, 0x26, 0x2a)
+            crate::theme::CARD_BG
         },
     );
     crate::icons::paint_regular(

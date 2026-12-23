@@ -5,9 +5,9 @@ use egui::{
     Ui,
 };
 
-pub const TEXT: Color32 = Color32::from_rgb(0xe6, 0xe6, 0xeb);
-pub const TEXT_DIM: Color32 = Color32::from_rgb(0x8e, 0x8e, 0x93);
-pub const BTN_BG: Color32 = Color32::from_rgb(0x26, 0x26, 0x2a);
+pub const TEXT: Color32 = crate::theme::TEXT;
+pub const TEXT_DIM: Color32 = crate::theme::TEXT_MUTED;
+pub const BTN_BG: Color32 = crate::theme::CARD_BG;
 
 pub fn stroke(c: Color32) -> Stroke {
     Stroke::new(1.3, c)
@@ -96,11 +96,11 @@ pub fn menu_title(
     let resp = ui.interact(r, id, Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     if resp.hovered() {
-        g.rect_filled(r, 4.0, Color32::from_rgb(0x30, 0x30, 0x35));
+        g.rect_filled(r, 4.0, crate::theme::CARD_HOVER);
         g.rect_stroke(
             r,
             4.0,
-            Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+            Stroke::new(1.0, crate::theme::BORDER),
             egui::StrokeKind::Inside,
         );
     }
@@ -130,7 +130,7 @@ pub fn popup_button(ui: &Ui, g: &Painter, rect: Rect, id: Id, text: &str) -> Res
         rect,
         5.0,
         if resp.hovered() {
-            Color32::from_rgb(0x30, 0x30, 0x35)
+            crate::theme::CARD_HOVER
         } else {
             BTN_BG
         },
@@ -138,7 +138,7 @@ pub fn popup_button(ui: &Ui, g: &Painter, rect: Rect, id: Id, text: &str) -> Res
     g.rect_stroke(
         rect,
         5.0,
-        Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+        Stroke::new(1.0, crate::theme::BORDER),
         egui::StrokeKind::Inside,
     );
     // Long values (some languages) end in "…" instead of running under the arrows.
@@ -237,7 +237,7 @@ pub fn slider_h(
     let cy = rect.center().y;
     let v = value.clamp(0.0, 1.0);
     let groove = Rect::from_min_max(pos2(rect.left(), cy - 2.5), pos2(rect.right(), cy + 2.5));
-    g.rect_filled(groove, 2.5, Color32::from_rgb(0x14, 0x15, 0x18));
+    g.rect_filled(groove, 2.5, crate::theme::CANVAS_BG);
     g.rect_stroke(
         groove,
         2.5,
@@ -326,14 +326,14 @@ pub fn draw_radial_pan(g: &Painter, c: Pos2, r: f32, value: f32) {
         .collect();
     g.add(Shape::line(
         base_pts,
-        Stroke::new(2.2, Color32::from_rgb(0x34, 0x34, 0x39)),
+        Stroke::new(2.2, crate::theme::BORDER),
     ));
 
     // Center 12 o'clock notch
     let top_notch = c + vec2(0.0, -arc_r);
     g.line_segment(
         [top_notch + vec2(0.0, -1.0), top_notch + vec2(0.0, 1.5)],
-        Stroke::new(1.0, Color32::from_rgb(0x8e, 0x8e, 0x93)),
+        Stroke::new(1.0, crate::theme::TEXT_MUTED),
     );
 
     // Active swept arc from 12 o'clock to current pan
@@ -375,7 +375,7 @@ pub fn draw_radial_pan(g: &Painter, c: Pos2, r: f32, value: f32) {
     let d = vec2(a.cos(), a.sin());
     g.line_segment(
         [c + d * (inner_r * 0.25), c + d * (inner_r - 1.0)],
-        Stroke::new(1.6, Color32::from_rgb(0xe6, 0xe6, 0xeb)),
+        Stroke::new(1.6, crate::theme::TEXT),
     );
 }
 
@@ -470,7 +470,7 @@ pub fn daw_rocker_switch(ui: &mut Ui, rect: Rect, id: Id, on: bool, accent_cyan:
         )
     };
     let on_col = if accent_cyan {
-        Color32::from_rgb(0x51, 0xee, 0xfc)
+        crate::theme::ALLOY_CYAN
     } else {
         Color32::from_rgb(0xf5, 0xa6, 0x23)
     };
@@ -527,7 +527,7 @@ pub fn daw_led_button(
         if resp.hovered() {
             Color32::from_rgb(0x32, 0x32, 0x38)
         } else {
-            Color32::from_rgb(0x26, 0x26, 0x2a)
+            crate::theme::CARD_BG
         },
     );
     g.circle_stroke(
@@ -629,7 +629,7 @@ pub fn daw_radial_selector(
             led_pos,
             2.2,
             if is_on {
-                Color32::from_rgb(0x51, 0xee, 0xfc)
+                crate::theme::ALLOY_CYAN
             } else {
                 Color32::from_rgb(0x3a, 0x3a, 0x40)
             },
@@ -653,7 +653,7 @@ pub fn daw_radial_selector(
         }
     }
 
-    g.circle_filled(center, dial_r, Color32::from_rgb(0x26, 0x26, 0x2a));
+    g.circle_filled(center, dial_r, crate::theme::CARD_BG);
     g.circle_stroke(
         center,
         dial_r,
@@ -723,7 +723,7 @@ pub fn daw_xyz_sliders(
             }
             changed = true;
         }
-        g.rect_filled(track, 2.0, Color32::from_rgb(0x18, 0x18, 0x1a));
+        g.rect_filled(track, 2.0, crate::theme::CHROME_BG);
         let fill_h = track.height() * *v;
         let fill = Rect::from_min_max(pos2(track.left(), track.bottom() - fill_h), track.max);
         g.rect_filled(fill, 2.0, crate::theme::accent());
