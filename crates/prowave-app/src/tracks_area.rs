@@ -2658,15 +2658,18 @@ fn draw_region(
     // A Flex edit: its mode in the corner of the name bar and its markers over the waveform.
     if let Some(f) = region.audio.as_ref().and_then(|a| a.flex.as_ref()) {
         if head.width() > 90.0 {
-            let mark = if f.pitch.is_empty() {
-                crate::flex_edit::mode_label(f.mode).to_string()
+            let label = crate::flex_edit::mode_label(f.mode);
+            let right = head.right_center() - vec2(5.0, 0.0);
+            let text_right = if f.pitch.is_empty() {
+                right
             } else {
-                format!("{} (P)", crate::flex_edit::mode_label(f.mode))
+                crate::widgets::draw_note_glyph(&g, right - vec2(4.0, 0.0), 8.5, name_color);
+                right - vec2(11.0, 0.0)
             };
             g.text(
-                head.right_center() - vec2(5.0, 0.0),
+                text_right,
                 Align2::RIGHT_CENTER,
-                mark,
+                label,
                 FontId::proportional(9.5),
                 name_color,
             );

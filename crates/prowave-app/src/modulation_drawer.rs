@@ -145,7 +145,7 @@ pub fn show_drawer(ui: &mut Ui, state: &mut ModulationDrawerState, track_name: &
                         .color(Color32::WHITE),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("x").clicked() {
+                    if crate::widgets::close_x_button(ui, 18.0).clicked() {
                         state.open = false;
                     }
                 });
@@ -220,7 +220,7 @@ pub fn show_drawer(ui: &mut Ui, state: &mut ModulationDrawerState, track_name: &
                                         egui::Slider::new(&mut route.depth, -1.0..=1.0)
                                             .text("Depth"),
                                     );
-                                    if ui.small_button("x").clicked() {
+                                    if crate::widgets::close_x_button(ui, 16.0).clicked() {
                                         remove_idx = Some(idx);
                                     }
                                 });

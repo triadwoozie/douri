@@ -13,6 +13,71 @@ pub fn stroke(c: Color32) -> Stroke {
     Stroke::new(1.3, c)
 }
 
+/// Crisp monochrome vector close-X button (zero Unicode / emoji font dependency).
+pub fn close_x_button(ui: &mut Ui, side: f32) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(side, side), Sense::click());
+    if ui.is_rect_visible(rect) {
+        let col = if resp.hovered() || resp.is_pointer_button_down_on() {
+            crate::theme::TEXT
+        } else {
+            crate::theme::TEXT_MUTED
+        };
+        if resp.hovered() {
+            ui.painter()
+                .rect_filled(rect, 3.0, crate::theme::CARD_HOVER);
+        }
+        let c = rect.center();
+        let r = (side * 0.24).max(2.5);
+        let st = Stroke::new(1.4, col);
+        ui.painter()
+            .line_segment([c + vec2(-r, -r), c + vec2(r, r)], st);
+        ui.painter()
+            .line_segment([c + vec2(-r, r), c + vec2(r, -r)], st);
+    }
+    resp
+}
+
+/// Crisp monochrome vector checkmark centered at `center`.
+pub fn draw_check_mark(painter: &Painter, center: Pos2, size: f32, color: Color32) {
+    let s = size * 0.5;
+    let st = Stroke::new(1.5, color);
+    painter.line_segment(
+        [
+            center + vec2(-s * 0.85, s * 0.05),
+            center + vec2(-s * 0.2, s * 0.72),
+        ],
+        st,
+    );
+    painter.line_segment(
+        [
+            center + vec2(-s * 0.2, s * 0.72),
+            center + vec2(s * 0.9, -s * 0.72),
+        ],
+        st,
+    );
+}
+
+/// Crisp monochrome vector eighth-note glyph centered at `center`.
+pub fn draw_note_glyph(painter: &Painter, center: Pos2, size: f32, color: Color32) {
+    let s = size / 10.0;
+    let st = Stroke::new(1.2 * s.max(0.8), color);
+    painter.circle_filled(center + vec2(-1.4 * s, 2.2 * s), 1.8 * s, color);
+    painter.line_segment(
+        [
+            center + vec2(0.2 * s, 2.0 * s),
+            center + vec2(0.2 * s, -3.5 * s),
+        ],
+        st,
+    );
+    painter.line_segment(
+        [
+            center + vec2(0.2 * s, -3.5 * s),
+            center + vec2(2.8 * s, -2.0 * s),
+        ],
+        st,
+    );
+}
+
 /// Returns the zoom multiplier from either `egui::InputState::zoom_delta()` (Ctrl+Scroll /
 /// pinch) or `smooth_scroll_delta.y` (Alt+Scroll). Returns `1.0` when no zoom occurred.
 pub fn wheel_zoom_factor(delta_y: f32, zoom_delta: f32) -> f32 {

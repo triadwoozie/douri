@@ -1260,12 +1260,16 @@ fn lcd(
             (LcdMode::Custom, "Custom"),
         ] {
             let active = s.lcd_mode == m;
-            let title = if active {
-                format!("* {lbl}")
-            } else {
-                format!("  {lbl}")
-            };
-            if ui.selectable_label(active, title).clicked() {
+            let resp = ui.selectable_label(active, format!("   {lbl}"));
+            if active {
+                crate::widgets::draw_check_mark(
+                    ui.painter(),
+                    egui::pos2(resp.rect.left() + 8.0, resp.rect.center().y),
+                    7.5,
+                    crate::theme::TEXT,
+                );
+            }
+            if resp.clicked() {
                 s.lcd_mode = m;
                 ui.close();
             }
@@ -1301,15 +1305,19 @@ fn key_scale_popup_menu(ui: &Ui, resp: &egui::Response, p: &mut Project, s: &mut
                         ui.separator();
                         for (i, name) in crate::note_edit::ROOTS.iter().enumerate() {
                             let is_active = active_root == i as u8;
-                            let text = if is_active {
-                                format!("* {name}")
-                            } else {
-                                format!("  {name}")
-                            };
-                            if ui
-                                .selectable_label(is_active, egui::RichText::new(text).small())
-                                .clicked()
-                            {
+                            let resp = ui.selectable_label(
+                                is_active,
+                                egui::RichText::new(format!("   {name}")).small(),
+                            );
+                            if is_active {
+                                crate::widgets::draw_check_mark(
+                                    ui.painter(),
+                                    egui::pos2(resp.rect.left() + 7.0, resp.rect.center().y),
+                                    7.0,
+                                    crate::theme::TEXT,
+                                );
+                            }
+                            if resp.clicked() {
                                 p.set_key_at(cur_bar, i as u8, active_scale);
                                 s.piano.scale_root = Some(i as u8);
                                 s.piano.scale_mode = active_scale as usize;
@@ -1327,15 +1335,19 @@ fn key_scale_popup_menu(ui: &Ui, resp: &egui::Response, p: &mut Project, s: &mut
                         ui.separator();
                         for (i, (name, _)) in crate::note_edit::MODES.iter().enumerate() {
                             let is_active = active_scale == i as u8;
-                            let text = if is_active {
-                                format!("* {name}")
-                            } else {
-                                format!("  {name}")
-                            };
-                            if ui
-                                .selectable_label(is_active, egui::RichText::new(text).small())
-                                .clicked()
-                            {
+                            let resp = ui.selectable_label(
+                                is_active,
+                                egui::RichText::new(format!("   {name}")).small(),
+                            );
+                            if is_active {
+                                crate::widgets::draw_check_mark(
+                                    ui.painter(),
+                                    egui::pos2(resp.rect.left() + 7.0, resp.rect.center().y),
+                                    7.0,
+                                    crate::theme::TEXT,
+                                );
+                            }
+                            if resp.clicked() {
                                 p.set_key_at(cur_bar, active_root, i as u8);
                                 s.piano.scale_root = Some(active_root);
                                 s.piano.scale_mode = i;

@@ -151,17 +151,23 @@ pub(crate) fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
                     }
                     ui.with_layout(Layout::top_down_justified(Align::Min), |ui| {
                         for (i, &(menu, label)) in hits.iter().enumerate() {
-                            let checked = if menus::checked(label, p, s) {
-                                "* "
-                            } else {
-                                ""
-                            };
+                            let is_checked = menus::checked(label, p, s);
+                            let checked_pad = if is_checked { "   " } else { "" };
                             let shortcut = menus::shortcut(label)
                                 .map(|k| format!("    {}", ctx.format_shortcut(&k)))
                                 .unwrap_or_default();
-                            let text = format!("{}  ·  {checked}{}{shortcut}", tr(menu), tr(label));
+                            let text =
+                                format!("{}  ·  {checked_pad}{}{shortcut}", tr(menu), tr(label));
                             let response =
                                 ui.add(Button::selectable(i == finder.current, text).wrap());
+                            if is_checked {
+                                crate::widgets::draw_check_mark(
+                                    ui.painter(),
+                                    egui::pos2(response.rect.right() - 10.0, response.rect.center().y),
+                                    7.5,
+                                    theme::TEXT,
+                                );
+                            }
                             if i == finder.current && (delta != 0 || field.changed()) {
                                 response.scroll_to_me(None);
                             }
