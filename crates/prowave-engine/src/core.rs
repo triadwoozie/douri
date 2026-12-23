@@ -1233,9 +1233,12 @@ struct Trash {
 }
 
 impl Trash {
-    fn push(&mut self, g: Garbage) -> Result<(), ()> {
-        self.pushed = self.pushed.wrapping_add(1);
-        self.tx.push(g).map_err(drop)
+    fn push(&mut self, g: Garbage) -> Result<(), rtrb::PushError<Garbage>> {
+        let res = self.tx.push(g);
+        if res.is_ok() {
+            self.pushed = self.pushed.wrapping_add(1);
+        }
+        res
     }
 
     fn is_full(&self) -> bool {
