@@ -4363,6 +4363,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "prowave-drumkit"
+version = "0.1.0"
+dependencies = [
+ "assert_no_alloc",
+]
+
+[[package]]
 name = "prowave-dsp-kit"
 version = "0.1.0"
 dependencies = [
@@ -4407,10 +4414,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "prowave-export"
+version = "0.1.0"
+dependencies = [
+ "roxmltree",
+ "tempfile",
+]
+
+[[package]]
 name = "prowave-exs"
 version = "0.1.0-alpha.18"
 dependencies = [
  "tempfile",
+]
+
+[[package]]
+name = "prowave-fx"
+version = "0.1.0"
+dependencies = [
+ "assert_no_alloc",
 ]
 
 [[package]]
@@ -4438,11 +4460,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "prowave-instruments"
+version = "0.1.0"
+dependencies = [
+ "assert_no_alloc",
+]
+
+[[package]]
 name = "prowave-ladspa"
 version = "0.1.0-alpha.18"
 dependencies = [
  "libloading 0.8.9",
 ]
+
+[[package]]
+name = "prowave-live"
+version = "0.1.0"
 
 [[package]]
 name = "prowave-logicx-import"
@@ -4453,6 +4486,10 @@ dependencies = [
  "prowave-plugin-host",
  "tempfile",
 ]
+
+[[package]]
+name = "prowave-midi"
+version = "0.1.0"
 
 [[package]]
 name = "prowave-musicxml"
@@ -4511,6 +4548,10 @@ version = "0.1.0-alpha.18"
 dependencies = [
  "tempfile",
 ]
+
+[[package]]
+name = "prowave-spatial"
+version = "0.1.0"
 
 [[package]]
 name = "prowave-stretch"
