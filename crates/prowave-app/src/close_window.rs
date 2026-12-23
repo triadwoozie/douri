@@ -34,10 +34,8 @@ const WINDOWS: &[Closable] = &[
     option!(mixer.fx_window),
     option!(mixer.auto_editor.track),
     flag!(show_plugin_manager),
-    flag!(key_commands.open),
     flag!(show_midi_fx),
     option!(settings_tab),
-    flag!(show_colors),
     flag!(show_groups),
     flag!(show_undo_history),
     option!(show_drum_machine),
@@ -102,8 +100,8 @@ mod tests {
         s.show_groups = true;
         track(&mut state, &s);
         s.show_groups = false;
-        s.show_colors = true;
+        s.show_undo_history = true;
         close_top(&mut state, &mut s);
-        assert!(!s.show_colors && s.file_cmd.is_none());
+        assert!(!s.show_undo_history && s.file_cmd.is_none());
     }
 }
