@@ -415,7 +415,7 @@ pub struct UiState {
     /// File menu command picked this frame; run by `App` once the panels are drawn.
     pub file_cmd: Option<file_commands::FileCmd>,
     /// Tracks secondary window open order for Cmd/Ctrl+W Close handling.
-    pub close_window: close_window::State,
+    pub(crate) close_window: close_window::State,
     /// Preference-backed (`toolbar.txt`) customizable toolbar state.
     pub toolbar: customize_toolbar::Toolbar,
     /// A New / Open waiting for the answer to the "save changes?" prompt.
