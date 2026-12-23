@@ -105,6 +105,13 @@ pub struct Note {
     /// Part of a chord: it sounds together with the previous note.
     pub chord: bool,
     pub rest: bool,
+    /// Not a note: `<backup>` moves back by `duration`, to write another voice or staff.
+    pub backup: bool,
+    /// Not a note: `<forward>` moves on by `duration`.
+    pub forward: bool,
+    /// `<tie type="start"/>` or `<tie type="stop"/>`.
+    pub tie_start: bool,
+    pub tie_stop: bool,
 }
 
 /// Why a document could not be read.
@@ -196,12 +203,21 @@ pub fn parse(xml: &str) -> Result<Score, Error> {
                         }
                     }
                     "attributes" => attributes = Attributes::default(),
-                    "note" => {
+                    "note" | "backup" | "forward" => {
                         in_note = true;
-                        note = Note::default();
+                        note = Note {
+                            backup: name == "backup",
+                            forward: name == "forward",
+                            ..Note::default()
+                        };
                     }
                     "rest" if in_note => note.rest = true,
                     "chord" if in_note => note.chord = true,
+                    "tie" if in_note => match attribute(&element, "type").as_deref() {
+                        Some("start") => note.tie_start = true,
+                        Some("stop") => note.tie_stop = true,
+                        _ => {}
+                    },
                     "sound" => set_tempo(&mut score, current_part, current_measure, &element),
                     _ => {}
                 }
@@ -213,6 +229,11 @@ pub fn parse(xml: &str) -> Result<Score, Error> {
                 match name {
                     "rest" if in_note => note.rest = true,
                     "chord" if in_note => note.chord = true,
+                    "tie" if in_note => match attribute(&element, "type").as_deref() {
+                        Some("start") => note.tie_start = true,
+                        Some("stop") => note.tie_stop = true,
+                        _ => {}
+                    },
                     "sound" => set_tempo(&mut score, current_part, current_measure, &element),
                     _ => {}
                 }
@@ -268,7 +289,7 @@ pub fn parse(xml: &str) -> Result<Score, Error> {
                             }
                         }
                     }
-                    "note" if in_note => {
+                    "note" | "backup" | "forward" if in_note => {
                         in_note = false;
                         notes += 1;
                         if notes > MAX_NOTES {

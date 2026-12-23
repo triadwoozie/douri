@@ -86,7 +86,8 @@ pub fn import_musicxml(p: &mut Project, path: &Path) -> Result<usize, String> {
     for part in &score.parts {
         let mut divisions = 1u32;
         let mut cursor = 0.0f64;
-        let mut notes = Vec::new();
+        let mut notes: Vec<ImportedNote> = Vec::new();
+        let mut tied: HashMap<(Option<u8>, u8), usize> = HashMap::new();
         let mut sig = project_sig.unwrap_or((4, 4));
         let mut chord_start;
         for measure in &part.measures {
@@ -107,28 +108,63 @@ pub fn import_musicxml(p: &mut Project, path: &Path) -> Result<usize, String> {
                 tempo = measure.tempo;
             }
             let start = cursor;
+            let mut max_cursor = start;
             chord_start = start;
             for note in &measure.notes {
+                if note.backup {
+                    let back = note.duration as f64 / f64::from(divisions);
+                    cursor = (cursor - back).max(start);
+                    chord_start = cursor;
+                    continue;
+                }
+                if note.forward {
+                    let fwd = note.duration as f64 / f64::from(divisions);
+                    cursor += fwd;
+                    max_cursor = max_cursor.max(cursor);
+                    chord_start = cursor;
+                    continue;
+                }
                 let beats = (note.duration as f64 / f64::from(divisions)).max(MIN_LEN);
                 let at = if note.chord { chord_start } else { cursor };
                 if !note.chord {
                     chord_start = at;
                     cursor += beats;
+                    max_cursor = max_cursor.max(cursor);
                 }
-                if note.rest || note.pitch.is_none() || notes.len() >= MAX_NOTES_PER_TRACK {
+                if note.rest || note.pitch.is_none() {
+                    continue;
+                }
+                let pitch = note.pitch.map_or(60, |p| p.midi());
+                let key = (note.voice, pitch);
+                if note.tie_stop {
+                    if let Some(&idx) = tied.get(&key) {
+                        if let Some(prev) = notes.get_mut(idx) {
+                            prev.len = (prev.len + beats).max(MIN_LEN);
+                        }
+                        if !note.tie_start {
+                            tied.remove(&key);
+                        }
+                        continue;
+                    }
+                }
+                if notes.len() >= MAX_NOTES_PER_TRACK {
                     continue;
                 }
                 // MusicXML has no velocity; Logic's default for an imported score is mezzo.
+                let idx = notes.len();
                 notes.push(ImportedNote {
                     start: at,
                     len: beats,
-                    pitch: note.pitch.map_or(60, |p| p.midi()),
+                    pitch,
                     vel: 100,
                 });
+                if note.tie_start {
+                    tied.insert(key, idx);
+                }
             }
             // An empty measure still takes the space its time signature says.
             let bar_len = f64::from(sig.0) * 4.0 / f64::from(sig.1.max(1));
-            cursor = start + bar_len.max(cursor - start);
+            cursor = start + bar_len.max(max_cursor - start);
         }
         if !notes.is_empty() {
             tracks.push(ImportedTrack {
