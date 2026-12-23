@@ -1965,3 +1965,5 @@ Toggle audible A/B comparison = Toggle audible A/B comparison
 Synced via Studio Link = Synced via Studio Link
 Local only = Local only
 Impulse Response = Impulse Response
+Post = Post
+Reset to Defaults = Ripristina predefiniti
