@@ -13,8 +13,9 @@ Every rule in `AGENTS.md` is mandatory. In particular:
   `cargo fmt --all --check && CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 cargo check --workspace --lib`.
   Never run `cargo xtask check`, `cargo test --all-targets`, `cargo build --release`, or
   `cargo xtask website-shots` unless the user explicitly requests them.
-- **Audio thread:** preserve `#![forbid(alloc)]` in `crates/prowave-engine/`; no allocation or
-  syscalls in `process()`.
+- **Audio thread:** preserve `#![deny(clippy::unwrap_used, clippy::expect_used)]` and
+  `assert_no_alloc::AllocDisabler` (debug test builds) in `crates/prowave-engine/`; no allocation
+  or syscalls in `process()`.
 - **Theme:** use `theme::*` tokens exclusively — zero hardcoded RGB/hex literals and zero emojis
   in UI code.
 - **Brand hygiene:** keep zero proprietary DAW, plugin, or vocal-synth brand names in code,

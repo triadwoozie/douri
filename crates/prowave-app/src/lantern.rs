@@ -213,7 +213,7 @@ pub fn clear() {
 
 /// The names of the MIDI input ports on this computer.
 pub fn input_ports() -> Vec<String> {
-    let Ok(input) = midir::MidiInput::new("Pro Wave") else {
+    let Ok(input) = midir::MidiInput::new("Dōri") else {
         return Vec::new();
     };
     input

@@ -852,8 +852,8 @@ fn body(
     g.text(
         pos2(opt.right() - 20.0 * k, opt.center().y),
         Align2::CENTER_CENTER,
-        "⚙",
-        FontId::proportional(15.0 * k),
+        "...",
+        FontId::proportional(13.0 * k),
         TEXT_DIM,
     );
 
@@ -907,7 +907,7 @@ fn body(
         };
         g.rect_filled(lit, 2.0 * k, colour);
     }
-    for (n, sym) in ["═", "⊃", "✕"].into_iter().enumerate() {
+    for (n, sym) in ["=", "U", "x"].into_iter().enumerate() {
         g.text(
             pos2(x0 + 82.0 * k, top_y + (54.0 + 40.0 * n as f32) * k),
             Align2::CENTER_CENTER,
@@ -932,8 +932,8 @@ fn body(
     g.text(
         sync_rect.center(),
         Align2::CENTER_CENTER,
-        "♪",
-        FontId::proportional(13.0 * k),
+        "S",
+        FontId::proportional(11.0 * k),
         INK,
     );
 
@@ -1175,8 +1175,8 @@ fn body(
     g.text(
         pos2(foot.right() - 20.0 * k, foot.center().y),
         Align2::CENTER_CENTER,
-        "⚙",
-        FontId::proportional(15.0 * k),
+        "...",
+        FontId::proportional(13.0 * k),
         TEXT_DIM,
     );
 }

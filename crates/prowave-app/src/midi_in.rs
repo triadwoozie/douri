@@ -391,7 +391,7 @@ mod tests {
     fn what_comes_in_on_a_port_is_listed_in_lantern() {
         use midir::os::unix::VirtualOutput;
         let name = "Lantern test keyboard";
-        let Ok(output) = midir::MidiOutput::new("Pro Wave test") else {
+        let Ok(output) = midir::MidiOutput::new("Dori test") else {
             println!("no MIDI system: skipped");
             return;
         };

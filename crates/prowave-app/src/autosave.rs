@@ -270,7 +270,7 @@ impl App {
                 if self.autosave.dir.is_some() {
                     self.autosave.dir = Some(c.dir.clone());
                 } else if !recovery::adopt(&c.dir) {
-                    tracing::warn!("{} is in use by another Pro Wave", c.dir.display());
+                    tracing::warn!("{} is in use by another Dōri instance", c.dir.display());
                 }
                 if !warnings.is_empty() {
                     self.ui.status = Some(trf("missing media: {}", &[&warnings.join(", ")]));

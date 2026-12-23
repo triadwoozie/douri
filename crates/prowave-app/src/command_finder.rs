@@ -152,7 +152,7 @@ pub(crate) fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
                     ui.with_layout(Layout::top_down_justified(Align::Min), |ui| {
                         for (i, &(menu, label)) in hits.iter().enumerate() {
                             let checked = if menus::checked(label, p, s) {
-                                "✓ "
+                                "* "
                             } else {
                                 ""
                             };

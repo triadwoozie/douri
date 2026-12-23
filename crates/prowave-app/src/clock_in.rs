@@ -146,14 +146,14 @@ mod tests {
             println!("no MIDI system: skipped");
             return;
         };
-        let Ok(mut device) = out.create_virtual("ProWave Clock Device") else {
+        let Ok(mut device) = out.create_virtual("Dori Clock Device") else {
             println!("no virtual MIDI port: skipped");
             return;
         };
         std::thread::sleep(Duration::from_millis(200));
         let Some(name) = ports()
             .into_iter()
-            .find(|n| n.contains("ProWave Clock Device"))
+            .find(|n| n.contains("Dori Clock Device"))
         else {
             println!("the virtual port is not listed: skipped");
             return;

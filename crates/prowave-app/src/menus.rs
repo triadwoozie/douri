@@ -2092,13 +2092,11 @@ fn row(
     };
     let font = FontId::proportional(FONT);
     if check {
-        g.text(
-            pos2(rect.left() + 7.0, rect.center().y),
-            Align2::LEFT_CENTER,
-            "✔",
-            FontId::proportional(11.0),
-            color,
-        );
+        let cx = rect.left() + 10.0;
+        let cy = rect.center().y;
+        let stroke = egui::Stroke::new(1.6, color);
+        g.line_segment([pos2(cx - 3.0, cy), pos2(cx - 0.8, cy + 2.8)], stroke);
+        g.line_segment([pos2(cx - 0.8, cy + 2.8), pos2(cx + 3.5, cy - 2.8)], stroke);
     }
     g.text(
         pos2(rect.left() + CHECK_W, rect.center().y),

@@ -997,7 +997,7 @@ mod tests {
         };
         let got: Arc<StdMutex<Vec<Vec<u8>>>> = Arc::new(StdMutex::new(Vec::new()));
         let g = got.clone();
-        let name = "ProWave Test Sink";
+        let name = "Dori Test Sink";
         let Ok(_sink) = input.create_virtual(
             name,
             move |_, msg, _| g.lock().unwrap().push(msg.to_vec()),

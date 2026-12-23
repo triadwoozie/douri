@@ -2661,7 +2661,7 @@ fn draw_region(
             let mark = if f.pitch.is_empty() {
                 crate::flex_edit::mode_label(f.mode).to_string()
             } else {
-                format!("{} ♪", crate::flex_edit::mode_label(f.mode))
+                format!("{} (P)", crate::flex_edit::mode_label(f.mode))
             };
             g.text(
                 head.right_center() - vec2(5.0, 0.0),

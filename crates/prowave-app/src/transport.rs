@@ -1261,9 +1261,9 @@ fn lcd(
         ] {
             let active = s.lcd_mode == m;
             let title = if active {
-                format!("✓ {lbl}")
+                format!("* {lbl}")
             } else {
-                format!("   {lbl}")
+                format!("  {lbl}")
             };
             if ui.selectable_label(active, title).clicked() {
                 s.lcd_mode = m;
@@ -1302,7 +1302,7 @@ fn key_scale_popup_menu(ui: &Ui, resp: &egui::Response, p: &mut Project, s: &mut
                         for (i, name) in crate::note_edit::ROOTS.iter().enumerate() {
                             let is_active = active_root == i as u8;
                             let text = if is_active {
-                                format!("✓ {name}")
+                                format!("* {name}")
                             } else {
                                 format!("  {name}")
                             };
@@ -1328,7 +1328,7 @@ fn key_scale_popup_menu(ui: &Ui, resp: &egui::Response, p: &mut Project, s: &mut
                         for (i, (name, _)) in crate::note_edit::MODES.iter().enumerate() {
                             let is_active = active_scale == i as u8;
                             let text = if is_active {
-                                format!("✓ {name}")
+                                format!("* {name}")
                             } else {
                                 format!("  {name}")
                             };

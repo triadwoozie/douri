@@ -441,7 +441,7 @@ fn agent(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         .tls_config(tls)
         .timeout_global(Some(timeout))
-        .user_agent(format!("ProWave/{}", env!("CARGO_PKG_VERSION")))
+        .user_agent(format!("Dori/{}", env!("CARGO_PKG_VERSION")))
         .build()
         .into()
 }
