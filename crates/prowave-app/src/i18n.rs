@@ -367,7 +367,6 @@ pub(crate) mod tests {
         "Key Commands",
         "Open Settings…",
         "Edit Assignments…",
-        "Reset to Defaults",
         "MIDI Controllers…",
         "Rebuild Defaults",
         "Display…",
