@@ -649,6 +649,9 @@ fn fader_and_meter(
             let f = db_to_frac(db) - resp.drag_delta().y / h;
             out.value = Some(frac_to_db(f).clamp(-60.0, 6.0));
         }
+        crate::drag_feedback::drag_feedback(ui.ctx(), &resp, || {
+            crate::drag_feedback::volume_text(out.value.unwrap_or(db))
+        });
         if resp.double_clicked() {
             out.value = Some(0.0);
             out.started = true;
