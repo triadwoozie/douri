@@ -861,6 +861,7 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
         return true;
     }
     match label {
+        "Close" | "Customize Toolbar…" => return true,
         "Download Essential Sounds" => return !crate::sound_library::essential_sounds_installed(),
         "Download All Available Sounds" => return !crate::sound_library::all_sounds_installed(),
         "Reinstall Sound Library"
@@ -1442,6 +1443,14 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
         return;
     }
     match label {
+        "Close" => {
+            let mut cw = std::mem::take(&mut s.close_window);
+            crate::close_window::close_top(&mut cw, s);
+            s.close_window = cw;
+        }
+        "Customize Toolbar…" => {
+            s.toolbar.customizing = true;
+        }
         _ if SettingsTab::from_menu(label).is_some() => {
             s.settings_tab = SettingsTab::from_menu(label)
         }

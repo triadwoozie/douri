@@ -2881,7 +2881,7 @@ const EQ_SLOPES: [&str; 6] = [
 ];
 
 const PROCESSING_MODES: [&str; 5] = ["Stereo", "Left Only", "Right Only", "Mid Only", "Side Only"];
-const ANALYZER_MODES: [&str; 3] = ["Analyzer: Off", "Analyzer: Pre", "Analyzer: Post"];
+// Analyzer mode labels now live in `crate::channel_eq_graph::Analyzer`.
 
 fn format_hz(hz: f32) -> String {
     if hz >= 1000.0 {
@@ -3208,31 +3208,21 @@ pub(crate) fn render_channel_eq_editor(
                 }
             });
 
-            // Analyzer mode selector
+            // Analyzer mode selector (Off | Pre | Post) using theme::* tokens
             let ana_mode = insert.params[eq_idx::ANALYZER].clamp(0.0, 2.0).round() as usize;
-            let ana_label = ANALYZER_MODES[ana_mode.min(2)];
-            let ana_resp = ui.add(
-                egui::Button::new(RichText::new(ana_label).size(10.0))
-                    .fill(Color32::from_rgb(0x25, 0x26, 0x2b))
-                    .stroke(Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x40)))
-                    .min_size(vec2(96.0, ctrl_btn_h)),
-            );
-            egui::Popup::menu(&ana_resp).show(|ui| {
-                for (idx, name) in ANALYZER_MODES.iter().enumerate() {
-                    if ui.selectable_label(idx == ana_mode, *name).clicked() {
-                        eq_set_param(
-                            track,
-                            slot,
-                            insert,
-                            edits,
-                            eq_idx::ANALYZER,
-                            idx as f32,
-                            true,
-                        );
-                        ui.close();
-                    }
-                }
-            });
+            let mut analyzer = match ana_mode {
+                1 => crate::channel_eq_graph::Analyzer::Pre,
+                2 => crate::channel_eq_graph::Analyzer::Post,
+                _ => crate::channel_eq_graph::Analyzer::Off,
+            };
+            if crate::channel_eq_graph::analyzer_toggle(ui, &mut analyzer) {
+                let idx = match analyzer {
+                    crate::channel_eq_graph::Analyzer::Off => 0.0,
+                    crate::channel_eq_graph::Analyzer::Pre => 1.0,
+                    crate::channel_eq_graph::Analyzer::Post => 2.0,
+                };
+                eq_set_param(track, slot, insert, edits, eq_idx::ANALYZER, idx, true);
+            }
 
             // HQ Toggle
             let hq_on = insert.params[eq_idx::HQ] > 0.5;

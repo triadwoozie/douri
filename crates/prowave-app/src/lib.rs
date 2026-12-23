@@ -414,6 +414,10 @@ pub struct UiState {
     live_audition_pitches: [Option<u8>; 128],
     /// File menu command picked this frame; run by `App` once the panels are drawn.
     pub file_cmd: Option<file_commands::FileCmd>,
+    /// Tracks secondary window open order for Cmd/Ctrl+W Close handling.
+    pub close_window: close_window::State,
+    /// Preference-backed (`toolbar.txt`) customizable toolbar state.
+    pub toolbar: customize_toolbar::Toolbar,
     /// A New / Open waiting for the answer to the "save changes?" prompt.
     pub ask_save: Option<file_commands::FileCmd>,
     /// Inkwave: Paint Image to Audio, its dialog and the paintings running.
@@ -681,6 +685,8 @@ impl UiState {
             audition: Vec::new(),
             live_audition_pitches: [None; 128],
             file_cmd: None,
+            close_window: close_window::State::default(),
+            toolbar: customize_toolbar::Toolbar::default(),
             ask_save: None,
             inkwave: inkwave::InkwaveState::default(),
             lookout: lookout_ui::LookoutView::default(),
@@ -2939,6 +2945,10 @@ impl eframe::App for App {
         transform_ui::show(&ctx, &mut self.project, &mut self.ui);
         smart_tempo::show(&ctx, &mut self.project, &mut self.ui);
         group_editor::show(&ctx, &mut self.project, &mut self.ui);
+        let mut cw_state = std::mem::take(&mut self.ui.close_window);
+        close_window::track(&mut cw_state, &self.ui);
+        self.ui.close_window = cw_state;
+        self.ui.toolbar.show_window(&ctx);
         let (typed, typed_key_limit) = self
             .project
             .tracks
