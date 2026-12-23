@@ -849,13 +849,15 @@ fn body(
             }
         }
     }
-    g.text(
-        pos2(opt.right() - 20.0 * k, opt.center().y),
-        Align2::CENTER_CENTER,
-        "...",
-        FontId::proportional(13.0 * k),
-        TEXT_DIM,
-    );
+    let gc = pos2(opt.right() - 20.0 * k, opt.center().y);
+    let gs = Stroke::new(1.4 * k, TEXT_DIM);
+    g.circle_stroke(gc, 3.8 * k, gs);
+    for a in 0..6 {
+        let th = a as f32 * std::f32::consts::TAU / 6.0;
+        let p1 = gc + vec2(th.cos() * 4.2 * k, th.sin() * 4.2 * k);
+        let p2 = gc + vec2(th.cos() * 6.0 * k, th.sin() * 6.0 * k);
+        g.line_segment([p1, p2], gs);
+    }
 
     // ---- The controls ------------------------------------------------------------------
     let panel = next(PANEL_H);
@@ -907,14 +909,24 @@ fn body(
         };
         g.rect_filled(lit, 2.0 * k, colour);
     }
-    for (n, sym) in ["=", "U", "x"].into_iter().enumerate() {
-        g.text(
-            pos2(x0 + 82.0 * k, top_y + (54.0 + 40.0 * n as f32) * k),
-            Align2::CENTER_CENTER,
-            sym,
-            FontId::proportional(15.0 * k),
-            TEXT_DIM,
-        );
+    let ss = Stroke::new(1.5 * k, TEXT_DIM);
+    for n in 0..3 {
+        let c = pos2(x0 + 82.0 * k, top_y + (54.0 + 40.0 * n as f32) * k);
+        match n {
+            0 => {
+                g.line_segment([c + vec2(-4.5 * k, -2.0 * k), c + vec2(4.5 * k, -2.0 * k)], ss);
+                g.line_segment([c + vec2(-4.5 * k, 2.0 * k), c + vec2(4.5 * k, 2.0 * k)], ss);
+            }
+            1 => {
+                g.line_segment([c + vec2(-4.0 * k, -3.0 * k), c + vec2(-4.0 * k, 3.0 * k)], ss);
+                g.line_segment([c + vec2(-4.0 * k, 3.0 * k), c + vec2(4.0 * k, 3.0 * k)], ss);
+                g.line_segment([c + vec2(4.0 * k, 3.0 * k), c + vec2(4.0 * k, -3.0 * k)], ss);
+            }
+            _ => {
+                g.line_segment([c + vec2(-3.5 * k, -3.5 * k), c + vec2(3.5 * k, 3.5 * k)], ss);
+                g.line_segment([c + vec2(-3.5 * k, 3.5 * k), c + vec2(3.5 * k, -3.5 * k)], ss);
+            }
+        }
     }
 
     // Predelay: a grey knob with a note symbol above (tempo sync).
@@ -929,13 +941,12 @@ fn body(
         Stroke::new(1.0, Color32::from_gray(0xaa)),
         StrokeKind::Inside,
     );
-    g.text(
-        sync_rect.center(),
-        Align2::CENTER_CENTER,
-        "S",
-        FontId::proportional(11.0 * k),
-        INK,
-    );
+    // Tempo-sync note vector glyph (no non-ASCII font dependency).
+    let nc = sync_rect.center();
+    let ns = Stroke::new(1.3 * k, INK);
+    g.circle_filled(nc + vec2(-1.5 * k, 2.8 * k), 2.1 * k, INK);
+    g.line_segment([nc + vec2(0.4 * k, 2.6 * k), nc + vec2(0.4 * k, -4.0 * k)], ns);
+    g.line_segment([nc + vec2(0.4 * k, -4.0 * k), nc + vec2(3.4 * k, -2.5 * k)], ns);
 
     let knobs: [(usize, &str, f32, bool); 4] = [
         (sd::PREDELAY, "Predelay", 224.0, false),
@@ -1172,13 +1183,15 @@ fn body(
         FontId::proportional(17.0 * k),
         Color32::from_gray(0x66),
     );
-    g.text(
-        pos2(foot.right() - 20.0 * k, foot.center().y),
-        Align2::CENTER_CENTER,
-        "...",
-        FontId::proportional(13.0 * k),
-        TEXT_DIM,
-    );
+    let gc2 = pos2(foot.right() - 20.0 * k, foot.center().y);
+    let gs2 = Stroke::new(1.4 * k, TEXT_DIM);
+    g.circle_stroke(gc2, 3.8 * k, gs2);
+    for a in 0..6 {
+        let th = a as f32 * std::f32::consts::TAU / 6.0;
+        let p1 = gc2 + vec2(th.cos() * 4.2 * k, th.sin() * 4.2 * k);
+        let p2 = gc2 + vec2(th.cos() * 6.0 * k, th.sin() * 6.0 * k);
+        g.line_segment([p1, p2], gs2);
+    }
 }
 
 /// The text under a control, in its units.
