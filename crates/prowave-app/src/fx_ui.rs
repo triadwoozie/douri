@@ -2832,7 +2832,7 @@ const EQ_BANDS_META: [EqBandMeta; 8] = [
     EqBandMeta {
         name: "High-Mid Bell",
         short: "H-Mid",
-        color: Color32::from_rgb(0x06, 0xb6, 0xd4), // Cyan
+        color: crate::theme::ACCENT_CYAN, // Cyan
         on_idx: eq_idx::HIGH_MID_ON,
         freq_idx: eq_idx::HIGH_MID_FREQ,
         gain_idx: eq_idx::HIGH_MID_GAIN,
@@ -2852,7 +2852,7 @@ const EQ_BANDS_META: [EqBandMeta; 8] = [
     EqBandMeta {
         name: "High Shelf",
         short: "Hi Shelf",
-        color: Color32::from_rgb(0x8b, 0x5c, 0xf6), // Violet
+        color: crate::theme::ACCENT_VIOLET, // Violet
         on_idx: eq_idx::HIGH_SHELF_ON,
         freq_idx: eq_idx::HIGH_SHELF_FREQ,
         gain_idx: eq_idx::HIGH_SHELF_GAIN,
@@ -4152,7 +4152,7 @@ fn compressor_panel(
             );
             g.line_segment(
                 [pos2(pivot.x, rect.bottom() - 2.0), tip],
-                Stroke::new(2.0, Color32::from_rgb(0x51, 0xee, 0xfc)),
+                Stroke::new(2.0, crate::theme::ALLOY_CYAN),
             );
             g.text(
                 pos2(rect.left() + 12.0, rect.bottom() - 6.0),
@@ -4460,7 +4460,7 @@ fn lemon_limiter_panel(
                 (gr / 24.0).clamp(0.0, 1.0),
                 Color32::from_rgb(0xe8, 0x90, 0x38),
             ),
-            ("OUT", out_lvl, Color32::from_rgb(0x51, 0xee, 0xfc)),
+            ("OUT", out_lvl, crate::theme::ALLOY_CYAN),
         ]
         .iter()
         .enumerate()
@@ -4512,7 +4512,7 @@ fn lemon_limiter_panel(
         let cy = db_y(ceil);
         g.line_segment(
             [pos2(plot.left(), cy), pos2(plot.right(), cy)],
-            Stroke::new(1.0, Color32::from_rgb(0x51, 0xee, 0xfc).gamma_multiply(0.5)),
+            Stroke::new(1.0, crate::theme::ALLOY_CYAN.gamma_multiply(0.5)),
         );
         g.text(
             pos2(plot.right() - 4.0, rect.bottom() - 5.0),
@@ -5763,7 +5763,7 @@ fn pitch_correction_window(
                             CornerRadius::same(3),
                             Stroke::new(
                                 1.0,
-                                Color32::from_rgb(0x51, 0xee, 0xfc).gamma_multiply(0.5),
+                                crate::theme::ALLOY_CYAN.gamma_multiply(0.5),
                             ),
                             egui::StrokeKind::Inside,
                         );
@@ -5816,7 +5816,7 @@ fn pitch_correction_window(
                         Stroke::new(
                             1.0,
                             if in_scale && !bypassed {
-                                Color32::from_rgb(0x51, 0xee, 0xfc).gamma_multiply(0.6)
+                                crate::theme::ALLOY_CYAN.gamma_multiply(0.6)
                             } else {
                                 Color32::from_rgb(0x3a, 0x3a, 0x40)
                             },
@@ -5886,7 +5886,7 @@ fn pitch_correction_window(
                     RichText::new(format!("{cents:+.0} {}", tr("Cent")))
                         .size(11.0)
                         .monospace()
-                        .color(Color32::from_rgb(0x51, 0xee, 0xfc)),
+                        .color(crate::theme::ALLOY_CYAN),
                 );
                 ui.add_space(4.0);
                 let (m_rect, _) = ui.allocate_exact_size(vec2(66.0, 108.0), Sense::hover());
@@ -5915,7 +5915,7 @@ fn pitch_correction_window(
                 g.rect_filled(
                     fill_rect,
                     CornerRadius::same(1),
-                    Color32::from_rgb(0x51, 0xee, 0xfc),
+                    crate::theme::ALLOY_CYAN,
                 );
                 for (val, label) in [
                     (1.0, "+100"),

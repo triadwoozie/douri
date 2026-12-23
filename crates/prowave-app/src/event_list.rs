@@ -17,9 +17,9 @@ const TICKS_PER_DIVISION: i64 = 240;
 
 // Neutral dark charcoal palette matching the rest of Dōri
 const WELL_BG: Color32 = Color32::from_rgb(0x16, 0x16, 0x18);
-const TAB_BAR_BG: Color32 = Color32::from_rgb(0x18, 0x18, 0x1a);
+const TAB_BAR_BG: Color32 = crate::theme::CHROME_BG;
 const TAB_ACTIVE_BG: Color32 = Color32::from_rgb(0x23, 0x23, 0x26);
-const TAB_INACTIVE_BG: Color32 = Color32::from_rgb(0x18, 0x18, 0x1a);
+const TAB_INACTIVE_BG: Color32 = crate::theme::CHROME_BG;
 const TOOLBAR_BG: Color32 = Color32::from_rgb(0x1e, 0x1e, 0x21);
 const FILTER_BAR_BG: Color32 = Color32::from_rgb(0x19, 0x19, 0x1b);
 const HEADER_BG: Color32 = Color32::from_rgb(0x1e, 0x1e, 0x21);
@@ -29,7 +29,7 @@ const ROW_BG_EVEN: Color32 = Color32::from_rgb(0x17, 0x17, 0x19);
 const ROW_BG_ODD: Color32 = Color32::from_rgb(0x1c, 0x1c, 0x1e);
 
 const PILL_ACTIVE_TEXT: Color32 = Color32::WHITE;
-const PILL_INACTIVE_BG: Color32 = Color32::from_rgb(0x22, 0x22, 0x25);
+const PILL_INACTIVE_BG: Color32 = crate::theme::MENU_BAR_BG;
 const PILL_INACTIVE_TEXT: Color32 = Color32::from_rgb(0x9a, 0x9c, 0xa2);
 
 /// Tabs available in the List Editors panel.
@@ -382,7 +382,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         let fill = if is_active {
             TAB_ACTIVE_BG
         } else if resp.hovered() {
-            Color32::from_rgb(0x22, 0x22, 0x25)
+            crate::theme::MENU_BAR_BG
         } else {
             TAB_INACTIVE_BG
         };
@@ -939,7 +939,7 @@ fn show_event_tab(
     let first = (s.lists.scroll / ROW_H).floor() as usize;
     let last = (((s.lists.scroll + list.height()) / ROW_H).ceil() as usize).min(events.len());
     let font = FontId::monospace(11.0);
-    let ink = Color32::from_rgb(0xe6, 0xe6, 0xeb);
+    let ink = crate::theme::TEXT;
 
     for (i, e) in events.iter().enumerate().take(last).skip(first) {
         let cy = list.top() + i as f32 * ROW_H - s.lists.scroll + ROW_H / 2.0;
@@ -1113,7 +1113,7 @@ fn show_marker_tab(
     let first = (s.lists.scroll / ROW_H).floor() as usize;
     let last = (((s.lists.scroll + list.height()) / ROW_H).ceil() as usize).min(p.markers.len());
     let font = FontId::monospace(11.0);
-    let ink = Color32::from_rgb(0xe6, 0xe6, 0xeb);
+    let ink = crate::theme::TEXT;
 
     for (i, m) in p.markers.iter().enumerate().take(last).skip(first) {
         let cy = list.top() + i as f32 * ROW_H - s.lists.scroll + ROW_H / 2.0;
@@ -1289,7 +1289,7 @@ fn show_tempo_tab(
     let first = (s.lists.scroll / ROW_H).floor() as usize;
     let last = (((s.lists.scroll + list.height()) / ROW_H).ceil() as usize).min(points.len());
     let font = FontId::monospace(11.0);
-    let ink = Color32::from_rgb(0xe6, 0xe6, 0xeb);
+    let ink = crate::theme::TEXT;
 
     for (i, t) in points.iter().enumerate().take(last).skip(first) {
         let cy = list.top() + i as f32 * ROW_H - s.lists.scroll + ROW_H / 2.0;
@@ -1468,7 +1468,7 @@ fn show_signature_tab(
     let first = (s.lists.scroll / ROW_H).floor() as usize;
     let last = (((s.lists.scroll + list.height()) / ROW_H).ceil() as usize).min(sig_list.len());
     let font = FontId::monospace(11.0);
-    let ink = Color32::from_rgb(0xe6, 0xe6, 0xeb);
+    let ink = crate::theme::TEXT;
 
     for (i, &(bar, (num, den))) in sig_list.iter().enumerate().take(last).skip(first) {
         let cy = list.top() + i as f32 * ROW_H - s.lists.scroll + ROW_H / 2.0;

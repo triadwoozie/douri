@@ -662,7 +662,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut crate::UiState) {
                 .fill(egui::Color32::from_rgb(0x1c, 0x1c, 0x1e))
                 .stroke(egui::Stroke::new(
                     1.0,
-                    egui::Color32::from_rgb(0x34, 0x34, 0x39),
+                    crate::theme::BORDER,
                 ))
                 .corner_radius(egui::CornerRadius::same(12))
                 .inner_margin(egui::Margin::ZERO)

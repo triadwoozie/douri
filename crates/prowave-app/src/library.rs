@@ -13,7 +13,7 @@ use crate::widgets::{stroke, BTN_BG, TEXT, TEXT_DIM};
 use crate::UiState;
 use egui::{pos2, vec2, Align2, Color32, FontId, Painter, Rect, Sense, Shape, Stroke, Ui};
 
-const PANEL_BG: Color32 = Color32::from_rgb(0x18, 0x18, 0x1a);
+const PANEL_BG: Color32 = crate::theme::CHROME_BG;
 const ROW_H: f32 = 22.0;
 const SEL_BG: Color32 = Color32::from_rgb(0x34, 0x35, 0x39);
 
@@ -544,7 +544,7 @@ fn draw_badge(g: &Painter, rect: Rect, badge: SoundBadge) {
             crate::icons::MUSIC_NOTES,
         ),
         SoundBadge::Audio => (
-            Color32::from_rgb(0x8e, 0x8e, 0x93),
+            crate::theme::TEXT_MUTED,
             Color32::from_rgb(0xae, 0xae, 0xb2),
             crate::icons::MICROPHONE_STAGE,
         ),
@@ -665,7 +665,7 @@ fn list_row(
     if selected {
         g.rect_filled(r, 4.0, SEL_BG);
     } else if resp.hovered() {
-        g.rect_filled(r, 4.0, Color32::from_rgb(0x26, 0x26, 0x2a));
+        g.rect_filled(r, 4.0, crate::theme::CARD_BG);
     }
     g.line_segment(
         [r.left_bottom(), r.right_bottom()],
@@ -778,11 +778,11 @@ fn column_with_drag(
 }
 
 fn draw_audition_waveform(g: &Painter, rect: Rect, playing: bool) {
-    g.rect_filled(rect, 3.0, Color32::from_rgb(0x18, 0x18, 0x1a));
+    g.rect_filled(rect, 3.0, crate::theme::CHROME_BG);
     g.rect_stroke(
         rect,
         3.0,
-        Stroke::new(1.0, Color32::from_rgb(0x2a, 0x2a, 0x2e)),
+        Stroke::new(1.0, crate::theme::GRID_LINE),
         egui::StrokeKind::Inside,
     );
     let bars = [
@@ -819,15 +819,15 @@ fn footer_button(ui: &Ui, g: &Painter, r: Rect, key: &str, label: &str, enabled:
         r,
         4.0,
         if hovered {
-            Color32::from_rgb(0x30, 0x30, 0x35)
+            crate::theme::CARD_HOVER
         } else {
-            Color32::from_rgb(0x26, 0x26, 0x2a)
+            crate::theme::CARD_BG
         },
     );
     g.rect_stroke(
         r,
         4.0,
-        Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+        Stroke::new(1.0, crate::theme::BORDER),
         egui::StrokeKind::Inside,
     );
     g.text(
@@ -847,7 +847,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     g.rect_filled(panel, 0.0, PANEL_BG);
     g.line_segment(
         [panel.right_top(), panel.right_bottom()],
-        Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+        Stroke::new(1.0, crate::theme::BORDER),
     );
     s.user_loops.ensure_loaded();
     s.library_panel_rect = Some(panel);
@@ -887,7 +887,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
             g.rect_stroke(
                 panel,
                 4.0,
-                Stroke::new(2.0, Color32::from_rgb(0x51, 0xee, 0xfc)),
+                Stroke::new(2.0, crate::theme::ALLOY_CYAN),
                 egui::StrokeKind::Inside,
             );
             g.text(
@@ -1033,7 +1033,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         mag_r,
         crate::icons::MAGNIFYING_GLASS,
         14.0,
-        Color32::from_rgb(0x8e, 0x8e, 0x93),
+        crate::theme::TEXT_MUTED,
     );
     let edit_h = 20.0;
     let edit_r = Rect::from_min_max(
@@ -1064,15 +1064,15 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         if v.show_filters_popover {
             crate::theme::accent()
         } else if filters_resp.hovered() {
-            Color32::from_rgb(0x30, 0x30, 0x35)
+            crate::theme::CARD_HOVER
         } else {
-            Color32::from_rgb(0x26, 0x26, 0x2a)
+            crate::theme::CARD_BG
         },
     );
     g.rect_stroke(
         filters_r,
         4.0,
-        Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+        Stroke::new(1.0, crate::theme::BORDER),
         egui::StrokeKind::Inside,
     );
     g.text(
@@ -1123,9 +1123,9 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
             if active {
                 col.gamma_multiply(0.35)
             } else if resp.hovered() {
-                Color32::from_rgb(0x30, 0x30, 0x35)
+                crate::theme::CARD_HOVER
             } else {
-                Color32::from_rgb(0x26, 0x26, 0x2a)
+                crate::theme::CARD_BG
             },
         );
         g.rect_stroke(
@@ -1136,7 +1136,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                 if active {
                     col
                 } else {
-                    Color32::from_rgb(0x34, 0x34, 0x39)
+                    crate::theme::BORDER
                 },
             ),
             egui::StrokeKind::Inside,
@@ -1327,7 +1327,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                 pos2(left_rect.right(), cols.top()),
                 pos2(left_rect.right(), cols.bottom()),
             ],
-            Stroke::new(1.0, Color32::from_rgb(0x2a, 0x2a, 0x2e)),
+            Stroke::new(1.0, crate::theme::GRID_LINE),
         );
 
         // Left Column (Categories)
@@ -1479,7 +1479,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     let fy = panel.bottom() - footer_h - 2.0;
     g.line_segment(
         [pos2(left, fy - 4.0), pos2(right, fy - 4.0)],
-        Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+        Stroke::new(1.0, crate::theme::BORDER),
     );
 
     let sort_w = 98.0;
@@ -1517,9 +1517,9 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         if v.audition_auto {
             crate::theme::accent()
         } else if auto_resp.hovered() {
-            Color32::from_rgb(0x30, 0x30, 0x35)
+            crate::theme::CARD_HOVER
         } else {
-            Color32::from_rgb(0x26, 0x26, 0x2a)
+            crate::theme::CARD_BG
         },
     );
     g.text(
@@ -1548,7 +1548,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         spk_r,
         crate::icons::SPEAKER_HIGH,
         13.0,
-        Color32::from_rgb(0x8e, 0x8e, 0x93),
+        crate::theme::TEXT_MUTED,
     );
     rx = spk_r.left() - 4.0;
 
@@ -1586,9 +1586,9 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         if v.audition_playing {
             Color32::from_rgb(0x28, 0xb4, 0x46)
         } else if play_resp.hovered() {
-            Color32::from_rgb(0x30, 0x30, 0x35)
+            crate::theme::CARD_HOVER
         } else {
-            Color32::from_rgb(0x26, 0x26, 0x2a)
+            crate::theme::CARD_BG
         },
     );
     crate::icons::paint_fill(

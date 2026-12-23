@@ -32,8 +32,8 @@ const SB_H: f32 = 12.0;
 const VEL_H: f32 = 72.0;
 const MIN_NOTE: f32 = snap_grid::TICK as f32;
 
-const PANEL_BG: Color32 = Color32::from_rgb(0x18, 0x18, 0x1a);
-const TOOLBAR_BG: Color32 = Color32::from_rgb(0x22, 0x22, 0x25);
+const PANEL_BG: Color32 = crate::theme::CHROME_BG;
+const TOOLBAR_BG: Color32 = crate::theme::MENU_BAR_BG;
 const ROW_WHITE: Color32 = Color32::from_rgb(0x1d, 0x1e, 0x21);
 const ROW_BLACK: Color32 = Color32::from_rgb(0x18, 0x19, 0x1c);
 const NOTE_SEL: Color32 = Color32::from_rgb(0xe4, 0xff, 0xb0);
@@ -804,15 +804,15 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
             btn_r,
             5.0,
             if hov {
-                Color32::from_rgb(0x30, 0x30, 0x35)
+                crate::theme::CARD_HOVER
             } else {
-                Color32::from_rgb(0x26, 0x26, 0x2a)
+                crate::theme::CARD_BG
             },
         );
         g.rect_stroke(
             btn_r,
             5.0,
-            Stroke::new(1.0, Color32::from_rgb(0x34, 0x34, 0x39)),
+            Stroke::new(1.0, crate::theme::BORDER),
             StrokeKind::Inside,
         );
         let trk = p.selected_track;

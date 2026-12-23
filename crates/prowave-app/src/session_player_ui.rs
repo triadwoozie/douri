@@ -732,7 +732,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                                         .fill(if active {
                                             ACCENT_YELLOW
                                         } else {
-                                            Color32::from_rgb(0x26, 0x26, 0x2a)
+                                            crate::theme::CARD_BG
                                         })
                                         .corner_radius(CornerRadius::same(4))
                                         .min_size(vec2(0.0, 20.0));
