@@ -606,8 +606,65 @@ fn load_patch(p: &mut Project, v: &mut LibraryView, cat: usize, patch: usize) {
     t.hosted_instrument = 0;
     t.clear_studio_instrument();
 
-    // Resolve default or installed .sfz / .sf2 pack in sound_library.json
+    // Wire built-in DSP instrument engines directly for categories that name one,
+    // preserving `t.instrument` for channel-strip display and existing callers.
+    let mut loaded_builtin = false;
     if matches!(t.kind, TrackKind::Instrument | TrackKind::Drummer) {
+        use prowave_engine::studio_instrument::Kind as StudioKind;
+        match c.instrument {
+            Some("E-Piano") => {
+                t.epiano = Some(crate::model::EPianoUse::default());
+                loaded_builtin = true;
+            }
+            Some("Vintage B3") => {
+                t.studio_inst = Some(prowave_project::StudioInstrumentDoc {
+                    id: StudioKind::Tonewheel.id().to_owned(),
+                    ..Default::default()
+                });
+                loaded_builtin = true;
+            }
+            Some("Vintage Clav") => {
+                t.studio_inst = Some(prowave_project::StudioInstrumentDoc {
+                    id: StudioKind::Clav.id().to_owned(),
+                    ..Default::default()
+                });
+                loaded_builtin = true;
+            }
+            Some("Tape Keys") => {
+                t.studio_inst = Some(prowave_project::StudioInstrumentDoc {
+                    id: StudioKind::TapeKeys.id().to_owned(),
+                    ..Default::default()
+                });
+                loaded_builtin = true;
+            }
+            Some("Alchemist") => {
+                t.studio_inst = Some(prowave_project::StudioInstrumentDoc {
+                    id: StudioKind::Alchemist.id().to_owned(),
+                    ..Default::default()
+                });
+                loaded_builtin = true;
+            }
+            Some("Studio Strings") => {
+                t.studio_inst = Some(prowave_project::StudioInstrumentDoc {
+                    id: StudioKind::Strings.id().to_owned(),
+                    ..Default::default()
+                });
+                loaded_builtin = true;
+            }
+            Some("Studio Horns") => {
+                t.studio_inst = Some(prowave_project::StudioInstrumentDoc {
+                    id: StudioKind::Horns.id().to_owned(),
+                    ..Default::default()
+                });
+                loaded_builtin = true;
+            }
+            _ => {}
+        }
+    }
+
+    // Resolve default or installed .sfz / .sf2 pack in sound_library.json only when no built-in
+    // instrument engine was attached above.
+    if !loaded_builtin && matches!(t.kind, TrackKind::Instrument | TrackKind::Drummer) {
         if let Some(resolved) = crate::sound_library::resolve_library_patch(c.name, name) {
             match resolved {
                 crate::sound_library::ResolvedPatch::Sfz(sfz_path) => {
@@ -1691,6 +1748,32 @@ mod tests {
             .inserts
             .iter()
             .any(|i| i.kind == prowave_engine::FxKind::Amp));
+    }
+
+    #[test]
+    fn library_presets_load_built_in_epiano_and_b3_organ_engines() {
+        let mut p = Project::demo();
+        p.selected_track = 0;
+        let mut v = LibraryView::default();
+
+        load_patch(&mut p, &mut v, category("Vintage Electric Piano"), 0);
+        assert_eq!(p.tracks[0].instrument, Some("E-Piano"));
+        assert!(p.tracks[0].epiano.is_some(), "E-Piano engine must load");
+        assert!(p.tracks[0].studio_inst.is_none());
+
+        load_patch(&mut p, &mut v, category("Vintage B3 Organ"), 0);
+        assert_eq!(p.tracks[0].instrument, Some("Vintage B3"));
+        assert!(p.tracks[0].epiano.is_none());
+        assert_eq!(
+            p.tracks[0].studio_inst.as_ref().map(|d| d.id.as_str()),
+            Some(prowave_engine::studio_instrument::Kind::Tonewheel.id())
+        );
+
+        load_patch(&mut p, &mut v, category("Vintage Clav"), 0);
+        assert_eq!(
+            p.tracks[0].studio_inst.as_ref().map(|d| d.id.as_str()),
+            Some(prowave_engine::studio_instrument::Kind::Clav.id())
+        );
     }
 
     #[test]

@@ -1092,6 +1092,53 @@ fn physical_main(ui: &mut Ui, doc: &mut StudioInstrumentDoc, pedals: [u8; 3]) {
         ui.add_space(4.0);
         physical_mechanics(ui, doc);
     }
+    ui.add_space(4.0);
+    physical_body_and_room(ui, doc);
+}
+
+fn physical_body_and_room(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
+    let kind = Kind::PhysicalPiano;
+    section(ui, tr("Body & Room"), |ui| {
+        ui.horizontal_wrapped(|ui| {
+            for (id, title, help) in [
+                (
+                    piano::SOUNDBOARD_ON,
+                    tr("Soundboard"),
+                    tr("Soundboard radiation and bridge coupling."),
+                ),
+                (
+                    piano::FRAME_ON,
+                    tr("Frame"),
+                    tr("Cast-iron frame modes and bridge support."),
+                ),
+                (piano::RIM_ON, tr("Rim"), tr("Rim and case reflections.")),
+            ] {
+                knob_with_help(ui, doc, kind, id, title, Some(help));
+            }
+        });
+        ui.add_space(4.0);
+        choices(
+            ui,
+            doc,
+            kind,
+            piano::LID,
+            tr("Lid"),
+            &[tr("Open"), tr("Half"), tr("Closed"), tr("Removed")],
+        );
+        choices(
+            ui,
+            doc,
+            kind,
+            piano::ROOM,
+            tr("Room"),
+            &[
+                tr("Concert Hall"),
+                tr("Studio"),
+                tr("Small Hall"),
+                tr("Dry"),
+            ],
+        );
+    });
 }
 
 fn physical_mechanics(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
@@ -1184,85 +1231,42 @@ fn physical_mic_mixer(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
 
 fn physical_details(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
     let kind = Kind::PhysicalPiano;
-    ui.columns(2, |cols| {
-        section(&mut cols[0], tr("Hammer & Action"), |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for (id, title, help) in [
-                    (
-                        piano::FELT_HAMMER,
-                        tr("Felt / Hammer"),
-                        tr("Hammer felt hardness, % of the modeled level (25-200%)."),
-                    ),
-                    (
-                        piano::STRIKE_POINT,
-                        tr("Strike Point"),
-                        tr("String strike position as a fraction of speaking length (0.05-0.30)."),
-                    ),
-                    (
-                        piano::INHARMONICITY,
-                        tr("Inharmonicity"),
-                        tr("String stiffness/inharmonicity, % of the modeled level (50-200%)."),
-                    ),
-                    (
-                        piano::UNA_CORDA_SHIFT,
-                        tr("Una Corda Shift"),
-                        tr("Una corda hammer shift, % of full shift (0-100%)."),
-                    ),
-                    (
-                        piano::HALF_BLOW,
-                        tr("Half Blow"),
-                        tr("Half-blow lost action motion, % (0-100%)."),
-                    ),
-                    (
-                        piano::REPETITION_TIME,
-                        tr("Repetition Time"),
-                        tr("Minimum repetition time in seconds (0-0.5 s)."),
-                    ),
-                ] {
-                    knob_with_help(ui, doc, kind, id, title, Some(help));
-                }
-            });
-        });
-        section(&mut cols[1], tr("Body & Room"), |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for (id, title, help) in [
-                    (
-                        piano::SOUNDBOARD_ON,
-                        tr("Soundboard"),
-                        tr("Soundboard radiation and bridge coupling."),
-                    ),
-                    (
-                        piano::FRAME_ON,
-                        tr("Frame"),
-                        tr("Cast-iron frame modes and bridge support."),
-                    ),
-                    (piano::RIM_ON, tr("Rim"), tr("Rim and case reflections.")),
-                ] {
-                    knob_with_help(ui, doc, kind, id, title, Some(help));
-                }
-            });
-            ui.add_space(4.0);
-            choices(
-                ui,
-                doc,
-                kind,
-                piano::LID,
-                tr("Lid"),
-                &[tr("Open"), tr("Half"), tr("Closed"), tr("Removed")],
-            );
-            choices(
-                ui,
-                doc,
-                kind,
-                piano::ROOM,
-                tr("Room"),
-                &[
-                    tr("Concert Hall"),
-                    tr("Studio"),
-                    tr("Small Hall"),
-                    tr("Dry"),
-                ],
-            );
+    section(ui, tr("Hammer & Action"), |ui| {
+        ui.horizontal_wrapped(|ui| {
+            for (id, title, help) in [
+                (
+                    piano::FELT_HAMMER,
+                    tr("Felt / Hammer"),
+                    tr("Hammer felt hardness, % of the modeled level (25-200%)."),
+                ),
+                (
+                    piano::STRIKE_POINT,
+                    tr("Strike Point"),
+                    tr("String strike position as a fraction of speaking length (0.05-0.30)."),
+                ),
+                (
+                    piano::INHARMONICITY,
+                    tr("Inharmonicity"),
+                    tr("String stiffness/inharmonicity, % of the modeled level (50-200%)."),
+                ),
+                (
+                    piano::UNA_CORDA_SHIFT,
+                    tr("Una Corda Shift"),
+                    tr("Una corda hammer shift, % of full shift (0-100%)."),
+                ),
+                (
+                    piano::HALF_BLOW,
+                    tr("Half Blow"),
+                    tr("Half-blow lost action motion, % (0-100%)."),
+                ),
+                (
+                    piano::REPETITION_TIME,
+                    tr("Repetition Time"),
+                    tr("Minimum repetition time in seconds (0-0.5 s)."),
+                ),
+            ] {
+                knob_with_help(ui, doc, kind, id, title, Some(help));
+            }
         });
     });
     ui.add_space(4.0);
