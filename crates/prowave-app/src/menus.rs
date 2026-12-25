@@ -861,7 +861,7 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
         return true;
     }
     match label {
-        "Close" | "Customize Toolbar…" => return true,
+        "Close" | "Customize Toolbar…" | "Rename Project…" => return true,
         "Download Essential Sounds" => return !crate::sound_library::essential_sounds_installed(),
         "Download All Available Sounds" => return !crate::sound_library::all_sounds_installed(),
         "Reinstall Sound Library"
@@ -1450,6 +1450,9 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
         }
         "Customize Toolbar…" => {
             s.toolbar.customizing = true;
+        }
+        "Rename Project…" => {
+            s.rename_project.open(p);
         }
         _ if SettingsTab::from_menu(label).is_some() => {
             s.settings_tab = SettingsTab::from_menu(label)

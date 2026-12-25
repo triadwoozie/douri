@@ -1967,3 +1967,6 @@ Local only = Local only
 Impulse Response = Impulse Response
 Post = पोस्ट
 Reset to Defaults = डिफ़ॉल्ट पर रीसेट करें
+There is already a file named {}. = {} नाम की फ़ाइल पहले से मौजूद है।
+renamed to {} = नाम बदलकर {} किया गया
+Rename = नाम बदलें

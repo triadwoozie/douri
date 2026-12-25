@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 410" width="860" height="410" role="img" aria-label="Dōri Project Status: Menu Coverage 71.1% (253/356) and Roadmap Progress 60.0% (24/40)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 410" width="860" height="410" role="img" aria-label="Dōri Project Status: Menu Coverage 71.3% (254/356) and Roadmap Progress 60.0% (24/40)">
   <defs>
     <!-- Subtle ambient monochrome light field behind the glass panels -->
     <radialGradient id="ambientGlowLeft" cx="0.24" cy="0.18" r="0.55">
@@ -150,14 +150,14 @@
 
   <text x="30" y="68" class="panel-title">Menu Coverage</text>
   <text x="409" y="68" text-anchor="end">
-    <tspan class="stat-pct">71.1%</tspan>
-    <tspan class="stat-frac"> &#x00B7; 253 / 356</tspan>
+    <tspan class="stat-pct">71.3%</tspan>
+    <tspan class="stat-frac"> &#x00B7; 254 / 356</tspan>
   </text>
 
   <!-- Left Glass Progress Bar -->
   <rect x="30" y="79" width="379" height="5" fill="#13151A" fill-opacity="0.8" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="0.75"/>
-  <rect x="30" y="79" width="269.3" height="5" fill="#DCE0E7" fill-opacity="0.9"/>
-  <rect x="301.3" y="79" width="0.0" height="5" fill="#6C7483" fill-opacity="0.5"/>
+  <rect x="30" y="79" width="270.4" height="5" fill="#DCE0E7" fill-opacity="0.9"/>
+  <rect x="302.4" y="79" width="0.0" height="5" fill="#6C7483" fill-opacity="0.5"/>
 
   <!-- Left Treemap -->
   <g id="menu-treemap">
@@ -220,7 +220,7 @@
       <rect x="192.6" y="138.1" width="11.4" height="19.0" class="tile-done"/>
       <rect x="206.1" y="138.1" width="11.4" height="19.0" class="tile-done"/>
       <rect x="85.1" y="159.1" width="11.4" height="19.0" class="tile-done"/>
-      <rect x="98.5" y="159.1" width="11.4" height="19.0" class="tile-rem"/>
+      <rect x="98.5" y="159.1" width="11.4" height="19.0" class="tile-done"/>
       <rect x="112.0" y="159.1" width="11.4" height="19.0" class="tile-rem"/>
       <rect x="125.4" y="159.1" width="11.4" height="19.0" class="tile-rem"/>
       <rect x="138.9" y="159.1" width="11.4" height="19.0" class="tile-rem"/>

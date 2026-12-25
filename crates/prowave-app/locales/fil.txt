@@ -1967,3 +1967,6 @@ Local only = Local only
 Impulse Response = Impulse Response
 Post = Post
 Reset to Defaults = I-reset sa Default
+There is already a file named {}. = Mayroon nang file na pinangalanang {}.
+renamed to {} = pinalitan ang pangalan sa {}
+Rename = Palitan ang Pangalan

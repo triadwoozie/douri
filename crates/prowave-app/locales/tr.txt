@@ -1954,3 +1954,6 @@ Local only = Local only
 Impulse Response = Impulse Response
 Post = Sonra
 Reset to Defaults = Varsayılanlara sıfırla
+There is already a file named {}. = {} adlı bir dosya zaten var.
+renamed to {} = {} olarak yeniden adlandırıldı
+Rename = Yeniden Adlandır

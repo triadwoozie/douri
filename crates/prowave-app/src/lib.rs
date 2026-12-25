@@ -135,6 +135,7 @@ mod project_settings;
 mod quick_help;
 mod recent_files;
 mod recorder;
+mod rename_project;
 mod recovery;
 mod redraw;
 mod region_colors;
@@ -418,6 +419,8 @@ pub struct UiState {
     pub(crate) close_window: close_window::State,
     /// Preference-backed (`toolbar.txt`) customizable toolbar state.
     pub toolbar: customize_toolbar::Toolbar,
+    /// File > Project Management > Rename Project… dialog state.
+    pub(crate) rename_project: rename_project::State,
     /// A New / Open waiting for the answer to the "save changes?" prompt.
     pub ask_save: Option<file_commands::FileCmd>,
     /// Inkwave: Paint Image to Audio, its dialog and the paintings running.
@@ -687,6 +690,7 @@ impl UiState {
             file_cmd: None,
             close_window: close_window::State::default(),
             toolbar: customize_toolbar::Toolbar::default(),
+            rename_project: rename_project::State::default(),
             ask_save: None,
             inkwave: inkwave::InkwaveState::default(),
             lookout: lookout_ui::LookoutView::default(),
@@ -2949,6 +2953,8 @@ impl eframe::App for App {
         close_window::track(&mut cw_state, &self.ui);
         self.ui.close_window = cw_state;
         self.ui.toolbar.show_window(&ctx);
+        self.ui.rename_project.show(&ctx);
+        self.apply_pending_rename();
         let (typed, typed_key_limit) = self
             .project
             .tracks

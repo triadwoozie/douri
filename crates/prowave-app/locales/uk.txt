@@ -1967,3 +1967,6 @@ Local only = Local only
 Impulse Response = Impulse Response
 Post = Після
 Reset to Defaults = Скинути до типових
+There is already a file named {}. = Файл із назвою {} уже існує.
+renamed to {} = перейменовано на {}
+Rename = Перейменувати

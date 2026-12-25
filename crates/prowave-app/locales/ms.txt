@@ -1956,3 +1956,6 @@ Local only = Local only
 Impulse Response = Impulse Response
 Post = Selepas
 Reset to Defaults = Tetap semula ke lalai
+There is already a file named {}. = Fail bernama {} sudah wujud.
+renamed to {} = dinamakan semula kepada {}
+Rename = Namakan Semula

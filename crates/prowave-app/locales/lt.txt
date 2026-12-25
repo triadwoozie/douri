@@ -1967,3 +1967,6 @@ Local only = Local only
 Impulse Response = Impulse Response
 Post = Po
 Reset to Defaults = Atstatyti numatytuosius
+There is already a file named {}. = Failas pavadinimu {} jau yra.
+renamed to {} = pervadinta į {}
+Rename = Pervadinti

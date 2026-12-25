@@ -1967,3 +1967,6 @@ Local only = Local only
 Impulse Response = Impulse Response
 Post = Jälkeen
 Reset to Defaults = Palauta oletukset
+There is already a file named {}. = Tiedosto nimeltä {} on jo olemassa.
+renamed to {} = nimetty uudelleen: {}
+Rename = Nimeä uudelleen

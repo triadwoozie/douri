@@ -1967,3 +1967,6 @@ Local only = Local only
 Impulse Response = Impulse Response
 Post = Post
 Reset to Defaults = Ripristina predefiniti
+There is already a file named {}. = Esiste già un file chiamato {}.
+renamed to {} = rinominato in {}
+Rename = Rinomina

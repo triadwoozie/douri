@@ -1967,3 +1967,6 @@ Local only = Local only
 Impulse Response = Impulse Response
 Post = Pasca
 Reset to Defaults = Atur ulang ke bawaan
+There is already a file named {}. = Sudah ada file bernama {}.
+renamed to {} = diganti nama menjadi {}
+Rename = Ganti Nama

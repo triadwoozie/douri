@@ -1967,3 +1967,6 @@ Local only = Local only
 Impulse Response = Impulse Response
 Post = Efter
 Reset to Defaults = Återställ till standard
+There is already a file named {}. = Det finns redan en fil med namnet {}.
+renamed to {} = omdöpt till {}
+Rename = Byt namn
