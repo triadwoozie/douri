@@ -1970,3 +1970,4 @@ Reset to Defaults = Palauta oletukset
 There is already a file named {}. = Tiedosto nimeltä {} on jo olemassa.
 renamed to {} = nimetty uudelleen: {}
 Rename = Nimeä uudelleen
+Hold notes like a CC64 sustain pedal = Pidä nuotteja kuin CC64-sustain-pedaalilla

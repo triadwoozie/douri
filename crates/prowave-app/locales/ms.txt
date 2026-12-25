@@ -1959,3 +1959,4 @@ Reset to Defaults = Tetap semula ke lalai
 There is already a file named {}. = Fail bernama {} sudah wujud.
 renamed to {} = dinamakan semula kepada {}
 Rename = Namakan Semula
+Hold notes like a CC64 sustain pedal = Tahan not seperti pedal sustain CC64

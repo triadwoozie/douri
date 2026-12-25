@@ -1970,3 +1970,4 @@ Reset to Defaults = 恢复默认设置
 There is already a file named {}. = 已存在名为 {} 的文件。
 renamed to {} = 已重命名为 {}
 Rename = 重命名
+Hold notes like a CC64 sustain pedal = 像 CC64 延音踏板一样保持音符

@@ -1970,3 +1970,4 @@ Reset to Defaults = デフォルトに戻す
 There is already a file named {}. = {} という名前のファイルは既に存在します。
 renamed to {} = {} に名前を変更しました
 Rename = 名前を変更
+Hold notes like a CC64 sustain pedal = CC64サステインペダルのように音を保持します

@@ -1970,3 +1970,4 @@ Reset to Defaults = I-reset sa Default
 There is already a file named {}. = Mayroon nang file na pinangalanang {}.
 renamed to {} = pinalitan ang pangalan sa {}
 Rename = Palitan ang Pangalan
+Hold notes like a CC64 sustain pedal = Hawakan ang mga nota tulad ng CC64 sustain pedal

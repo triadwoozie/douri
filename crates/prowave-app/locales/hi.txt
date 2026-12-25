@@ -1970,3 +1970,4 @@ Reset to Defaults = डिफ़ॉल्ट पर रीसेट करें
 There is already a file named {}. = {} नाम की फ़ाइल पहले से मौजूद है।
 renamed to {} = नाम बदलकर {} किया गया
 Rename = नाम बदलें
+Hold notes like a CC64 sustain pedal = CC64 सस्टेन पेडल की तरह नोट्स को पकड़े रखें

@@ -312,6 +312,7 @@ pub(crate) fn show_simple_instrument(
     ctx: &egui::Context,
     p: &mut Project,
     owner: &mut Option<u64>,
+    typing: &mut crate::musical_typing::MusicalTyping,
 ) {
     use crate::daw_knob::{self, DawKnobConfig, DawKnobStyle};
     let Some(id) = *owner else { return };
@@ -372,6 +373,22 @@ pub(crate) fn show_simple_instrument(
                     &prowave_engine::epiano::defaults(),
                     &["", "Hz", "", "", "x", "dB"],
                 );
+                ui.add_space(6.0);
+                let sus_id = egui::Id::unique(("epiano-sustain", id));
+                let mut held = ui
+                    .ctx()
+                    .data_mut(|d| *d.get_temp_mut_or_insert_with(sus_id, || false));
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(egui::Button::selectable(held, tr("Sustain")))
+                        .on_hover_text(tr("Hold notes like a CC64 sustain pedal"))
+                        .clicked()
+                    {
+                        held = !held;
+                        ui.ctx().data_mut(|d| d.insert_temp(sus_id, held));
+                        typing.push_sustain(held);
+                    }
+                });
             } else if let Some(sampler) = &mut track.sampler {
                 ui.label(sampler.source.name());
                 if let crate::sampler_load::SamplerSource::SoundFont { path, preset } =

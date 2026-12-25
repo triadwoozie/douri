@@ -2981,6 +2981,7 @@ impl eframe::App for App {
             &ctx,
             &mut self.project,
             &mut self.ui.mixer.simple_instrument,
+            &mut self.ui.typing,
         );
         drum_machine_ui::show(&ctx, &mut self.project, &mut self.ui);
         sampler_ui::show(&ctx, &mut self.project, &mut self.ui);

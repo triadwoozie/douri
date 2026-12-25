@@ -1957,3 +1957,4 @@ Reset to Defaults = Varsayılanlara sıfırla
 There is already a file named {}. = {} adlı bir dosya zaten var.
 renamed to {} = {} olarak yeniden adlandırıldı
 Rename = Yeniden Adlandır
+Hold notes like a CC64 sustain pedal = Notaları CC64 sustain pedalı gibi tut

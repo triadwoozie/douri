@@ -1970,3 +1970,4 @@ Reset to Defaults = Repor predefinições
 There is already a file named {}. = Já existe um ficheiro chamado {}.
 renamed to {} = renomeado para {}
 Rename = Mudar nome
+Hold notes like a CC64 sustain pedal = Manter notas como um pedal de sustain CC64

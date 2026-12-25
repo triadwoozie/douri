@@ -1970,3 +1970,4 @@ Reset to Defaults = Atstatyti numatytuosius
 There is already a file named {}. = Failas pavadinimu {} jau yra.
 renamed to {} = pervadinta į {}
 Rename = Pervadinti
+Hold notes like a CC64 sustain pedal = Išlaikyti natas kaip su CC64 sustain pedalu

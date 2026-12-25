@@ -1970,3 +1970,4 @@ Reset to Defaults = Скинути до типових
 There is already a file named {}. = Файл із назвою {} уже існує.
 renamed to {} = перейменовано на {}
 Rename = Перейменувати
+Hold notes like a CC64 sustain pedal = Утримувати ноти як педаллю сустейну CC64

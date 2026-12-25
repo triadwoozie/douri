@@ -20,6 +20,61 @@ pub const DEFAULT_MCP_PORT: u16 = 38420;
 /// before any operation runs. Adapted from SoundCraft (PR #460; MIT OR Apache-2.0).
 const MAX_BATCH_CALLS: usize = 1000;
 
+/// Maximum rendered audio payload size (16 MiB) returned inline as an MCP `AudioContent` block
+/// when `include_audio: true` is explicitly requested by the model.
+const MAX_AUDIO_CONTENT_BYTES: u64 = 16 * 1024 * 1024;
+
+/// RFC 4648 base64 encoder (zero extra dependencies) for opt-in MCP `AudioContent` blocks.
+fn encode_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
+        let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((n >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(n & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+fn audio_mime_for_format(format: &str) -> &'static str {
+    match format.to_ascii_lowercase().as_str() {
+        "flac" => "audio/flac",
+        "aiff" | "aif" => "audio/aiff",
+        "ogg" => "audio/ogg",
+        "mp3" => "audio/mpeg",
+        _ => "audio/wav",
+    }
+}
+
+/// Converts a tool JSON result into MCP `content` blocks, lifting an opt-in `_audio_content`
+/// object into a spec-compliant `{ type: "audio", data, mimeType }` block only when present.
+fn format_tool_content(mut result: Value) -> Vec<Value> {
+    let audio_block = result
+        .as_object_mut()
+        .and_then(|obj| obj.remove("_audio_content"));
+    let mut content = vec![json!({
+        "type": "text",
+        "text": serde_json::to_string_pretty(&result).unwrap_or_default()
+    })];
+    if let Some(audio) = audio_block {
+        content.push(audio);
+    }
+    content
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JsonRpcRequest {
     pub jsonrpc: String,
@@ -216,10 +271,7 @@ impl McpEngine {
                     Ok(result) => JsonRpcResponse::ok(
                         id,
                         json!({
-                            "content": [{
-                                "type": "text",
-                                "text": serde_json::to_string_pretty(&result).unwrap_or_default()
-                            }],
+                            "content": format_tool_content(result),
                             "isError": false
                         }),
                     ),
@@ -862,6 +914,7 @@ impl McpEngine {
                 let sr = args["sample_rate"].as_u64().unwrap_or(48000) as u32;
                 let bits = args["bit_depth"].as_u64().unwrap_or(24) as u8;
                 let dither = args["dither"].as_bool().unwrap_or(true);
+                let include_audio = args["include_audio"].as_bool().unwrap_or(false);
                 let path = args["output_path"].as_str().unwrap_or("bounce.wav");
                 let bit_depth = match bits {
                     16 => prowave_engine::BitDepth::Pcm16,
@@ -883,7 +936,7 @@ impl McpEngine {
                     None, p, 0.0, end_beat, out_path, None, bit_depth, dither, sr,
                 )
                 .map_err(|e| format!("Bounce failed: {e}"))?;
-                Ok(json!({
+                let mut payload = json!({
                     "status": "completed",
                     "output_path": path,
                     "format": format,
@@ -894,8 +947,34 @@ impl McpEngine {
                     "true_peak_db": res.true_peak_db,
                     "sample_rate": sr,
                     "bit_depth": bits,
-                    "speed": "500x-realtime"
-                }))
+                    "audio_included": false
+                });
+                if include_audio {
+                    let meta = std::fs::metadata(out_path)
+                        .map_err(|e| format!("Failed to stat bounced audio: {e}"))?;
+                    if meta.len() > MAX_AUDIO_CONTENT_BYTES {
+                        return Err(format!(
+                            "Bounced audio is {} bytes, exceeding {} byte inline AudioContent limit",
+                            meta.len(),
+                            MAX_AUDIO_CONTENT_BYTES
+                        ));
+                    }
+                    let bytes = std::fs::read(out_path)
+                        .map_err(|e| format!("Failed to read bounced audio: {e}"))?;
+                    if let Some(obj) = payload.as_object_mut() {
+                        obj.insert("audio_included".into(), json!(true));
+                        obj.insert("audio_bytes".into(), json!(bytes.len()));
+                        obj.insert(
+                            "_audio_content".into(),
+                            json!({
+                                "type": "audio",
+                                "data": encode_base64(&bytes),
+                                "mimeType": audio_mime_for_format(format)
+                            }),
+                        );
+                    }
+                }
+                Ok(payload)
             }
             "set_snap_grid" => {
                 let mode = args["mode"].as_str().unwrap_or("smart");
@@ -1650,7 +1729,7 @@ impl McpEngine {
             ActionDoc { domain: "plugins", action: "load_instrument", summary: "Load hosted instrument plugin on track", params: "{track_index: int, format: 'VST3'|'CLAP'|'AU'|'LV2', id: string}", example: "{\"track_index\":0,\"format\":\"CLAP\",\"id\":\"org.example.synth\"}" },
             ActionDoc { domain: "plugins", action: "load_effect", summary: "Load hosted effect plugin in FX slot", params: "{track_index: int, format: 'VST3'|'CLAP'|'AU'|'LV2', id: string, slot?: int}", example: "{\"track_index\":0,\"format\":\"VST3\",\"id\":\"org.example.fx\"}" },
             ActionDoc { domain: "plugins", action: "toggle_editor", summary: "Open/close plugin editor window", params: "{track_index: int, slot?: int, open: bool, controls?: bool}", example: "{\"track_index\":0,\"slot\":0,\"open\":true}" },
-            ActionDoc { domain: "export", action: "bounce", summary: "Queue project bounce to audio file", params: "{path: string, format?: 'wav'|'flac'|'aiff'|'ogg'}", example: "{\"path\":\"/tmp/mix.wav\",\"format\":\"wav\"}" },
+            ActionDoc { domain: "export", action: "bounce", summary: "Render project bounce to audio file; opt-in inline MCP AudioContent block via include_audio: true (default false, 16 MiB cap)", params: "{path?: string, output_path?: string, format?: 'wav'|'flac'|'aiff'|'ogg', include_audio?: bool}", example: "{\"output_path\":\"/tmp/mix.wav\",\"format\":\"wav\",\"include_audio\":true}" },
         ];
 
         if let Some(full) = args["action"].as_str().filter(|s| !s.is_empty()) {
@@ -3516,5 +3595,67 @@ mod tests {
         )
         .unwrap();
         assert_eq!(inf["ok"], false);
+    }
+
+    #[test]
+    fn test_encode_base64_rfc4648_vectors() {
+        assert_eq!(encode_base64(b""), "");
+        assert_eq!(encode_base64(b"f"), "Zg==");
+        assert_eq!(encode_base64(b"fo"), "Zm8=");
+        assert_eq!(encode_base64(b"foo"), "Zm9v");
+        assert_eq!(encode_base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn test_tools_call_audio_content_is_opt_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let out_wav = dir.path().join("mcp-test.wav");
+        let mut p = Project::demo();
+        let mut s = UiState::new();
+
+        // Default (include_audio omitted): text block only, zero inline audio.
+        let req_default = JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(1)),
+            method: "tools/call".into(),
+            params: Some(json!({
+                "name": "bounce_project",
+                "arguments": {
+                    "output_path": out_wav.to_string_lossy(),
+                    "sample_rate": 48000,
+                    "bit_depth": 16
+                }
+            })),
+        };
+        let resp_default = McpEngine::handle_request(req_default, &mut p, &mut s, None);
+        let content_default = resp_default.result.unwrap()["content"].as_array().unwrap().clone();
+        assert_eq!(content_default.len(), 1);
+        assert_eq!(content_default[0]["type"], "text");
+        assert!(content_default[0]["text"].as_str().unwrap().contains("\"audio_included\": false"));
+        assert!(!content_default[0]["text"].as_str().unwrap().contains("500x-realtime"));
+
+        // Opt-in (include_audio: true): text block + MCP AudioContent block.
+        let req_audio = JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(2)),
+            method: "tools/call".into(),
+            params: Some(json!({
+                "name": "bounce_project",
+                "arguments": {
+                    "output_path": out_wav.to_string_lossy(),
+                    "sample_rate": 48000,
+                    "bit_depth": 16,
+                    "include_audio": true
+                }
+            })),
+        };
+        let resp_audio = McpEngine::handle_request(req_audio, &mut p, &mut s, None);
+        let content_audio = resp_audio.result.unwrap()["content"].as_array().unwrap().clone();
+        assert_eq!(content_audio.len(), 2);
+        assert_eq!(content_audio[0]["type"], "text");
+        assert_eq!(content_audio[1]["type"], "audio");
+        assert_eq!(content_audio[1]["mimeType"], "audio/wav");
+        let b64 = content_audio[1]["data"].as_str().unwrap();
+        assert!(b64.starts_with("UklGR"), "base64 WAV must start with RIFF header");
     }
 }

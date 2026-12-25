@@ -371,6 +371,12 @@ impl MusicalTyping {
         std::mem::take(&mut self.pending)
     }
 
+    /// Queues a CC64 sustain pedal event from an on-screen instrument control.
+    pub(crate) fn push_sustain(&mut self, held: bool) {
+        self.pending
+            .push(LiveNote::Sustain { val: if held { 127 } else { 0 } });
+    }
+
     /// The lowest note of the keyboard (the lowest C).
     fn base(&self) -> i32 {
         (i32::from(self.octave) + 2) * 12
