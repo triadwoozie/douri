@@ -5105,7 +5105,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
         );
         if let Some(label) = mark.label {
             gr.text(
-                pos2(x + 3.0, ruler.top() + 4.0 + (BAR_FONT - font) * 0.5),
+                pos2(x + 5.0, ruler.top() + 4.0 + (BAR_FONT - font) * 0.5),
                 Align2::LEFT_TOP,
                 label,
                 FontId::proportional(font),

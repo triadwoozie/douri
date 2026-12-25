@@ -4850,12 +4850,18 @@ pub fn run() -> eframe::Result {
                     skip_next = false;
                     continue;
                 }
-                if arg == "--control" {
+                if arg == "--control"
+                    || arg == "--screenshot"
+                    || arg == "--layout-shots"
+                    || arg == "--bench"
+                {
                     skip_next = true;
                 } else if arg == "--play" {
                     app.project.playing = true;
                 } else if arg == "--piano" {
                     app.ui.bottom = Bottom::PianoRoll;
+                    app.ui.score_tab = false;
+                    app.ui.show_mixer = false;
                 } else if !arg.to_string_lossy().starts_with("--") {
                     app.import(std::path::Path::new(arg), &cc.egui_ctx);
                 }
