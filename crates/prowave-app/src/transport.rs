@@ -461,8 +461,10 @@ fn lcd(
         Some(Color32::from_rgb(0x28, 0x28, 0x2c)),
     );
     let cy = rect.center().y;
-    let num_y = cy - 5.5;
-    let lbl_y = cy + 10.5;
+    let num_y = cy - 6.0;
+    let lbl_y = cy + 9.0;
+    let row_top_y = cy - 7.0;
+    let row_bot_y = cy + 7.0;
     let top = rect.top() + 4.0;
     let bot = rect.center().y + 1.0;
     let x0 = rect.left();
@@ -769,15 +771,15 @@ fn lcd(
             for (i, (val, label)) in cols.iter().enumerate() {
                 let cx = x0 + 8.0 + (i as f32 + 0.5) * col_w;
                 g.text(
-                    pos2(cx, top + 1.0),
-                    Align2::CENTER_TOP,
+                    pos2(cx, num_y),
+                    Align2::CENTER_CENTER,
                     val,
                     FontId::monospace(16.0),
                     pal.text,
                 );
                 g.text(
-                    pos2(cx, bot + 2.0),
-                    Align2::CENTER_TOP,
+                    pos2(cx, lbl_y),
+                    Align2::CENTER_CENTER,
                     *label,
                     FontId::proportional(8.0),
                     pal.dim,
@@ -810,15 +812,15 @@ fn lcd(
                     p.set_tempo_at(p.position_beats, tempo_now - resp.drag_delta().y * 0.5);
                 }
                 g.text(
-                    pos2(cur_x + tempo_w * 0.5, top + 1.0),
-                    Align2::CENTER_TOP,
+                    pos2(cur_x + tempo_w * 0.5, num_y),
+                    Align2::CENTER_CENTER,
                     format!("{:.1}", p.tempo_at(p.position_beats)),
-                    FontId::monospace(15.0),
+                    FontId::monospace(15.5),
                     pal.text,
                 );
                 g.text(
-                    pos2(cur_x + tempo_w * 0.5, bot + 2.0),
-                    Align2::CENTER_TOP,
+                    pos2(cur_x + tempo_w * 0.5, lbl_y),
+                    Align2::CENTER_CENTER,
                     "BPM",
                     FontId::proportional(8.5),
                     pal.mid,
@@ -839,10 +841,10 @@ fn lcd(
                 let (num, den) = p.signature_of_bar(p.beats_to_bar(p.position_beats) as u32);
                 if opt.show_time_signature {
                     g.text(
-                        pos2(cur_x + sig_w * 0.5, top + 1.0),
-                        Align2::CENTER_TOP,
+                        pos2(cur_x + sig_w * 0.5, num_y),
+                        Align2::CENTER_CENTER,
                         format!("{num}/{den}"),
-                        FontId::monospace(15.0),
+                        FontId::monospace(15.5),
                         pal.text,
                     );
                 }
@@ -870,8 +872,8 @@ fn lcd(
                         g.rect_filled(key_rect, 2.0, Color32::from_white_alpha(18));
                     }
                     g.text(
-                        pos2(cur_x + sig_w * 0.5, bot + 2.0),
-                        Align2::CENTER_TOP,
+                        pos2(cur_x + sig_w * 0.5, lbl_y),
+                        Align2::CENTER_CENTER,
                         key_display,
                         FontId::proportional(8.5),
                         if key_resp.hovered() {
@@ -897,13 +899,14 @@ fn lcd(
                 let meter_w = 42.0;
                 // CPU meter
                 g.text(
-                    pos2(cur_x, top + 1.0),
-                    Align2::LEFT_TOP,
+                    pos2(cur_x, row_top_y),
+                    Align2::LEFT_CENTER,
                     "CPU",
                     FontId::proportional(8.0),
                     pal.mid,
                 );
-                let cpu_bar_r = Rect::from_min_size(pos2(cur_x + 20.0, top + 4.0), vec2(20.0, 5.0));
+                let cpu_bar_r =
+                    Rect::from_center_size(pos2(cur_x + 30.0, row_top_y), vec2(20.0, 5.0));
                 g.rect_filled(cpu_bar_r, 1.0, Color32::from_rgb(0x20, 0x20, 0x24));
                 let cpu_fill_w = cpu_bar_r.width() * s.cpu_load.clamp(0.0, 1.0);
                 if cpu_fill_w > 0.5 {
@@ -921,13 +924,14 @@ fn lcd(
 
                 // HD meter
                 g.text(
-                    pos2(cur_x, bot + 2.0),
-                    Align2::LEFT_TOP,
+                    pos2(cur_x, row_bot_y),
+                    Align2::LEFT_CENTER,
                     "HD",
                     FontId::proportional(8.0),
                     pal.mid,
                 );
-                let hd_bar_r = Rect::from_min_size(pos2(cur_x + 20.0, bot + 5.0), vec2(20.0, 5.0));
+                let hd_bar_r =
+                    Rect::from_center_size(pos2(cur_x + 30.0, row_bot_y), vec2(20.0, 5.0));
                 g.rect_filled(hd_bar_r, 1.0, Color32::from_rgb(0x20, 0x20, 0x24));
                 let hd_fill_w = hd_bar_r.width() * s.hd_load.clamp(0.0, 1.0);
                 if hd_fill_w > 0.5 {
@@ -956,7 +960,7 @@ fn lcd(
                 cur_x += 6.0;
                 // MIDI In
                 let in_active = s.midi_in_activity > 0.05;
-                let in_dot = pos2(cur_x + 4.0, top + 6.0);
+                let in_dot = pos2(cur_x + 4.0, row_top_y);
                 g.circle_filled(
                     in_dot,
                     3.0,
@@ -967,8 +971,8 @@ fn lcd(
                     },
                 );
                 g.text(
-                    pos2(cur_x + 10.0, top + 1.0),
-                    Align2::LEFT_TOP,
+                    pos2(cur_x + 10.0, row_top_y),
+                    Align2::LEFT_CENTER,
                     "IN",
                     FontId::proportional(7.5),
                     pal.mid,
@@ -976,7 +980,7 @@ fn lcd(
 
                 // MIDI Out
                 let out_active = s.midi_out_activity > 0.05;
-                let out_dot = pos2(cur_x + 4.0, bot + 7.0);
+                let out_dot = pos2(cur_x + 4.0, row_bot_y);
                 g.circle_filled(
                     out_dot,
                     3.0,
@@ -987,8 +991,8 @@ fn lcd(
                     },
                 );
                 g.text(
-                    pos2(cur_x + 10.0, bot + 2.0),
-                    Align2::LEFT_TOP,
+                    pos2(cur_x + 10.0, row_bot_y),
+                    Align2::LEFT_CENTER,
                     "OUT",
                     FontId::proportional(7.5),
                     pal.mid,
