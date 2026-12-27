@@ -1,6 +1,7 @@
 # Changelog
 
-## [0.1.0-alpha.19] - 2026-12-27
+## 0.1.0-alpha.19
+*2026-12-27*
 
 - **Console-grade Mixer remake & UI craft pass:** Decoupled fader (`+6..=-50`, matching left gutter + internal ticks + bright `0 dB` line) and meter axes (`0` at top, even `0..-24` spacing, tighter `-24..-60`), 18-step emerald → lime → yellow-green → yellow → amber/orange → red gradient meter, frosted translucent `14×34` fader cap, flat machined Pan knob with open 270° arc and white indicator tick, flush vertical hairline columns, elevated bright `M`/`S` pills, 2-line wrapped colored nameplates, widened strips (`78/92px`), zero overlaps (`Setting` + PDC latency, `Input 1` + mono/stereo rings), and theme-matched active FX / `Stereo Out` outlines.
 - **Control Bar & LCD polish:** Centered the combined `(transport buttons + LCD)` cluster, vertically centered `LcdMode::Custom` columns (`BAR/BEAT/DIV/TICK`, `BPM`, `4/4`, `CPU/HD`, `IN/OUT`), added live stereo L/R gradient metering inside the Master Volume slider track, unified metallic slider/fader caps across Transport/Tracks/Mixer, restored lighter region header strips, and dimmed empty-area grid lines below the last track.
