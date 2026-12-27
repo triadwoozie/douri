@@ -1984,3 +1984,4 @@ Midnight Slate = ミッドナイトスレート
 Forest Moss = フォレストモス
 Plum Dusk = プラムダスク
 Shift-drag a diamond for two curve handles = ひし形をShift+ドラッグで2つのカーブハンドルを表示
+MPE Input = MPE入力

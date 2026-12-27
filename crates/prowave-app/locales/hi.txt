@@ -1984,3 +1984,4 @@ Midnight Slate = मिडनाइट स्लेट
 Forest Moss = फ़ॉरेस्ट मॉस
 Plum Dusk = प्लम डस्क
 Shift-drag a diamond for two curve handles = दो कर्व हैंडल के लिए डायमंड पर शिफ्ट-ड्रैग करें
+MPE Input = MPE इनपुट

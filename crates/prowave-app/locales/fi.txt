@@ -1984,3 +1984,4 @@ Midnight Slate = Keskiyön liuskekivi
 Forest Moss = Metsäsammal
 Plum Dusk = Luumuhämärä
 Shift-drag a diamond for two curve handles = Vaihto + vedä vinoneliötä saadaksesi kaksi käyräkahvaa
+MPE Input = MPE-tulo

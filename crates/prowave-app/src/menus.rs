@@ -391,6 +391,7 @@ const RECORD: &[&str] = &[
     "Process Buffer",
     "Record / Mix Mode",
     "Switch to Record Mode When Arming",
+    "MPE Input",
     "Send All Notes Off",
     "-",
     "New Take",
@@ -868,6 +869,7 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
         | "Customize Toolbar…"
         | "Rename Project…"
         | "Pre-Fader Metering"
+        | "MPE Input"
         | "Low Latency Mode"
         | "Enter Full Screen"
         | "Bring All to Front"
@@ -1227,6 +1229,7 @@ const ALWAYS: &[&str] = &[
     "Show Signature Track",
     "Show Global Tracks",
     "Pre-Fader Metering",
+    "MPE Input",
     "Low Latency Mode",
     "Enter Full Screen",
     "Show Hidden Tracks",
@@ -1430,6 +1433,7 @@ pub(crate) fn checked(label: &str, p: &Project, s: &crate::UiState) -> bool {
         "Show Hidden Tracks" => s.tracks.show_hidden,
         "Show Global Tracks" => crate::track_commands::global_tracks_shown(s),
         "Pre-Fader Metering" => s.pre_fader_metering,
+        "MPE Input" => s.rec.mpe(),
         "Low Latency Mode" => s.app_settings.low_latency_mode,
         "Enter Full Screen" => s.is_fullscreen,
         _ if buffer_frames(label).is_some() => buffer_frames(label) == s.audio_prefs.buffer,
@@ -1489,6 +1493,10 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
         }
         "Pre-Fader Metering" => {
             s.pre_fader_metering = !s.pre_fader_metering;
+        }
+        "MPE Input" => {
+            let on = !s.rec.mpe();
+            s.rec.set_mpe(on);
         }
         "Low Latency Mode" => {
             s.app_settings.low_latency_mode = !s.app_settings.low_latency_mode;
@@ -2663,7 +2671,7 @@ mod tests {
                     s.tracks.grid.relative,
                     s.arrange.colors,
                 ),
-                (i18n::chosen(), i18n::current(), s.flex.auto.how,),
+                (i18n::chosen(), i18n::current(), s.flex.auto.how, s.rec.mpe()),
                 (
                     s.status.as_deref(),
                     s.show_sound_library_manager,

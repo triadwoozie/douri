@@ -82,7 +82,7 @@ Build a lightweight digital audio workstation in Rust with a lock-free audio eng
 
 - [x] **Visual Multisample Zone & Keymap Editor:** Three-tab Transient-Slicing Sampler (`Pads`, `Slices`, `Instrument`) with draggable ADSR breakpoint envelope and automatic transient loop slicing.
 - [x] **Built-in Studio Instruments & Sample Packs:** Alchemist with four synthesis modes, X/Y performance, modulation routing, and `.logicx` patch import; Sculptor, analog, FM and wavetable models; vintage and studio instruments with SFZ playback. ZIP imports sort into tagged loops and one-shots, and studio recordings are an optional download.
-- [~] **Note expression:** Piano Roll pitch, CC74, and pressure curves persist and play into Alchemist, Sculptor, and compatible CLAP instruments. Independent same-pitch releases in Alchemist and live performance recording of member-channel expression remain open.
+- [~] **Note expression:** Piano Roll pitch, CC74, and pressure curves persist and play into Alchemist, Sculptor, and compatible CLAP instruments, and `Record > MPE Input` captures member-channel expression into `NoteExpression`. Independent same-pitch releases in Alchemist remain open.
 - [x] **Guitar Effects:** Guitar Amp models amps and cabinets. Guitar Board has switchable pedals and editable signal order.
 - [x] **Full Channel EQ & Multi-Model Compressor:** 8-band Channel EQ with pre/post FFT overlay and selectable VCA/FET/Opto compressor circuit models with external sidechain.
 - [x] **Studio DSP:** K-12/K-14/K-20 scale modes, vintage and passive EQ curves, dynamic bands with a bus sidechain, a four-band compressor mode, and optional diode clipping and tape saturation.
@@ -104,7 +104,7 @@ Build a lightweight digital audio workstation in Rust with a lock-free audio eng
 - [x] **Local Stem Separation (`Mix > Stem Splitter…`):** Built-in STFT, HPSS, and Mid/Side Wiener stem splitter with a settings sheet.
 - [x] **Mastering Assistant:** Master-bus spectral and loudness analysis of the mix or cycle range, with optional reference matching and editable processing.
 - [ ] **Neural stem model distribution:** Bundle or recommend model weights validated against the local ONNX backend.
-- [ ] **Live MPE recording and MIDI 2.0 property exchange:** Capture member-channel expression from controllers and add MIDI 2.0 property exchange.
+- [~] **Live MPE recording and MIDI 2.0 property exchange:** `Record > MPE Input` captures member-channel pitch bend, CC74 slide, and pressure into per-note `NoteExpression` curves; MIDI 2.0 property exchange and hardware MCM RPN parsing remain open.
 
 ---
 

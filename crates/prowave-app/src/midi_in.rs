@@ -284,7 +284,17 @@ impl MidiIn {
                         }
                     }
                 }
-                // Forward to UI recorder for region recording
+                // Forward to UI recorder for region recording (with channel and CC74 slide for MPE)
+                if let [status, ..] = *msg {
+                    if matches!(status & 0xf0, 0x80 | 0x90 | 0xb0 | 0xd0 | 0xe0) {
+                        let _ = tx.try_send(LiveNote::Channel { val: status & 0x0f });
+                    }
+                    if let [s, 74, val @ 0..=127, ..] = *msg {
+                        if s & 0xf0 == 0xb0 {
+                            let _ = tx.try_send(LiveNote::Slide { val });
+                        }
+                    }
+                }
                 if let Some(note) = parse(msg) {
                     let _ = tx.try_send(note);
                 }

@@ -1973,3 +1973,4 @@ Midnight Slate = Batu Tulis Tengah Malam
 Forest Moss = Lumut Hutan
 Plum Dusk = Senja Plum
 Shift-drag a diamond for two curve handles = Shift-seret rombus untuk dua pemegang lengkung
+MPE Input = Input MPE

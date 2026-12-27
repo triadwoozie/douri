@@ -1984,3 +1984,4 @@ Midnight Slate = Опівнічний сланець
 Forest Moss = Лісовий мох
 Plum Dusk = Сливові сутінки
 Shift-drag a diamond for two curve handles = Shift + перетягніть ромб для двох маркерів кривої
+MPE Input = Вхід MPE

@@ -94,6 +94,8 @@ impl Standalone {
                 LiveNote::Pressure { val } => {
                     control(crate::model::CHANNEL_PRESSURE, u16::from(val))
                 }
+                LiveNote::Slide { val } => control(74, u16::from(val)),
+                LiveNote::Channel { .. } | LiveNote::Zone { .. } => continue,
             };
             if !engine.send(command) {
                 self.release_pending = true;

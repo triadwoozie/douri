@@ -1984,3 +1984,4 @@ Midnight Slate = Midnight Slate
 Forest Moss = Forest Moss
 Plum Dusk = Plum Dusk
 Shift-drag a diamond for two curve handles = Shift-drag ng diyamante para sa dalawang hawakan ng kurba
+MPE Input = MPE Input

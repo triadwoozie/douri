@@ -36,6 +36,76 @@ pub enum LiveNote {
     Modulation {
         val: u8,
     },
+    /// Brightness / Slide (controller 74) for MPE per-note expression, 0-127.
+    Slide {
+        val: u8,
+    },
+    /// MIDI channel (0-15) of the messages that follow it.
+    Channel {
+        val: u8,
+    },
+    /// MPE Configuration Message zone member count (0 turns MPE off, >0 turns it on).
+    Zone {
+        members: u8,
+    },
+}
+
+/// Raw per-note expression samples collected while an MPE note is held down.
+#[derive(Default)]
+struct MpeSamples {
+    bend: Vec<(f32, i16)>,
+    slide: Vec<(f32, i16)>,
+    pressure: Vec<(f32, i16)>,
+}
+
+impl MpeSamples {
+    fn is_empty(&self) -> bool {
+        self.bend.is_empty() && self.slide.is_empty() && self.pressure.is_empty()
+    }
+
+    fn resample(pts: &[(f32, i16)], start: f32, end: f32, default: i16) -> [i16; 4] {
+        if pts.is_empty() {
+            return [default; 4];
+        }
+        let span = (end - start).max(1e-6);
+        std::array::from_fn(|k| {
+            let target = start + span * (k as f32 / 3.0);
+            if target <= pts[0].0 {
+                return pts[0].1;
+            }
+            let last = pts[pts.len() - 1];
+            if target >= last.0 {
+                return last.1;
+            }
+            let idx = pts.partition_point(|&(t, _)| t <= target);
+            let (t0, v0) = pts[idx - 1];
+            let (t1, v1) = pts[idx];
+            if t1 <= t0 {
+                return v1;
+            }
+            let frac = (target - t0) / (t1 - t0);
+            (f32::from(v0) + (f32::from(v1) - f32::from(v0)) * frac).round() as i16
+        })
+    }
+
+    fn into_expression(
+        self,
+        start: f32,
+        end: f32,
+    ) -> prowave_engine::note_expression::NoteExpression {
+        prowave_engine::note_expression::NoteExpression::new([
+            Self::resample(&self.bend, start, end, 0),
+            Self::resample(&self.slide, start, end, 64),
+            Self::resample(&self.pressure, start, end, 0),
+        ])
+    }
+}
+
+/// Converts a 14-bit MIDI pitch-bend value (0..=16383, centre 8192) to cents across the standard
+/// MPE ±48-semitone range.
+fn mpe_bend_cents(val: u16) -> i16 {
+    let norm = (f32::from(val.min(16383)) - 8192.0) / 8192.0;
+    (norm * 4800.0).round().clamp(-4800.0, 4800.0) as i16
 }
 
 /// What [`update`] did, for the app to react to (selection, messages).
@@ -57,8 +127,15 @@ pub struct Recorder {
     target: Option<(usize, usize)>,
     /// Song position, in beats, where the region starts.
     start_beat: f64,
-    /// Notes still held down: pitch to the index of the note in the region.
-    open: HashMap<u8, usize>,
+    /// Notes still held down: (member channel, pitch) to the index of the note in the region.
+    open: HashMap<(u8, u8), usize>,
+    /// Per-note expression samples for held MPE notes, keyed by (member channel, pitch).
+    mpe_samples: HashMap<(u8, u8), MpeSamples>,
+    /// Channel of the last incoming MIDI message.
+    chan: u8,
+    /// MPE input: each note keeps its member channel and captures bend/CC74/pressure into
+    /// per-note expression curves.
+    mpe: bool,
     /// Where the sustain pedal is: a recording starts with this, as Logic does.
     pedal: u8,
     /// With the Cycle on: the length of one pass in beats. Every pass is a take.
@@ -83,6 +160,16 @@ impl Recorder {
 
     pub fn active(&self) -> bool {
         self.target.is_some()
+    }
+
+    /// Whether input is recorded as MPE (`Record > MPE Input`, or an MPE Configuration Message).
+    pub fn mpe(&self) -> bool {
+        self.mpe
+    }
+
+    /// Turns MPE input recording on or off.
+    pub fn set_mpe(&mut self, on: bool) {
+        self.mpe = on;
     }
 }
 
@@ -117,8 +204,10 @@ pub fn update(rec: &mut Recorder, p: &mut Project, input: &[LiveNote]) -> Outcom
     remember_played(rec, p, input, want);
     let pedal_before = rec.pedal;
     for ev in input {
-        if let LiveNote::Sustain { val } = *ev {
-            rec.pedal = val;
+        match *ev {
+            LiveNote::Sustain { val } => rec.pedal = val,
+            LiveNote::Zone { members } => rec.mpe = members > 0,
+            _ => {}
         }
     }
     match (rec.target, want) {
@@ -171,13 +260,23 @@ pub fn capture(rec: &mut Recorder, p: &mut Project) -> Option<(usize, usize)> {
     let last = played.last().map_or(first, |(at, _)| *at);
     let mut notes: Vec<Note> = Vec::new();
     let mut controls: Vec<Control> = Vec::new();
-    let mut open: HashMap<u8, usize> = HashMap::new();
+    let mut open: HashMap<(u8, u8), usize> = HashMap::new();
+    let mut chan = 0u8;
+    let mut samples: HashMap<(u8, u8), MpeSamples> = HashMap::new();
     for (at, note) in played {
         let now = at - start;
+        let member = if rec.mpe { chan } else { 0 };
         match note {
+            LiveNote::Channel { val } => chan = val.min(15),
+            LiveNote::Zone { .. } => {}
             LiveNote::On { pitch, vel } => {
-                if let Some(i) = open.insert(pitch, notes.len()) {
+                if let Some(i) = open.insert((member, pitch), notes.len()) {
                     close(&mut notes[i], now);
+                    if let Some(s) = samples.remove(&(member, pitch)) {
+                        if !s.is_empty() {
+                            notes[i].expression = s.into_expression(notes[i].start, now as f32);
+                        }
+                    }
                 }
                 notes.push(Note {
                     start: now as f32,
@@ -188,8 +287,13 @@ pub fn capture(rec: &mut Recorder, p: &mut Project) -> Option<(usize, usize)> {
                 });
             }
             LiveNote::Off { pitch } => {
-                if let Some(i) = open.remove(&pitch) {
+                if let Some(i) = open.remove(&(member, pitch)) {
                     close(&mut notes[i], now);
+                    if let Some(s) = samples.remove(&(member, pitch)) {
+                        if !s.is_empty() {
+                            notes[i].expression = s.into_expression(notes[i].start, now as f32);
+                        }
+                    }
                 }
             }
             LiveNote::Sustain { val } => controls.push(Control {
@@ -197,25 +301,68 @@ pub fn capture(rec: &mut Recorder, p: &mut Project) -> Option<(usize, usize)> {
                 num: SUSTAIN,
                 val: u16::from(val),
             }),
-            LiveNote::Bend { val } => controls.push(Control {
-                start: now as f32,
-                num: PITCH_BEND,
-                val,
-            }),
-            LiveNote::Pressure { val } => controls.push(Control {
-                start: now as f32,
-                num: CHANNEL_PRESSURE,
-                val: u16::from(val),
-            }),
+            LiveNote::Bend { val } => {
+                if rec.mpe {
+                    for (&(ch, pitch), _) in open.iter().filter(|(&(ch, _), _)| ch == member) {
+                        samples
+                            .entry((ch, pitch))
+                            .or_default()
+                            .bend
+                            .push((now as f32, mpe_bend_cents(val)));
+                    }
+                }
+                controls.push(Control {
+                    start: now as f32,
+                    num: PITCH_BEND,
+                    val,
+                });
+            }
+            LiveNote::Pressure { val } => {
+                if rec.mpe {
+                    for (&(ch, pitch), _) in open.iter().filter(|(&(ch, _), _)| ch == member) {
+                        samples
+                            .entry((ch, pitch))
+                            .or_default()
+                            .pressure
+                            .push((now as f32, i16::from(val.min(127))));
+                    }
+                }
+                controls.push(Control {
+                    start: now as f32,
+                    num: CHANNEL_PRESSURE,
+                    val: u16::from(val),
+                });
+            }
             LiveNote::Modulation { val } => controls.push(Control {
                 start: now as f32,
                 num: MODULATION_WHEEL,
                 val: u16::from(val),
             }),
+            LiveNote::Slide { val } => {
+                if rec.mpe {
+                    for (&(ch, pitch), _) in open.iter().filter(|(&(ch, _), _)| ch == member) {
+                        samples
+                            .entry((ch, pitch))
+                            .or_default()
+                            .slide
+                            .push((now as f32, i16::from(val.min(127))));
+                    }
+                }
+                controls.push(Control {
+                    start: now as f32,
+                    num: 74,
+                    val: u16::from(val),
+                });
+            }
         }
     }
-    for i in open.into_values() {
+    for (key, i) in open.into_iter() {
         close(&mut notes[i], last - start);
+        if let Some(s) = samples.remove(&key) {
+            if !s.is_empty() {
+                notes[i].expression = s.into_expression(notes[i].start, (last - start) as f32);
+            }
+        }
     }
     let end = notes.iter().map(|n| n.start + n.len).fold(0.0, f32::max);
     let bars = (p.beats_to_bar(start + f64::from(end)) - bar)
@@ -292,6 +439,8 @@ fn start(rec: &mut Recorder, p: &mut Project, pedal: u8) -> Outcome {
         target: Some((t, r)),
         start_beat: start,
         pedal: rec.pedal,
+        chan: rec.chan,
+        mpe: rec.mpe,
         cycle_len: cycle,
         last_pos: p.position_beats,
         // The attempt goes on: it has had its count-in.
@@ -314,10 +463,16 @@ fn record(rec: &mut Recorder, p: &mut Project, t: usize, r: usize, input: &[Live
     // The cycle jumped back: the pass is over and the next one is a new take.
     if let Some(len) = rec.cycle_len {
         if raw + 0.25 < rec.last_pos {
-            for &i in rec.open.values() {
+            for (key, i) in rec.open.drain() {
                 close(&mut region.notes[i], len);
+                if let Some(s) = rec.mpe_samples.remove(&key) {
+                    if !s.is_empty() {
+                        region.notes[i].expression =
+                            s.into_expression(region.notes[i].start, len as f32);
+                    }
+                }
             }
-            rec.open.clear();
+            rec.mpe_samples.clear();
             rec.takes.push(Take {
                 notes: std::mem::take(&mut region.notes),
                 controls: std::mem::take(&mut region.controls),
@@ -337,10 +492,19 @@ fn record(rec: &mut Recorder, p: &mut Project, t: usize, r: usize, input: &[Live
         now = now.min(len);
     }
     for ev in input {
+        let member = if rec.mpe { rec.chan } else { 0 };
         match *ev {
+            LiveNote::Channel { val } => rec.chan = val.min(15),
+            LiveNote::Zone { .. } => {}
             LiveNote::On { pitch, vel } => {
-                if let Some(i) = rec.open.remove(&pitch) {
+                if let Some(i) = rec.open.remove(&(member, pitch)) {
                     close(&mut region.notes[i], now);
+                    if let Some(s) = rec.mpe_samples.remove(&(member, pitch)) {
+                        if !s.is_empty() {
+                            region.notes[i].expression =
+                                s.into_expression(region.notes[i].start, now as f32);
+                        }
+                    }
                 }
                 region.notes.push(Note {
                     start: now as f32,
@@ -349,11 +513,17 @@ fn record(rec: &mut Recorder, p: &mut Project, t: usize, r: usize, input: &[Live
                     vel,
                     ..Default::default()
                 });
-                rec.open.insert(pitch, region.notes.len() - 1);
+                rec.open.insert((member, pitch), region.notes.len() - 1);
             }
             LiveNote::Off { pitch } => {
-                if let Some(i) = rec.open.remove(&pitch) {
+                if let Some(i) = rec.open.remove(&(member, pitch)) {
                     close(&mut region.notes[i], now);
+                    if let Some(s) = rec.mpe_samples.remove(&(member, pitch)) {
+                        if !s.is_empty() {
+                            region.notes[i].expression =
+                                s.into_expression(region.notes[i].start, now as f32);
+                        }
+                    }
                 }
             }
             LiveNote::Sustain { val } => region.controls.push(Control {
@@ -361,21 +531,65 @@ fn record(rec: &mut Recorder, p: &mut Project, t: usize, r: usize, input: &[Live
                 num: SUSTAIN,
                 val: u16::from(val),
             }),
-            LiveNote::Bend { val } => region.controls.push(Control {
-                start: now as f32,
-                num: PITCH_BEND,
-                val,
-            }),
-            LiveNote::Pressure { val } => region.controls.push(Control {
-                start: now as f32,
-                num: CHANNEL_PRESSURE,
-                val: u16::from(val),
-            }),
+            LiveNote::Bend { val } => {
+                if rec.mpe {
+                    for &(ch, pitch) in rec.open.keys() {
+                        if ch == member {
+                            rec.mpe_samples
+                                .entry((ch, pitch))
+                                .or_default()
+                                .bend
+                                .push((now as f32, mpe_bend_cents(val)));
+                        }
+                    }
+                }
+                region.controls.push(Control {
+                    start: now as f32,
+                    num: PITCH_BEND,
+                    val,
+                });
+            }
+            LiveNote::Pressure { val } => {
+                if rec.mpe {
+                    for &(ch, pitch) in rec.open.keys() {
+                        if ch == member {
+                            rec.mpe_samples
+                                .entry((ch, pitch))
+                                .or_default()
+                                .pressure
+                                .push((now as f32, i16::from(val.min(127))));
+                        }
+                    }
+                }
+                region.controls.push(Control {
+                    start: now as f32,
+                    num: CHANNEL_PRESSURE,
+                    val: u16::from(val),
+                });
+            }
             LiveNote::Modulation { val } => region.controls.push(Control {
                 start: now as f32,
                 num: MODULATION_WHEEL,
                 val: u16::from(val),
             }),
+            LiveNote::Slide { val } => {
+                if rec.mpe {
+                    for &(ch, pitch) in rec.open.keys() {
+                        if ch == member {
+                            rec.mpe_samples
+                                .entry((ch, pitch))
+                                .or_default()
+                                .slide
+                                .push((now as f32, i16::from(val.min(127))));
+                        }
+                    }
+                }
+                region.controls.push(Control {
+                    start: now as f32,
+                    num: 74,
+                    val: u16::from(val),
+                });
+            }
         }
     }
     // Held notes keep growing, and so does the region.
@@ -406,6 +620,7 @@ fn finish(rec: &mut Recorder, p: &mut Project) -> Outcome {
         return Outcome::Nothing;
     };
     let open = std::mem::take(&mut rec.open);
+    let mut samples = std::mem::take(&mut rec.mpe_samples);
     let cycle_len = rec.cycle_len.take();
     let earlier = std::mem::take(&mut rec.takes);
     p.recording = false;
@@ -418,8 +633,14 @@ fn finish(rec: &mut Recorder, p: &mut Project) -> Outcome {
     }
     let bars_between_len = cycle_len.map_or(0.0, |len| bars_between(p, rec.start_beat, len));
     let region = &mut p.tracks[t].regions[r];
-    for i in open.into_values() {
+    for (key, i) in open {
         close(&mut region.notes[i], now);
+        if let Some(s) = samples.remove(&key) {
+            if !s.is_empty() {
+                region.notes[i].expression =
+                    s.into_expression(region.notes[i].start, now as f32);
+            }
+        }
     }
     if let Some(len) = cycle_len {
         // Every pass is a take; the passes where nothing was played are dropped.
@@ -904,5 +1125,57 @@ mod tests {
         p.playing = true;
         update(&mut rec, &mut p, &[]);
         assert_eq!(capture(&mut rec, &mut p), None);
+    }
+
+    #[test]
+    fn mpe_input_keeps_each_notes_channel_and_expression() {
+        let mut p = project();
+        let mut rec = Recorder::default();
+        p.recording = true;
+        p.playing = true;
+        update(&mut rec, &mut p, &[LiveNote::Zone { members: 15 }]);
+        assert!(rec.mpe());
+        let ch = |val| LiveNote::Channel { val };
+        update(
+            &mut rec,
+            &mut p,
+            &[
+                ch(1),
+                LiveNote::On { pitch: 60, vel: 90 },
+                ch(2),
+                LiveNote::On { pitch: 64, vel: 100 },
+            ],
+        );
+        p.position_beats = 1.0;
+        update(
+            &mut rec,
+            &mut p,
+            &[
+                ch(1),
+                LiveNote::Bend { val: 8192 + 1024 },
+                LiveNote::Slide { val: 110 },
+                ch(2),
+                LiveNote::Pressure { val: 95 },
+            ],
+        );
+        p.position_beats = 2.0;
+        update(
+            &mut rec,
+            &mut p,
+            &[ch(1), LiveNote::Off { pitch: 60 }, ch(2), LiveNote::Off { pitch: 64 }],
+        );
+        p.playing = false;
+        let Outcome::Finished(Some((t, r))) = update(&mut rec, &mut p, &[]) else {
+            panic!("expected recorded region");
+        };
+        let notes = &p.tracks[t].regions[r].notes;
+        assert_eq!(notes.len(), 2);
+        let n1 = notes[0].expression.points();
+        let n2 = notes[1].expression.points();
+        assert!(n1[0][3] > 0, "channel 1 bend should be positive: {n1:?}");
+        assert!(n1[1][3] > 64, "channel 1 CC74 slide should rise: {n1:?}");
+        assert_eq!(n1[2], [0; 4], "channel 1 pressure stays untouched");
+        assert_eq!(n2[0], [0; 4], "channel 2 bend stays untouched");
+        assert!(n2[2][3] > 0, "channel 2 pressure should rise: {n2:?}");
     }
 }
