@@ -3146,31 +3146,19 @@ fn volume_slider(
         travel.0 + (travel.1 - travel.0) * db_to_slider(shown),
         sl.center().y,
     );
-    // Sleek rounded metallic thumb cap matching Mixer fader and Transport master slider
+    // Clean solid circular thumb (no center dot).
     let tokens = theme::active_tokens();
-    let thumb = Rect::from_center_size(knob, vec2(7.0, SLIDER_H + 1.0));
-    g.rect_filled(
-        thumb.translate(vec2(0.5, 1.0)),
-        2.5,
-        Color32::from_black_alpha(120),
+    let thumb_r = SLIDER_H / 2.0 - 0.5;
+    g.circle_filled(
+        knob + vec2(0.5, 1.0),
+        thumb_r,
+        Color32::from_black_alpha(110),
     );
-    g.rect_filled(
-        thumb,
-        2.5,
-        tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.45),
-    );
-    g.rect_stroke(
-        thumb,
-        2.5,
-        Stroke::new(1.0, tokens.text_primary.gamma_multiply(0.55)),
-        StrokeKind::Inside,
-    );
-    g.line_segment(
-        [
-            pos2(knob.x, thumb.top() + 2.0),
-            pos2(knob.x, thumb.bottom() - 2.0),
-        ],
-        Stroke::new(1.2, tokens.canvas_bg.gamma_multiply(0.8)),
+    g.circle_filled(knob, thumb_r - 0.5, tokens.text_primary);
+    g.circle_stroke(
+        knob,
+        thumb_r - 0.5,
+        Stroke::new(1.0, tokens.text_muted.gamma_multiply(0.75)),
     );
 }
 
