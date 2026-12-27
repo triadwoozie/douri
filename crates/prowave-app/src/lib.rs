@@ -417,6 +417,14 @@ pub struct UiState {
     pub file_cmd: Option<file_commands::FileCmd>,
     /// Tracks secondary window open order for Cmd/Ctrl+W Close handling.
     pub(crate) close_window: close_window::State,
+    /// When on, mixer track meters show post-FX, pre-fader levels.
+    pub pre_fader_metering: bool,
+    /// Queued fullscreen toggle from `View > Enter Full Screen`.
+    pub request_fullscreen: bool,
+    /// Current fullscreen state tracked for menu checkmarks.
+    pub is_fullscreen: bool,
+    /// Queued focus request from `Window > Bring All to Front`.
+    pub request_focus: bool,
     /// Preference-backed (`toolbar.txt`) customizable toolbar state.
     pub toolbar: customize_toolbar::Toolbar,
     /// File > Project Management > Rename Project… dialog state.
@@ -689,6 +697,10 @@ impl UiState {
             live_audition_pitches: [None; 128],
             file_cmd: None,
             close_window: close_window::State::default(),
+            pre_fader_metering: false,
+            request_fullscreen: false,
+            is_fullscreen: false,
+            request_focus: false,
             toolbar: customize_toolbar::Toolbar::default(),
             rename_project: rename_project::State::default(),
             ask_save: None,
@@ -2278,7 +2290,11 @@ impl eframe::App for App {
             Some(sync) => {
                 let (lufs_m, lufs_s, lufs_i, tp) = sync.master_loudness();
                 mixer::Meters {
-                    tracks: sync.track_meters(self.project.tracks.len()),
+                    tracks: if self.ui.pre_fader_metering {
+                        sync.track_pre_meters(self.project.tracks.len())
+                    } else {
+                        sync.track_meters(self.project.tracks.len())
+                    },
                     reduction: sync.gain_reduction(self.project.tracks.len()),
                     fx_input: sync.fx_inputs(self.project.tracks.len()),
                     pitch: sync.pitches(self.project.tracks.len()),
@@ -2953,6 +2969,13 @@ impl eframe::App for App {
         close_window::track(&mut cw_state, &self.ui);
         self.ui.close_window = cw_state;
         self.ui.toolbar.show_window(&ctx);
+        if std::mem::take(&mut self.ui.request_fullscreen) {
+            self.ui.is_fullscreen = !self.ui.is_fullscreen;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.ui.is_fullscreen));
+        }
+        if std::mem::take(&mut self.ui.request_focus) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
         self.ui.rename_project.show(&ctx);
         self.apply_pending_rename();
         let (typed, typed_key_limit) = self

@@ -477,6 +477,9 @@ const VIEW: &[&str] = &[
     "Show Track Header",
     "Show Ruler",
     "Show Global Tracks",
+    "Pre-Fader Metering",
+    "Low Latency Mode",
+    "Enter Full Screen",
     "Show Colors",
     "Show Markers",
     "Show Grid",
@@ -861,7 +864,13 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
         return true;
     }
     match label {
-        "Close" | "Customize Toolbar…" | "Rename Project…" => return true,
+        "Close"
+        | "Customize Toolbar…"
+        | "Rename Project…"
+        | "Pre-Fader Metering"
+        | "Low Latency Mode"
+        | "Enter Full Screen"
+        | "Bring All to Front" => return true,
         "Download Essential Sounds" => return !crate::sound_library::essential_sounds_installed(),
         "Download All Available Sounds" => return !crate::sound_library::all_sounds_installed(),
         "Reinstall Sound Library"
@@ -1199,6 +1208,9 @@ const ALWAYS: &[&str] = &[
     "Show Marker Track",
     "Show Signature Track",
     "Show Global Tracks",
+    "Pre-Fader Metering",
+    "Low Latency Mode",
+    "Enter Full Screen",
     "Show Hidden Tracks",
     "Show Colors",
     "Show Editor",
@@ -1399,6 +1411,9 @@ pub(crate) fn checked(label: &str, p: &Project, s: &crate::UiState) -> bool {
         "Snap Regions to Absolute Value" => !s.tracks.grid.relative,
         "Show Hidden Tracks" => s.tracks.show_hidden,
         "Show Global Tracks" => crate::track_commands::global_tracks_shown(s),
+        "Pre-Fader Metering" => s.pre_fader_metering,
+        "Low Latency Mode" => s.app_settings.low_latency_mode,
+        "Enter Full Screen" => s.is_fullscreen,
         _ if buffer_frames(label).is_some() => buffer_frames(label) == s.audio_prefs.buffer,
         _ if crate::region_commands::NudgeValue::from_menu(label).is_some() => {
             crate::region_commands::NudgeValue::from_menu(label) == Some(s.tracks.nudge)
@@ -1453,6 +1468,18 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
         }
         "Rename Project…" => {
             s.rename_project.open(p);
+        }
+        "Pre-Fader Metering" => {
+            s.pre_fader_metering = !s.pre_fader_metering;
+        }
+        "Low Latency Mode" => {
+            s.app_settings.low_latency_mode = !s.app_settings.low_latency_mode;
+        }
+        "Enter Full Screen" => {
+            s.request_fullscreen = true;
+        }
+        "Bring All to Front" => {
+            s.request_focus = true;
         }
         _ if SettingsTab::from_menu(label).is_some() => {
             s.settings_tab = SettingsTab::from_menu(label)
@@ -2604,7 +2631,13 @@ mod tests {
                 (
                     s.status.as_deref(),
                     s.show_sound_library_manager,
-                    s.open_url.as_deref()
+                    s.open_url.as_deref(),
+                    s.rename_project.is_open(),
+                    s.toolbar.customizing,
+                    s.pre_fader_metering,
+                    s.app_settings.low_latency_mode,
+                    s.request_fullscreen,
+                    s.request_focus,
                 ),
             )
         )
@@ -2721,7 +2754,7 @@ mod tests {
             );
         }
         // And unimplemented ones are greyed, like the ones from the GitHub report.
-        for label in ["Close", "Export"] {
+        for label in ["Export"] {
             assert!(!enabled(label, &p, &s), "{label}");
         }
     }

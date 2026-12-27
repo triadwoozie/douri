@@ -899,6 +899,8 @@ pub struct EngineState {
     pub peaks: (f32, f32),
     /// Post-fader stereo peak per track, linear, for the mixer meters.
     pub track_peaks: [(f32, f32); MAX_TRACKS],
+    /// Pre-fader (post-FX) stereo peak per track, linear, for Pre-Fader Metering.
+    pub track_pre_peaks: [(f32, f32); MAX_TRACKS],
     /// Gain reduction in dB (0 or more) of the compressors of each strip, for the mixer's
     /// Gain Reduction meter.
     pub gain_reduction: [f32; MAX_TRACKS],
@@ -939,6 +941,7 @@ impl Default for EngineState {
             live_cells: [LiveCellStatus::default(); MAX_TRACKS],
             peaks: (0.0, 0.0),
             track_peaks: [(0.0, 0.0); MAX_TRACKS],
+            track_pre_peaks: [(0.0, 0.0); MAX_TRACKS],
             gain_reduction: [0.0; MAX_TRACKS],
             fx_input: [0.0; MAX_TRACKS],
             pitch: [[f32::NAN; 3]; MAX_TRACKS],
@@ -975,6 +978,13 @@ impl EngineState {
     /// Post-fader (left, right) peak of `track`, linear; silence for a track out of range.
     pub fn track_peaks(&self, track: usize) -> (f32, f32) {
         self.track_peaks.get(track).copied().unwrap_or((0.0, 0.0))
+    }
+
+    pub fn track_pre_peaks(&self, track: usize) -> (f32, f32) {
+        self.track_pre_peaks
+            .get(track)
+            .copied()
+            .unwrap_or((0.0, 0.0))
     }
 }
 
@@ -1309,6 +1319,8 @@ pub struct EngineCore {
     mix_ramp_remaining: u32,
     track_pk_l: Vec<f32>,
     track_pk_r: Vec<f32>,
+    track_pre_pk_l: Vec<f32>,
+    track_pre_pk_r: Vec<f32>,
     track_audible: Vec<bool>,
     track_patch: Vec<SynthPatch>,
     track_external: Vec<bool>,
@@ -1496,6 +1508,8 @@ impl EngineCore {
             mix_ramp_remaining: 0,
             track_pk_l: vec![0.0; MAX_TRACKS],
             track_pk_r: vec![0.0; MAX_TRACKS],
+            track_pre_pk_l: vec![0.0; MAX_TRACKS],
+            track_pre_pk_r: vec![0.0; MAX_TRACKS],
             track_audible: vec![true; MAX_TRACKS],
             track_patch: vec![SynthPatch::default(); MAX_TRACKS],
             track_external: vec![false; MAX_TRACKS],
@@ -2222,6 +2236,10 @@ impl EngineCore {
                 }
             }
         }
+        if audible {
+            self.track_pre_pk_l[t] = self.track_pre_pk_l[t].max(xl.abs() as f32);
+            self.track_pre_pk_r[t] = self.track_pre_pk_r[t].max(xr.abs() as f32);
+        }
         let (yl, yr) = (
             xl * self.track_gain_l[t] as f64,
             xr * self.track_gain_r[t] as f64,
@@ -2318,6 +2336,8 @@ impl EngineCore {
             if self.strip_kind[t] != 0 {
                 continue;
             }
+            self.track_pre_pk_l[t] = self.track_pre_pk_l[t].max(self.in_l[t].abs() as f32);
+            self.track_pre_pk_r[t] = self.track_pre_pk_r[t].max(self.in_r[t].abs() as f32);
             let (yl, yr) = (
                 self.in_l[t] * self.track_gain_l[t] as f64,
                 self.in_r[t] * self.track_gain_r[t] as f64,
@@ -3370,6 +3390,8 @@ impl EngineCore {
         }
         self.track_pk_l.fill(0.0);
         self.track_pk_r.fill(0.0);
+        self.track_pre_pk_l.fill(0.0);
+        self.track_pre_pk_r.fill(0.0);
         if let Some(feed) = self.input.as_mut() {
             feed.trim(self.monitor_count > 0);
         }
@@ -3830,6 +3852,10 @@ impl EngineCore {
         for (t, (l, r)) in shown.track_peaks.iter_mut().enumerate() {
             *l = decayed_peak(self.track_pk_l[t], *l);
             *r = decayed_peak(self.track_pk_r[t], *r);
+        }
+        for (t, (l, r)) in shown.track_pre_peaks.iter_mut().enumerate() {
+            *l = decayed_peak(self.track_pre_pk_l[t], *l);
+            *r = decayed_peak(self.track_pre_pk_r[t], *r);
         }
         for &t in self.complex.iter().chain(self.aux.iter()) {
             let t = t as usize;

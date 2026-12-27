@@ -2423,6 +2423,12 @@ impl EngineSync {
         (0..n).map(|i| state.track_peaks(i)).collect()
     }
 
+    /// Pre-fader (post-FX) stereo peaks for the first `n` tracks (linear), for Pre-Fader Metering.
+    pub fn track_pre_meters(&mut self, n: usize) -> Vec<(f32, f32)> {
+        let state = self.engine.state();
+        (0..n).map(|i| state.track_pre_peaks(i)).collect()
+    }
+
     /// Gain reduction in dB of the compressors of the first `n` tracks, for the mixer.
     pub fn gain_reduction(&mut self, n: usize) -> Vec<f32> {
         let state = self.engine.state();
