@@ -870,7 +870,25 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
         | "Pre-Fader Metering"
         | "Low Latency Mode"
         | "Enter Full Screen"
-        | "Bring All to Front" => return true,
+        | "Bring All to Front"
+        | "Create Mastering Track" => return true,
+        "New Take" => {
+            return s.tracks.selected.is_some_and(|(t, r)| {
+                p.tracks
+                    .get(t)
+                    .and_then(|tr| tr.regions.get(r))
+                    .is_some_and(|reg| reg.audio.is_none() && reg.generated.is_none())
+            });
+        }
+        "Delete Take" => {
+            return s.tracks.selected.is_some_and(|(t, r)| {
+                p.tracks
+                    .get(t)
+                    .and_then(|tr| tr.regions.get(r))
+                    .and_then(|reg| reg.folder.as_ref())
+                    .is_some_and(|f| f.takes.len() > 1)
+            });
+        }
         "Download Essential Sounds" => return !crate::sound_library::essential_sounds_installed(),
         "Download All Available Sounds" => return !crate::sound_library::all_sounds_installed(),
         "Reinstall Sound Library"
@@ -1480,6 +1498,24 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
         }
         "Bring All to Front" => {
             s.request_focus = true;
+        }
+        "Create Mastering Track" => {
+            p.show_master_track = true;
+            s.show_mixer = true;
+            s.bottom = Bottom::Mixer;
+        }
+        "New Take" => {
+            if let Some((t, r)) = s.tracks.selected {
+                crate::takes::add_new_take(p, t, r);
+            }
+        }
+        "Delete Take" => {
+            if let Some((t, r)) = s.tracks.selected {
+                if let Some(reg) = p.tracks.get(t).and_then(|tr| tr.regions.get(r)) {
+                    let local = (p.position_beats - p.region_start_beats(reg)) as f32;
+                    crate::takes::delete_active_take(p, t, r, local);
+                }
+            }
         }
         _ if SettingsTab::from_menu(label).is_some() => {
             s.settings_tab = SettingsTab::from_menu(label)

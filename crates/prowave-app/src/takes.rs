@@ -569,4 +569,89 @@ mod tests {
         assert!(TakeFolder::joined(&left, &other).is_none());
         assert!(TakeFolder::joined(&other, &left).is_none());
     }
+
+    #[test]
+    fn new_take_and_delete_take_manage_folder_passes() {
+        let mut p = Project::demo();
+        let t = 0;
+        let r = 0;
+        let before_notes = p.tracks[t].regions[r].notes.clone();
+        assert!(add_new_take(&mut p, t, r));
+        let folder = p.tracks[t].regions[r].folder.as_ref().unwrap();
+        assert_eq!(folder.takes.len(), 2);
+        assert_eq!(folder.takes[0].notes, before_notes);
+        assert!(folder.takes[1].notes.is_empty());
+        assert!(delete_active_take(&mut p, t, r, 0.0));
+        let folder = p.tracks[t].regions[r].folder.as_ref().unwrap();
+        assert_eq!(folder.takes.len(), 1);
+        assert_eq!(p.tracks[t].regions[r].notes, before_notes);
+        assert!(!delete_active_take(&mut p, t, r, 0.0), "cannot delete last take");
+    }
+}
+
+/// Converts a plain MIDI region into a take folder (if needed) and appends a new empty take pass,
+/// switching the comp to the newest take.
+pub(crate) fn add_new_take(p: &mut Project, ti: usize, ri: usize) -> bool {
+    let Some(r) = p.tracks.get(ti).and_then(|t| t.regions.get(ri)) else {
+        return false;
+    };
+    if r.audio.is_some() || r.generated.is_some() {
+        return false;
+    }
+    let len = p.region_len_beats(r) as f32;
+    let region = &mut p.tracks[ti].regions[ri];
+    if let Some(folder) = &mut region.folder {
+        let idx = folder.takes.len();
+        folder.takes.push(Take::default());
+        folder.comp = vec![CompSegment {
+            start: 0.0,
+            end: folder.len,
+            take: idx,
+        }];
+        folder.apply(&mut region.notes, &mut region.controls);
+    } else {
+        let first = Take {
+            notes: region.notes.clone(),
+            controls: region.controls.clone(),
+            audio: Vec::new(),
+        };
+        let mut folder = TakeFolder::new(vec![first, Take::default()], len.max(0.25));
+        folder.apply(&mut region.notes, &mut region.controls);
+        region.folder = Some(folder);
+    }
+    p.song_rev += 1;
+    true
+}
+
+/// Removes the take playing at `local_beat` inside a take folder (when more than one take exists),
+/// re-indexes remaining comp segments, and flattens the folder back into `region.notes`.
+pub(crate) fn delete_active_take(p: &mut Project, ti: usize, ri: usize, local_beat: f32) -> bool {
+    let Some(region) = p.tracks.get_mut(ti).and_then(|t| t.regions.get_mut(ri)) else {
+        return false;
+    };
+    let Some(folder) = &mut region.folder else {
+        return false;
+    };
+    if folder.takes.len() <= 1 {
+        return false;
+    }
+    let victim = folder
+        .comp
+        .iter()
+        .find(|s| local_beat >= s.start && local_beat < s.end)
+        .map(|s| s.take)
+        .unwrap_or(folder.takes.len() - 1)
+        .min(folder.takes.len() - 1);
+    folder.takes.remove(victim);
+    let max_idx = folder.takes.len() - 1;
+    for seg in &mut folder.comp {
+        if seg.take == victim {
+            seg.take = victim.min(max_idx);
+        } else if seg.take > victim {
+            seg.take -= 1;
+        }
+    }
+    folder.apply(&mut region.notes, &mut region.controls);
+    p.song_rev += 1;
+    true
 }
