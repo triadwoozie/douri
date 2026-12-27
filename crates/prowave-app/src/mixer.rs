@@ -348,14 +348,15 @@ fn small_button(
     } {
         crate::quick_help::hover(ui.ctx(), &resp, hid);
     }
-    let pill_r = (r.height() * 0.35).min(4.0);
+    let tokens = crate::theme::active_tokens();
+    let pill_r = (r.height() * 0.25).min(3.5);
     if on {
         g.rect_filled(r, pill_r, on_col);
     } else {
         let bg = if resp.hovered() {
-            Color32::from_rgb(0x38, 0x38, 0x3c)
+            tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.14)
         } else {
-            Color32::from_rgb(0x28, 0x28, 0x2b)
+            tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.06)
         };
         g.rect_filled(r, pill_r, bg);
     }
@@ -363,10 +364,8 @@ fn small_button(
         Color32::BLACK
     } else if on {
         Color32::WHITE
-    } else if resp.hovered() {
-        Color32::from_rgb(0xea, 0xee, 0xf4)
     } else {
-        Color32::from_rgb(0x8a, 0x93, 0xa5)
+        tokens.text_primary.gamma_multiply(if resp.hovered() { 1.0 } else { 0.90 })
     };
     g.text(
         r.center(),
@@ -490,16 +489,57 @@ fn pan_knob(
     out
 }
 
-/// Logic-style meter colour for a level in dB: green, yellow from -6 dB, red above 0 dB.
+/// Smooth console meter gradient: true emerald -> lime -> yellow-green -> warm yellow -> amber/orange tip.
 pub(crate) fn meter_colour(db: f32) -> Color32 {
-    if db > 0.0 {
-        Color32::from_rgb(0xef, 0x44, 0x44)
-    } else if db > -6.0 {
-        Color32::from_rgb(0xf5, 0x9e, 0x0b)
+    const STOPS: &[(f32, [u8; 3])] = &[
+        (-60.0, [0x1c, 0xa8, 0x4a]),
+        (-24.0, [0x28, 0xc4, 0x48]),
+        (-15.0, [0x6a, 0xd4, 0x32]),
+        (-9.0, [0xb8, 0xdf, 0x28]),
+        (-3.0, [0xf2, 0xc9, 0x1c]),
+        (0.0, [0xf0, 0x80, 0x18]),
+        (3.0, [0xef, 0x44, 0x44]),
+    ];
+    if db <= STOPS[0].0 {
+        let [r, g, b] = STOPS[0].1;
+        return Color32::from_rgb(r, g, b);
+    }
+    for w in STOPS.windows(2) {
+        let ((d0, c0), (d1, c1)) = (w[0], w[1]);
+        if db <= d1 {
+            let t = ((db - d0) / (d1 - d0)).clamp(0.0, 1.0);
+            let mix = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round() as u8;
+            return Color32::from_rgb(mix(c0[0], c1[0]), mix(c0[1], c1[1]), mix(c0[2], c1[2]));
+        }
+    }
+    let [r, g, b] = STOPS[STOPS.len() - 1].1;
+    Color32::from_rgb(r, g, b)
+}
+
+/// Piecewise meter axis: 0 dB sits at the very top (1.0, level with fader +6),
+/// 0..-24 use even spacing across the top 64%, -24..-60 occupy the bottom 36%.
+fn meter_db_to_frac(db: f32) -> f32 {
+    if db <= -60.0 {
+        0.0
+    } else if db >= 0.0 {
+        1.0
+    } else if db >= -24.0 {
+        0.36 + (db + 24.0) / 24.0 * 0.64
     } else {
-        Color32::from_rgb(0x10, 0xb9, 0x81)
+        (db + 60.0) / 36.0 * 0.36
     }
 }
+
+/// Fader scale stops shared by both the left gutter and every strip's internal ticks.
+const FADER_TICKS: [f32; 11] = [
+    6.0, 3.0, 0.0, -3.0, -6.0, -10.0, -15.0, -20.0, -30.0, -40.0, -50.0,
+];
+
+/// Decoupled meter scale stops: 0 sits at the very top, even spacing down to -24, tighter below.
+const METER_TICKS: [f32; 15] = [
+    0.0, -3.0, -6.0, -9.0, -12.0, -15.0, -18.0, -21.0, -24.0, -30.0, -35.0, -40.0, -45.0, -50.0,
+    -60.0,
+];
 
 /// Fader (scale + slot + cap) and stereo meter with peak-hold lines, laid out like Logic's
 /// channel strip: fader scale on the left, the cap, the meter scale numbers, then L/R bars.
@@ -519,28 +559,25 @@ fn fader_and_meter(
 ) -> Moved {
     let tokens = crate::theme::active_tokens();
     let g = g.with_clip_rect(area);
-    let top = area.top() + 8.0;
-    let bottom = area.bottom() - 6.0;
+    let top = area.top() + 6.0;
+    let bottom = area.bottom() - 4.0;
     let h = (bottom - top).max(MIN_FADER_H);
-    let y_of = |f: f32| bottom - f * h;
+    let fader_y_of = |db_val: f32| bottom - db_to_frac(db_val) * h;
+    let meter_y_of = |db_val: f32| bottom - meter_db_to_frac(db_val) * h;
     let w = area.width();
-    let scale_col = tokens.text_muted.gamma_multiply(0.85);
+    let scale_col = tokens.text_muted.gamma_multiply(0.9);
     let tiny = FontId::proportional(7.5);
 
-    // Exact 1:1 console columns: fader left-of-center, meter scale right-aligned tight against L/R well.
-    let fader_x = area.left() + (w * 0.27).max(19.0);
+    // Tight hardware columns: fader left-of-center, meter scale hugging the L/R well.
+    let fader_x = area.left() + (w * 0.25).max(16.0);
     let bar_w = if w >= 80.0 { 5.0 } else { 4.5 };
-    let meter_left = (area.right() - 2.0 * bar_w - 5.0).max(fader_x + 30.0);
-    let meter_num_x = meter_left - 4.0;
+    let meter_left = (area.right() - 2.0 * bar_w - 4.0).max(fader_x + 28.0);
+    let meter_num_x = meter_left - 3.0;
 
-    // Right-aligned meter scale tightly hugging the left edge of the L/R meter well.
-    const LABELS: [f32; 15] = [
-        0.0, -3.0, -6.0, -9.0, -12.0, -15.0, -18.0, -21.0, -24.0, -30.0, -35.0, -40.0, -45.0,
-        -50.0, -60.0,
-    ];
+    // Decoupled meter scale: 0 at the very top (level with fader +6), piecewise spacing below.
     let mut last_y = f32::NEG_INFINITY;
-    for mark in LABELS {
-        let y = y_of(db_to_frac(mark));
+    for mark in METER_TICKS {
+        let y = meter_y_of(mark);
         if (y - last_y).abs() >= 8.5 {
             g.text(
                 pos2(meter_num_x, y),
@@ -553,25 +590,25 @@ fn fader_and_meter(
         }
     }
 
-    // Crisp horizontal fader scale ticks on the left of the slot (bright longer 0 dB line).
-    for mark in LABELS {
-        let y = y_of(db_to_frac(mark));
+    // Internal fader ticks use the EXACT same FADER_TICKS stops as the left gutter (+6..=-50).
+    for mark in FADER_TICKS {
+        let y = fader_y_of(mark);
         let is_zero = mark == 0.0;
-        let tick_w = if is_zero { 7.0 } else { 4.0 };
+        let tick_w = if is_zero { 8.0 } else { 4.5 };
         let tick_col = if is_zero {
-            tokens.text_primary.gamma_multiply(0.9)
+            tokens.text_primary
         } else {
-            tokens.text_muted.gamma_multiply(0.55)
+            tokens.text_muted.gamma_multiply(0.6)
         };
         g.line_segment(
-            [pos2(fader_x - 3.5 - tick_w, y), pos2(fader_x - 3.5, y)],
-            Stroke::new(if is_zero { 1.3 } else { 1.0 }, tick_col),
+            [pos2(fader_x - 2.5 - tick_w, y), pos2(fader_x - 2.5, y)],
+            Stroke::new(if is_zero { 1.4 } else { 1.0 }, tick_col),
         );
     }
 
     // Thin solid dark recessed fader slot (2.5px wide).
     let slot_r = Rect::from_min_max(pos2(fader_x - 1.25, top), pos2(fader_x + 1.25, bottom));
-    g.rect_filled(slot_r, 1.25, tokens.canvas_bg);
+    g.rect_filled(slot_r, 1.0, Color32::BLACK);
 
     // Meter bars with peak-hold lines (hold falls back at 12 dB/s).
     let hold_id = id.with("hold");
@@ -583,44 +620,46 @@ fn fader_and_meter(
     hold.0 = levels.0.max(hold.0 - 12.0 * dt);
     hold.1 = levels.1.max(hold.1 - 12.0 * dt);
     ui.ctx().data_mut(|d| d.insert_temp(hold_id, hold));
-    // One tight dark housing holds both bars side by side.
+    // Flush full-height dark well holding L & R bars side by side.
     let housing = Rect::from_min_max(
         pos2(meter_left - 1.5, top - 1.0),
         pos2(meter_left + 2.0 * bar_w + 2.5, bottom + 1.0),
     );
-    g.rect_filled(housing, 2.0, tokens.canvas_bg);
+    g.rect_filled(housing, 1.5, Color32::BLACK.gamma_multiply(0.85));
     for (i, (lvl, hd)) in [(levels.0, hold.0), (levels.1, hold.1)]
         .into_iter()
         .enumerate()
     {
         let x0 = meter_left + i as f32 * (bar_w + 1.0);
         let bar = Rect::from_min_max(pos2(x0, top), pos2(x0 + bar_w, bottom));
-        g.rect_filled(bar, 0.5, tokens.panel_fill.gamma_multiply(0.65));
-        let f = db_to_frac(lvl);
-        if f > 0.0 {
-            let bands = [(-120.0f32, -6.0f32), (-6.0, 0.0), (0.0, 12.0)];
-            for (lo, hi) in bands {
-                let (fa, fb) = (db_to_frac(lo), db_to_frac(hi).min(f));
-                if fb > fa {
-                    let seg =
-                        Rect::from_min_max(pos2(bar.left(), y_of(fb)), pos2(bar.right(), y_of(fa)));
-                    let col = if inactive {
-                        METER_OFF
-                    } else {
-                        meter_colour((lo + hi) * 0.5)
-                    };
-                    g.rect_filled(seg, 0.0, col);
-                    // Smooth continuous glowing bar (subtle inner sheen, no choppy ladder lines).
-                    g.rect_filled(
-                        Rect::from_min_max(seg.min, pos2(seg.left() + bar_w * 0.35, seg.bottom())),
-                        0.0,
-                        col.lerp_to_gamma(Color32::WHITE, 0.25),
-                    );
+        g.rect_filled(bar, 0.5, tokens.canvas_bg);
+        let top_db = lvl.clamp(-60.0, 0.0);
+        if lvl > -60.0 {
+            let steps = 18usize;
+            for s in 0..steps {
+                let d0 = -60.0 + (top_db + 60.0) * (s as f32 / steps as f32);
+                let d1 = -60.0 + (top_db + 60.0) * ((s + 1) as f32 / steps as f32);
+                let y0 = meter_y_of(d1);
+                let y1 = meter_y_of(d0) + 0.5;
+                if y1 <= y0 {
+                    continue;
                 }
+                let col = if inactive {
+                    METER_OFF
+                } else {
+                    meter_colour((d0 + d1) * 0.5)
+                };
+                let seg = Rect::from_min_max(pos2(bar.left(), y0), pos2(bar.right(), y1));
+                g.rect_filled(seg, 0.0, col);
+                g.rect_filled(
+                    Rect::from_min_max(seg.min, pos2(seg.left() + bar_w * 0.32, seg.bottom())),
+                    0.0,
+                    col.lerp_to_gamma(Color32::WHITE, 0.24),
+                );
             }
         }
         if hd > -60.0 {
-            let y = y_of(db_to_frac(hd));
+            let y = meter_y_of(hd.min(0.0));
             g.line_segment(
                 [pos2(bar.left(), y), pos2(bar.right(), y)],
                 Stroke::new(
@@ -630,7 +669,7 @@ fn fader_and_meter(
                     } else {
                         meter_colour(hd)
                     }
-                    .lerp_to_gamma(Color32::WHITE, 0.4),
+                    .lerp_to_gamma(Color32::WHITE, 0.3),
                 ),
             );
         }
@@ -639,9 +678,9 @@ fn fader_and_meter(
         crate::redraw::next_frame(ui.ctx());
     }
 
-    // Slightly translucent frosted metallic fader cap (14×28) with crisp white center line.
-    let cap_y = y_of(db_to_frac(db));
-    let cap = Rect::from_center_size(pos2(fader_x, cap_y), vec2(14.0, 28.0));
+    // Tall translucent frosted-grey fader cap (14×34) so the slot & 0 dB line softly show through.
+    let cap_y = fader_y_of(db);
+    let cap = Rect::from_center_size(pos2(fader_x, cap_y), vec2(14.0, 34.0));
     let mut out = Moved::default();
     if editable {
         let hit = Rect::from_min_max(
@@ -672,46 +711,24 @@ fn fader_and_meter(
             out.stopped = true;
         }
     }
-    // Translucent brushed metallic cap so the 0 dB line softly hints behind it.
-    let cap_top = tokens
+    // Frosted translucent rounded cap: uniform light-grey veil so the slot & 0 line show through.
+    let cap_fill = tokens
         .well_bg
-        .lerp_to_gamma(tokens.text_primary, 0.48)
-        .gamma_multiply(0.92);
-    let cap_bot = tokens
-        .well_bg
-        .lerp_to_gamma(tokens.text_primary, 0.30)
-        .gamma_multiply(0.92);
-    let cap_edge = tokens.text_primary.gamma_multiply(0.28);
+        .lerp_to_gamma(tokens.text_primary, 0.46)
+        .gamma_multiply(0.74);
+    let cap_edge = tokens.text_primary.gamma_multiply(0.24);
     g.rect_filled(
-        cap.translate(vec2(1.0, 2.0)),
-        3.0,
-        Color32::from_black_alpha(150),
+        cap.translate(vec2(0.5, 1.5)),
+        2.5,
+        Color32::from_black_alpha(110),
     );
-    g.rect_filled(cap, 3.0, cap_bot);
-    g.rect_filled(
-        Rect::from_min_max(
-            pos2(cap.left() + 1.0, cap.top() + 1.0),
-            pos2(cap.right() - 1.0, cap_y),
-        ),
-        egui::CornerRadius {
-            nw: 2,
-            ne: 2,
-            sw: 0,
-            se: 0,
-        },
-        cap_top,
-    );
-    g.rect_stroke(
-        cap,
-        3.0,
-        Stroke::new(1.0, cap_edge),
-        StrokeKind::Inside,
-    );
-    // Crisp high-visibility center indicator line
+    g.rect_filled(cap, 2.5, cap_fill);
+    g.rect_stroke(cap, 2.5, Stroke::new(0.8, cap_edge), StrokeKind::Inside);
+    // Crisp bright white horizontal center line across the full cap width.
     g.line_segment(
         [
-            pos2(cap.left() + 1.0, cap_y),
-            pos2(cap.right() - 1.0, cap_y),
+            pos2(cap.left() + 0.5, cap_y),
+            pos2(cap.right() - 0.5, cap_y),
         ],
         Stroke::new(1.8, tokens.text_primary),
     );
@@ -1744,17 +1761,16 @@ pub fn channel_strip(
     let (bg, corner_r) = if name_style == NameStyle::Plain {
         (Color32::from_rgb(0x1c, 0x1c, 0x1e), 0.0)
     } else if selected {
-        (STRIP_SEL, 2.0)
+        (STRIP_SEL, 0.0)
     } else {
-        (STRIP_BG, 2.0)
+        (STRIP_BG, 0.0)
     };
     g.rect_filled(strip, corner_r, bg);
     if name_style == NameStyle::Coloured {
-        g.rect_stroke(
-            strip,
-            2.0,
+        // Flush vertical hairline separator instead of boxed card outline.
+        g.line_segment(
+            [strip.right_top(), strip.right_bottom()],
             Stroke::new(1.0, crate::theme::CANVAS_BG),
-            StrokeKind::Inside,
         );
     }
     let inner_w = strip.width() - 8.0;
@@ -2406,7 +2422,15 @@ pub fn channel_strip(
     let tokens = crate::theme::active_tokens();
     let vol_text = format!("{vol_db:.1}");
     let font_mono = FontId::monospace(9.5);
-    if v.show_fader_db {
+    // Always draw both balanced dark readout pills so the row never leaves a lopsided hole.
+    let show_vol = v.show_fader_db;
+    let hold_db = lin_to_db(*hold);
+    let (pk_text, pk_col) = if *hold <= 1e-5 {
+        ("--".to_string(), tokens.text_muted.gamma_multiply(0.5))
+    } else {
+        (format!("{hold_db:.1}"), meter_colour(hold_db))
+    };
+    if show_vol {
         g.rect_filled(vol_r, CornerRadius::same(2), tokens.canvas_bg);
         g.text(
             vol_r.center(),
@@ -2415,23 +2439,19 @@ pub fn channel_strip(
             font_mono.clone(),
             tokens.text_primary,
         );
-    }
-
-    let hold_db = lin_to_db(*hold);
-    let (pk_text, pk_col) = if *hold <= 1e-5 {
-        ("--".to_string(), tokens.text_muted.gamma_multiply(0.55))
-    } else {
-        let col = if hold_db > 0.0 {
-            crate::theme::ACCENT_CRIMSON
-        } else {
-            READ_GREEN
-        };
-        (format!("{hold_db:.1}"), col)
-    };
-    if v.show_fader_db || *hold > 1e-5 {
         g.rect_filled(pk_r, CornerRadius::same(2), tokens.canvas_bg);
         g.text(
             pk_r.center(),
+            Align2::CENTER_CENTER,
+            &pk_text,
+            font_mono,
+            pk_col,
+        );
+    } else if *hold > 1e-5 {
+        let single_r = Rect::from_min_size(pos2(sx, r.db), vec2(inner_w, 16.0));
+        g.rect_filled(single_r, CornerRadius::same(2), tokens.canvas_bg);
+        g.text(
+            single_r.center(),
             Align2::CENTER_CENTER,
             &pk_text,
             font_mono,
@@ -2575,10 +2595,11 @@ pub fn channel_strip(
         [name_r.left_top(), name_r.right_top()],
         Stroke::new(1.2, plate_edge),
     );
-    let mut job = egui::text::LayoutJob::simple(name.clone(), font, text_col, name_r.width() - 6.0);
+    let mut job =
+        egui::text::LayoutJob::simple(name.clone(), font, text_col, (name_r.width() - 10.0).max(10.0));
     job.halign = egui::Align::Center;
     job.wrap = egui::text::TextWrapping {
-        max_width: (name_r.width() - 6.0).max(10.0),
+        max_width: (name_r.width() - 10.0).max(10.0),
         max_rows: 2,
         break_anywhere: false,
         overflow_character: Some('…'),
@@ -3492,25 +3513,25 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
     label_at(ms_top, MS_H, tr("Mute / Solo"));
     label_at(name_top, NAME_H, tr("Name"));
 
-    // Left-of-fader reference scale (6, 3, 0, -3, -6, -10, -15, -20, -30, -40, -50) matching the strips.
+    // Left-of-fader scale shares EXACT FADER_TICKS and top/bottom offsets with fader_and_meter().
     let tokens = crate::theme::active_tokens();
-    let f_top = r.fader_top + 8.0;
-    let f_bot = (ms_top - 6.0).max(r.fader_top + MIN_FADER_H) - 6.0;
+    let f_top = r.fader_top + 6.0;
+    let f_bot = (ms_top - 6.0).max(r.fader_top + MIN_FADER_H) - 4.0;
     let f_h = (f_bot - f_top).max(MIN_FADER_H);
-    let scale_x = labels.right() - 8.0;
+    let scale_x = labels.right() - 6.0;
     let scale_font = FontId::proportional(7.5);
     let mut last_scale_y = f32::NEG_INFINITY;
-    for mark in [6.0f32, 3.0, 0.0, -3.0, -6.0, -10.0, -15.0, -20.0, -30.0, -40.0, -50.0] {
+    for mark in FADER_TICKS {
         let y = f_bot - db_to_frac(mark) * f_h;
         let is_zero = mark == 0.0;
         let col = if is_zero {
-            tokens.text_primary.gamma_multiply(0.9)
+            tokens.text_primary
         } else {
-            tokens.text_muted.gamma_multiply(0.65)
+            tokens.text_muted.gamma_multiply(0.75)
         };
         gl.line_segment(
-            [pos2(scale_x - if is_zero { 7.0 } else { 4.0 }, y), pos2(scale_x, y)],
-            Stroke::new(if is_zero { 1.3 } else { 1.0 }, col),
+            [pos2(scale_x - if is_zero { 8.0 } else { 4.5 }, y), pos2(scale_x, y)],
+            Stroke::new(if is_zero { 1.4 } else { 1.0 }, col),
         );
         if (y - last_scale_y).abs() >= 8.5 || is_zero {
             gl.text(
@@ -3962,6 +3983,23 @@ mod tests {
             },
         ];
         assert!(min_panel_height(&p, &s.mixer) > before);
+    }
+
+    #[test]
+    fn meter_axis_is_decoupled_and_gradient_warms_upward() {
+        // 0 dB sits at the very top of the meter (level with fader +6), -60 at the bottom.
+        assert_eq!(meter_db_to_frac(0.0), 1.0);
+        assert_eq!(meter_db_to_frac(-60.0), 0.0);
+        // Piecewise spacing keeps 0..-24 well spaced above -24..-60.
+        assert!((meter_db_to_frac(-24.0) - 0.36).abs() < 1e-4);
+        assert!(meter_db_to_frac(-12.0) > 0.65);
+        // Gradient warms from rich emerald (-24) through lime/yellow-green (-9) to amber (0).
+        let c_low = meter_colour(-24.0);
+        let c_mid = meter_colour(-9.0);
+        let c_hot = meter_colour(0.0);
+        assert!(c_low.g() > c_low.b() * 2, "low green should not be cyan-mint: {c_low:?}");
+        assert!(c_mid.r() > c_low.r() + 80, "mid should warm toward yellow-green: {c_mid:?}");
+        assert!(c_hot.r() > 220 && c_hot.g() > 100 && c_hot.b() < 60, "0 dB should be amber: {c_hot:?}");
     }
 
     #[test]
