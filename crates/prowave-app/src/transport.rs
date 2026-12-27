@@ -508,10 +508,10 @@ fn lcd(
                 for (i, (val, label)) in cols.iter().enumerate() {
                     let cx = time_rect.left() + (i as f32 + 0.5) * col_w;
                     g.text(
-                        pos2(cx, top + 1.0),
+                        pos2(cx, top),
                         Align2::CENTER_TOP,
                         val,
-                        FontId::monospace(17.0),
+                        FontId::monospace(19.0),
                         pal.text,
                     );
                     g.text(
@@ -1421,16 +1421,17 @@ pub(crate) fn master_volume(
         p.master_vol = value;
     }
 
-    // Track background
-    g.rect_filled(track, 4.5, Color32::from_rgb(0x14, 0x14, 0x16));
+    // Recessed pill track matching theme tokens
+    let tokens = crate::theme::active_tokens();
+    g.rect_filled(track, 4.5, tokens.canvas_bg);
     g.rect_stroke(
         track,
         4.5,
-        Stroke::new(1.0, crate::theme::CARD_BG),
+        Stroke::new(1.0, tokens.text_muted.gamma_multiply(0.22)),
         StrokeKind::Inside,
     );
 
-    // Subtle cool-grey fill (#6E7178)
+    // Theme-compatible subtle metallic fill
     let thumb_x = travel.0 + (travel.1 - travel.0) * p.master_vol;
     if thumb_x > track.left() + 4.0 {
         let fill_rect = Rect::from_min_max(track.min, pos2(thumb_x, track.max.y));
@@ -1442,22 +1443,34 @@ pub(crate) fn master_volume(
                 ne: 0,
                 se: 0,
             },
-            Color32::from_rgb(0x6e, 0x71, 0x78),
+            tokens.text_muted.gamma_multiply(0.55),
         );
     }
 
-    // Clean 11px matte silver-grey thumb (#C8CACF)
-    let thumb_c = pos2(thumb_x, cy);
-    g.circle_filled(
-        thumb_c + vec2(0.0, 1.0),
-        5.5,
-        Color32::from_black_alpha(100),
+    // Sleek rounded metallic thumb cap (consistent with Mixer fader & Track header slider)
+    let thumb = Rect::from_center_size(pos2(thumb_x, cy), vec2(8.0, 14.0));
+    g.rect_filled(
+        thumb.translate(vec2(0.5, 1.2)),
+        2.5,
+        Color32::from_black_alpha(125),
     );
-    g.circle_filled(thumb_c, 5.5, Color32::from_rgb(0xc8, 0xca, 0xcf));
-    g.circle_stroke(
-        thumb_c,
-        5.5,
-        Stroke::new(1.0, Color32::from_rgb(0xe0, 0xe2, 0xe6)),
+    g.rect_filled(
+        thumb,
+        2.5,
+        tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.48),
+    );
+    g.rect_stroke(
+        thumb,
+        2.5,
+        Stroke::new(1.0, tokens.text_primary.gamma_multiply(0.58)),
+        StrokeKind::Inside,
+    );
+    g.line_segment(
+        [
+            pos2(thumb_x, thumb.top() + 2.5),
+            pos2(thumb_x, thumb.bottom() - 2.5),
+        ],
+        Stroke::new(1.2, tokens.canvas_bg.gamma_multiply(0.8)),
     );
 }
 

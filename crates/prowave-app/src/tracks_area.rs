@@ -2587,18 +2587,42 @@ fn draw_region(
     } else {
         region_fill(base)
     };
-    g.rect_filled(rr, 3.0, body);
-    let head_h = 14.0f32.min(rr.height() * 0.4);
+    g.rect_filled(rr, 4.0, body);
+    let head_h = 16.0f32.min(rr.height() * 0.42);
     let head = Rect::from_min_size(rr.min, vec2(rr.width(), head_h));
+    let head_fill = if recording {
+        body.lerp_to_gamma(Color32::WHITE, 0.14)
+    } else if silenced {
+        body.lerp_to_gamma(Color32::WHITE, 0.05)
+    } else {
+        body.lerp_to_gamma(Color32::WHITE, 0.18)
+    };
     g.rect_filled(
         head,
         egui::CornerRadius {
-            nw: 3,
-            ne: 3,
+            nw: 4,
+            ne: 4,
             sw: 0,
             se: 0,
         },
-        body.lerp_to_gamma(Color32::WHITE, if silenced { 0.03 } else { 0.0 }),
+        head_fill,
+    );
+    g.line_segment(
+        [head.left_bottom(), head.right_bottom()],
+        Stroke::new(1.0, Color32::from_black_alpha(55)),
+    );
+    g.rect_stroke(
+        rr,
+        4.0,
+        Stroke::new(
+            1.0,
+            if selected {
+                Color32::from_white_alpha(150)
+            } else {
+                Color32::from_black_alpha(65)
+            },
+        ),
+        StrokeKind::Inside,
     );
     let name_color = if silenced {
         base.lerp_to_gamma(Color32::WHITE, 0.15)
@@ -3122,19 +3146,32 @@ fn volume_slider(
         travel.0 + (travel.1 - travel.0) * db_to_slider(shown),
         sl.center().y,
     );
-    // White/silver tactile fader thumb
-    g.circle_filled(
-        knob + vec2(0.5, 1.0),
-        SLIDER_H / 2.0 - 0.5,
-        Color32::from_black_alpha(100),
+    // Sleek rounded metallic thumb cap matching Mixer fader and Transport master slider
+    let tokens = theme::active_tokens();
+    let thumb = Rect::from_center_size(knob, vec2(7.0, SLIDER_H + 1.0));
+    g.rect_filled(
+        thumb.translate(vec2(0.5, 1.0)),
+        2.5,
+        Color32::from_black_alpha(120),
     );
-    g.circle_filled(knob, SLIDER_H / 2.0 - 1.0, crate::theme::TEXT);
-    g.circle_stroke(
-        knob,
-        SLIDER_H / 2.0 - 1.0,
-        Stroke::new(1.0, crate::theme::TEXT_MUTED),
+    g.rect_filled(
+        thumb,
+        2.5,
+        tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.45),
     );
-    g.circle_filled(knob, 1.5, crate::theme::CARD_BG);
+    g.rect_stroke(
+        thumb,
+        2.5,
+        Stroke::new(1.0, tokens.text_primary.gamma_multiply(0.55)),
+        StrokeKind::Inside,
+    );
+    g.line_segment(
+        [
+            pos2(knob.x, thumb.top() + 2.0),
+            pos2(knob.x, thumb.bottom() - 2.0),
+        ],
+        Stroke::new(1.2, tokens.canvas_bg.gamma_multiply(0.8)),
+    );
 }
 
 /// The pan knob of a track header (drag up or down; double-click centres it).
@@ -3779,33 +3816,39 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
             Stroke::new(1.0, Color32::from_gray(0x22)),
         );
     }
-    let hairline = Stroke::new(1.0, theme::GRID_LINE);
+    let tracks_end_y = rows
+        .last()
+        .map(|&(top, h)| (lanes.top() + top + h - scroll_y).clamp(lanes.top(), lanes.bottom()))
+        .unwrap_or(lanes.top());
+    let draw_vline_split = |x: f32, main: Stroke, dim: Stroke| {
+        if tracks_end_y > lanes.top() {
+            g.vline(x, lanes.top()..=tracks_end_y, main);
+        }
+        if tracks_end_y < lanes.bottom() {
+            g.vline(x, tracks_end_y..=lanes.bottom(), dim);
+        }
+    };
+    let hairline = Stroke::new(1.0, theme::GRID_LINE.gamma_multiply(0.8));
+    let hairline_dim = Stroke::new(1.0, theme::GRID_LINE.gamma_multiply(0.28));
+    let bar_stroke = Stroke::new(1.0, theme::BORDER.gamma_multiply(0.85));
+    let bar_stroke_dim = Stroke::new(1.0, theme::BORDER.gamma_multiply(0.30));
     for bar in &bars.grid_bars {
-        g.vline(
-            x_of(bar.start),
-            lanes.y_range(),
-            if bars.is_ruler_bar(bar.bar0) {
-                theme::BORDER_STROKE
-            } else {
-                hairline
-            },
-        );
+        let (main, dim) = if bars.is_ruler_bar(bar.bar0) {
+            (bar_stroke, bar_stroke_dim)
+        } else {
+            (hairline, hairline_dim)
+        };
+        draw_vline_split(x_of(bar.start), main, dim);
         if bars.has_subdivisions() && beat_px * bar.unit as f32 >= 14.0 {
             for k in 1..bar.num {
-                g.vline(
-                    x_of(bar.start + k as f64 * bar.unit),
-                    lanes.y_range(),
-                    hairline,
-                );
+                draw_vline_split(x_of(bar.start + k as f64 * bar.unit), hairline, hairline_dim);
             }
         }
     }
+    let div_main = Stroke::new(1.0, theme::GRID_LINE.gamma_multiply(0.55));
+    let div_dim = Stroke::new(1.0, theme::GRID_LINE.gamma_multiply(0.18));
     for mark in marks.iter().filter(|m| m.level == MarkLevel::Division) {
-        g.vline(
-            x_of(mark.beat),
-            lanes.y_range(),
-            Stroke::new(1.0, theme::GRID_LINE.gamma_multiply(0.7)),
-        );
+        draw_vline_split(x_of(mark.beat), div_main, div_dim);
     }
 
     // Click on an empty lane: select that track, deselect regions.

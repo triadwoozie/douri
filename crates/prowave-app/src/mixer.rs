@@ -571,18 +571,25 @@ fn fader_and_meter(
     hold.1 = levels.1.max(hold.1 - 12.0 * dt);
     ui.ctx().data_mut(|d| d.insert_temp(hold_id, hold));
     // One dark housing holds both bars (Logic draws L and R side by side in one well).
+    let tokens = crate::theme::active_tokens();
     let housing = Rect::from_min_max(
         pos2(meter_left - 2.0, top - 1.0),
         pos2(meter_left + 2.0 * bar_w + 3.0, bottom + 1.0),
     );
-    g.rect_filled(housing, 4.0, crate::theme::CHROME_BG);
+    g.rect_filled(housing, 3.0, tokens.canvas_bg);
+    g.rect_stroke(
+        housing,
+        3.0,
+        Stroke::new(1.0, tokens.text_muted.gamma_multiply(0.16)),
+        StrokeKind::Inside,
+    );
     for (i, (lvl, hd)) in [(levels.0, hold.0), (levels.1, hold.1)]
         .into_iter()
         .enumerate()
     {
         let x0 = meter_left + i as f32 * (bar_w + 1.0);
         let bar = Rect::from_min_max(pos2(x0, top), pos2(x0 + bar_w, bottom));
-        g.rect_filled(bar, 0.5, Color32::from_rgb(0x13, 0x16, 0x1e));
+        g.rect_filled(bar, 0.5, tokens.panel_fill.gamma_multiply(0.65));
         let f = db_to_frac(lvl);
         if f > 0.0 {
             let bands = [(-120.0f32, -6.0f32), (-6.0, 0.0), (0.0, 12.0)];
@@ -668,13 +675,18 @@ fn fader_and_meter(
             out.stopped = true;
         }
     }
-    // Dark anodized metallic fader cap with soft shadow, #3a3a3e body, 1px #58585e border, and #ffffff center line
+    // Brushed metallic fader cap derived from active theme tokens for consistent contrast
+    let cap_top = tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.34);
+    let cap_bot = tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.16);
+    let cap_edge = tokens.text_muted.gamma_multiply(0.65);
+    let groove_dark = tokens.canvas_bg.gamma_multiply(0.75);
+    let groove_hi = tokens.text_primary.gamma_multiply(0.18);
     g.rect_filled(
         cap.translate(vec2(1.0, 2.0)),
         3.0,
-        Color32::from_black_alpha(140),
+        Color32::from_black_alpha(145),
     );
-    g.rect_filled(cap, 3.0, Color32::from_rgb(0x3a, 0x3a, 0x3e));
+    g.rect_filled(cap, 3.0, cap_bot);
     g.rect_filled(
         Rect::from_min_max(
             pos2(cap.left() + 1.0, cap.top() + 1.0),
@@ -686,25 +698,12 @@ fn fader_and_meter(
             sw: 0,
             se: 0,
         },
-        Color32::from_rgb(0x42, 0x42, 0x48),
-    );
-    g.rect_filled(
-        Rect::from_min_max(
-            pos2(cap.left() + 1.0, cap_y),
-            pos2(cap.right() - 1.0, cap.bottom() - 1.0),
-        ),
-        egui::CornerRadius {
-            nw: 0,
-            ne: 0,
-            sw: 2,
-            se: 2,
-        },
-        Color32::from_rgb(0x32, 0x32, 0x36),
+        cap_top,
     );
     g.rect_stroke(
         cap,
         3.0,
-        Stroke::new(1.0, Color32::from_rgb(0x58, 0x58, 0x5e)),
+        Stroke::new(1.0, cap_edge),
         StrokeKind::Inside,
     );
     for dy in [-9.0f32, -6.0, -3.0, 4.5, 7.5, 10.5] {
@@ -713,23 +712,23 @@ fn fader_and_meter(
                 pos2(cap.left() + 2.5, cap_y + dy),
                 pos2(cap.right() - 2.5, cap_y + dy),
             ],
-            Stroke::new(0.8, Color32::from_rgb(0x28, 0x28, 0x2c)),
+            Stroke::new(0.8, groove_dark),
         );
         g.line_segment(
             [
                 pos2(cap.left() + 2.5, cap_y + dy + 1.0),
                 pos2(cap.right() - 2.5, cap_y + dy + 1.0),
             ],
-            Stroke::new(0.6, Color32::from_rgb(0x4a, 0x4a, 0x50)),
+            Stroke::new(0.6, groove_hi),
         );
     }
-    // High-visibility crisp #ffffff white center indicator line
+    // Crisp high-visibility center indicator line
     g.line_segment(
         [
             pos2(cap.left() + 1.0, cap_y),
             pos2(cap.right() - 1.0, cap_y),
         ],
-        Stroke::new(1.5, Color32::WHITE),
+        Stroke::new(1.6, tokens.text_primary),
     );
     out
 }
@@ -2394,43 +2393,33 @@ pub fn channel_strip(
     let vol_r = Rect::from_min_size(pos2(sx, r.db), vec2(half, 15.0));
     let pk_r = Rect::from_min_size(pos2(sx + half + gap, r.db), vec2(half, 15.0));
 
+    let tokens = crate::theme::active_tokens();
     let vol_text = format!("{vol_db:.1}");
     let font_mono = FontId::monospace(9.5);
-    // Draw a readout pill only when there is text to put in it: an empty pill reads as a
-    // dead box under the Pan knob.
-    let vol_col = Color32::from_rgb(0xea, 0xee, 0xf4);
     if v.show_fader_db {
-        g.rect_filled(
-            vol_r,
-            CornerRadius::same(2),
-            crate::theme::CHROME_BG,
-        );
+        g.rect_filled(vol_r, CornerRadius::same(2), tokens.canvas_bg);
         g.text(
             vol_r.center(),
             Align2::CENTER_CENTER,
             &vol_text,
             font_mono.clone(),
-            vol_col,
+            tokens.text_primary,
         );
     }
 
     let hold_db = lin_to_db(*hold);
     let (pk_text, pk_col) = if *hold <= 1e-5 {
-        (String::new(), READ_GREEN)
+        ("--".to_string(), tokens.text_muted.gamma_multiply(0.55))
     } else {
         let col = if hold_db > 0.0 {
-            Color32::from_rgb(0xe0, 0x48, 0x48)
+            crate::theme::ACCENT_CRIMSON
         } else {
             READ_GREEN
         };
         (format!("{hold_db:.1}"), col)
     };
-    if !pk_text.is_empty() {
-        g.rect_filled(
-            pk_r,
-            CornerRadius::same(2),
-            crate::theme::CHROME_BG,
-        );
+    if v.show_fader_db || *hold > 1e-5 {
+        g.rect_filled(pk_r, CornerRadius::same(2), tokens.canvas_bg);
         g.text(
             pk_r.center(),
             Align2::CENTER_CENTER,
@@ -2561,31 +2550,32 @@ pub fn channel_strip(
     };
     match name_style {
         NameStyle::Coloured => {
-            g.rect_filled(name_r, corner, color);
+            let plate = color.lerp_to_gamma(tokens.canvas_bg, 0.24);
+            g.rect_filled(name_r, corner, plate);
             g.line_segment(
                 [name_r.left_top(), name_r.right_top()],
-                Stroke::new(1.0, color.lerp_to_gamma(Color32::WHITE, 0.3)),
+                Stroke::new(1.5, color.lerp_to_gamma(tokens.text_primary, 0.22)),
             );
             g.text(
                 name_r.center(),
                 Align2::CENTER_CENTER,
                 shown,
                 font,
-                Color32::WHITE,
+                tokens.text_primary,
             );
         }
         NameStyle::Plain => {
-            g.rect_filled(name_r, corner, crate::theme::CHROME_BG);
+            g.rect_filled(name_r, corner, tokens.chrome_bg);
             g.line_segment(
                 [name_r.left_top(), name_r.right_top()],
-                Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+                Stroke::new(1.0, tokens.text_muted.gamma_multiply(0.25)),
             );
             g.text(
                 name_r.center(),
                 Align2::CENTER_CENTER,
                 shown,
                 font,
-                Color32::from_rgb(0xea, 0xee, 0xf4),
+                tokens.text_primary,
             );
         }
     }

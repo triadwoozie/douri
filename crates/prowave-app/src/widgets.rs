@@ -378,6 +378,7 @@ pub fn draw_knob(g: &Painter, c: Pos2, r: f32, value: f32) {
 /// Precision radial-arc pan dial with background guide arc, dynamic colored swept arc,
 /// center top notch, and obsidian tactile inner dial with indicator.
 pub fn draw_radial_pan(g: &Painter, c: Pos2, r: f32, value: f32) {
+    let tokens = crate::theme::active_tokens();
     let arc_r = r + 1.5;
     // Outer track arc (-135 deg to +135 deg, relative to 12 o'clock / -90 deg)
     let total_steps = 24;
@@ -391,14 +392,14 @@ pub fn draw_radial_pan(g: &Painter, c: Pos2, r: f32, value: f32) {
         .collect();
     g.add(Shape::line(
         base_pts,
-        Stroke::new(2.2, crate::theme::BORDER),
+        Stroke::new(2.2, tokens.text_muted.gamma_multiply(0.38)),
     ));
 
-    // Center 12 o'clock notch
+    // Center 12 o'clock notch dot
     let top_notch = c + vec2(0.0, -arc_r);
     g.line_segment(
-        [top_notch + vec2(0.0, -1.0), top_notch + vec2(0.0, 1.5)],
-        Stroke::new(1.0, crate::theme::TEXT_MUTED),
+        [top_notch + vec2(0.0, -1.5), top_notch + vec2(0.0, 1.5)],
+        Stroke::new(1.2, tokens.text_primary.gamma_multiply(0.75)),
     );
 
     // Active swept arc from 12 o'clock to current pan
@@ -417,30 +418,24 @@ pub fn draw_radial_pan(g: &Painter, c: Pos2, r: f32, value: f32) {
         g.add(Shape::line(active_pts, Stroke::new(2.4, arc_col)));
     }
 
-    // Solid dark-metallic inner dial knob body with metallic rim and crisp white radial pointer
+    // Raised metallic inner dial knob body with crisp rim and single pointer needle
     let inner_r = (r - 2.0).max(4.0);
-    g.circle_filled(c + vec2(0.5, 1.0), inner_r, Color32::from_black_alpha(95));
-    g.circle_filled(c, inner_r, Color32::from_rgb(0x24, 0x26, 0x2a));
+    g.circle_filled(c + vec2(0.5, 1.2), inner_r, Color32::from_black_alpha(110));
+    g.circle_filled(
+        c,
+        inner_r,
+        tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.06),
+    );
     g.circle_stroke(
         c,
         inner_r,
-        Stroke::new(1.0, Color32::from_rgb(0x46, 0x48, 0x50)),
+        Stroke::new(1.0, tokens.text_muted.gamma_multiply(0.55)),
     );
-    let ptr_rad = (val_clamped * 135.0 - 90.0).to_radians();
-    g.line_segment(
-        [
-            c + vec2(ptr_rad.cos(), ptr_rad.sin()) * (inner_r * 0.25),
-            c + vec2(ptr_rad.cos(), ptr_rad.sin()) * (inner_r - 1.5),
-        ],
-        Stroke::new(1.5, Color32::from_rgb(0xf2, 0xf3, 0xf7)),
-    );
-
-    // Pointer indicator
     let a = (-90.0 + val_clamped * 135.0).to_radians();
     let d = vec2(a.cos(), a.sin());
     g.line_segment(
-        [c + d * (inner_r * 0.25), c + d * (inner_r - 1.0)],
-        Stroke::new(1.6, crate::theme::TEXT),
+        [c + d * (inner_r * 0.22), c + d * (inner_r - 1.2)],
+        Stroke::new(1.7, tokens.text_primary),
     );
 }
 
