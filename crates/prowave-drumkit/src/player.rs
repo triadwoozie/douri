@@ -93,6 +93,9 @@ pub struct AcousticKit {
     hits: [usize; PIECES],
     idle: u32,
     master: [f32; 4],
+    bleed_late: usize,
+    bleed_k: f32,
+    over_k: f32,
 }
 
 fn db(v: f32) -> f32 {
@@ -151,6 +154,9 @@ impl AcousticKit {
             hits: [0; PIECES],
             idle: 0,
             master: [0.0; 4],
+            bleed_late: (0.0025 * sr) as usize,
+            bleed_k: 1.0 - (-std::f32::consts::TAU * 2_500.0 / sr).exp(),
+            over_k: 1.0 - (-std::f32::consts::TAU * 200.0 / sr).exp(),
         };
         kit.update();
         kit
@@ -333,9 +339,9 @@ impl AcousticKit {
             bleed.1 += x * g.bleed_r;
             room += x * g.room;
         }
-        // Bleed arrives a few milliseconds later and darker.
-        let late = (0.0025 * self.sr) as usize;
-        let k = 1.0 - (-std::f32::consts::TAU * 2_500.0 / self.sr).exp();
+        // Bleed arrives a few milliseconds later and darker (precomputed filter & delay).
+        let late = self.bleed_late;
+        let k = self.bleed_k;
         let b = [
             self.bleed[0].run(bleed.0, late),
             self.bleed[1].run(bleed.1, late),
@@ -343,8 +349,8 @@ impl AcousticKit {
         for (low, x) in self.bleed_low.iter_mut().zip(b) {
             *low += (x - *low) * k;
         }
-        // Overheads are high passed at about 200 Hz.
-        let k = 1.0 - (-std::f32::consts::TAU * 200.0 / self.sr).exp();
+        // Overheads are high passed at about 200 Hz (precomputed coefficient).
+        let k = self.over_k;
         let mut o = [over.0, over.1];
         for (low, x) in self.over_low.iter_mut().zip(&mut o) {
             *low += (*x - *low) * k;

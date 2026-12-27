@@ -254,6 +254,9 @@ struct Voice {
     ph: [f32; 6],
     f1: OnePole,
     f2: OnePole,
+    /// Precomputed one-pole filter coefficients (avoids per-sample powf/exp in the render loop).
+    f1_k: f32,
+    f2_k: f32,
     /// A sample pad's position, in frames of the sample.
     pos: f64,
     /// 1 normally; falling when the voice is being cut by a choke.
@@ -277,6 +280,8 @@ impl Voice {
         ph: [0.0; 6],
         f1: OnePole(0.0),
         f2: OnePole(0.0),
+        f1_k: 0.0,
+        f2_k: 0.0,
         pos: 0.0,
         fade: 1.0,
         fade_mul: 1.0,
@@ -382,6 +387,13 @@ impl DrumMachine {
         let vel = f32::from(velocity.clamp(1, 127)) / 127.0;
         let gain = vel.powf(1.3) * 10f32.powf(s.level_db / 20.0);
         let angle = (s.pan + 1.0) * FRAC_PI_4;
+        let (f1_k, f2_k) = match s.kind {
+            PadKind::Snare => (corner(1_800.0, self.sr), corner(9_000.0, self.sr)),
+            PadKind::Sample if s.tone < 0.999 => {
+                (corner(200.0 * 100f32.powf(s.tone), self.sr), 0.0)
+            }
+            _ => (0.0, 0.0),
+        };
         self.voices[slot] = Voice {
             active: true,
             pad: pad as u8,
@@ -393,6 +405,8 @@ impl DrumMachine {
             tone: s.tone,
             gain_l: gain * angle.cos(),
             gain_r: gain * angle.sin(),
+            f1_k,
+            f2_k,
             ..Voice::IDLE
         };
     }
@@ -492,8 +506,8 @@ impl DrumMachine {
                 let a = step(&mut v.ph[0], f * drop).sin();
                 let b = step(&mut v.ph[1], f * 1.78 * drop).sin();
                 let body = (a * 0.7 + b * 0.4) * (-t / tau_b).exp();
-                let hp = v.f1.high(noise, corner(1_800.0, sr));
-                let hiss = v.f2.low(hp, corner(9_000.0, sr)) * (-t / tau_n).exp();
+                let hp = v.f1.high(noise, v.f1_k);
+                let hiss = v.f2.low(hp, v.f2_k) * (-t / tau_n).exp();
                 end(v, tau_n);
                 (body * (1.0 - 0.4 * v.tone) + hiss * (0.35 + 0.9 * v.tone)) * 0.9
             }
@@ -607,9 +621,9 @@ impl DrumMachine {
                         + f * (2.0 * a - 5.0 * b + 4.0 * c - dd + f * (3.0 * (b - c) + dd - a)));
                 let tail = (((limit - v.pos) / fade_len) as f32).clamp(0.0, 1.0);
                 v.pos += step;
-                // Tone is a low pass for a sample: fully open at 1.
+                // Tone is a low pass for a sample: fully open at 1 (coefficient precomputed on trigger).
                 let s = if v.tone < 0.999 {
-                    v.f1.low(s, corner(200.0 * 100f32.powf(v.tone), sr))
+                    v.f1.low(s, v.f1_k)
                 } else {
                     s
                 };
