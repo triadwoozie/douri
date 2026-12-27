@@ -2259,75 +2259,9 @@ impl Project {
             right.generated = None;
         }
         if let Some(folder) = &r.folder {
-            let right_len = (folder.len - rel).max(0.0);
-            let mut left_takes = Vec::with_capacity(folder.takes.len());
-            let mut right_takes = Vec::with_capacity(folder.takes.len());
-            for t in &folder.takes {
-                left_takes.push(Take {
-                    notes: t
-                        .notes
-                        .iter()
-                        .filter(|n| n.start < rel)
-                        .map(|n| Note {
-                            len: n.len.min(rel - n.start),
-                            ..*n
-                        })
-                        .collect(),
-                    controls: t.controls.iter().filter(|c| c.start < rel).copied().collect(),
-                    audio: Vec::new(),
-                });
-                right_takes.push(Take {
-                    notes: t
-                        .notes
-                        .iter()
-                        .filter(|n| n.start >= rel)
-                        .map(|n| Note {
-                            start: n.start - rel,
-                            ..*n
-                        })
-                        .collect(),
-                    controls: t
-                        .controls
-                        .iter()
-                        .filter(|c| c.start >= rel)
-                        .map(|c| Control {
-                            start: c.start - rel,
-                            ..*c
-                        })
-                        .collect(),
-                    audio: Vec::new(),
-                });
-            }
-            let mut left_comp = Vec::new();
-            let mut right_comp = Vec::new();
-            for seg in &folder.comp {
-                if seg.start < rel {
-                    left_comp.push(CompSegment {
-                        start: seg.start,
-                        end: seg.end.min(rel),
-                        take: seg.take,
-                    });
-                }
-                if seg.end > rel {
-                    right_comp.push(CompSegment {
-                        start: (seg.start - rel).max(0.0),
-                        end: (seg.end - rel).min(right_len),
-                        take: seg.take,
-                    });
-                }
-            }
-            left.folder = Some(TakeFolder {
-                takes: left_takes,
-                comp: left_comp,
-                len: rel,
-                open: folder.open,
-            });
-            right.folder = Some(TakeFolder {
-                takes: right_takes,
-                comp: right_comp,
-                len: right_len,
-                open: folder.open,
-            });
+            let (lf, rf) = folder.split(rel);
+            left.folder = Some(lf);
+            right.folder = Some(rf);
         }
         left.params.loop_beats = 0.0;
         let regions = &mut self.tracks[ti].regions;
