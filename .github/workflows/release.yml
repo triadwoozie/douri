@@ -105,9 +105,6 @@ jobs:
           fi
 
           prerelease=false
-          case "$version" in
-            *-alpha*|*-beta*|*-rc*) prerelease=true ;;
-          esac
 
           {
             echo "should_release=$should_release"
