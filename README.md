@@ -56,7 +56,7 @@ Counted directly from source (`menus::enabled` and `ROADMAP.md`). Run `cargo xta
 </div>
 <!-- status:end -->
 
-> **Note:** Keep backups of your `.douri` projects while the format evolves (`v0.6.0`).
+> **Note:** Keep backups of your `.douri` projects while the format evolves (`v0.1.0-alpha.19`).
 
 ## Features
 
