@@ -380,7 +380,7 @@ pub fn draw_knob(g: &Painter, c: Pos2, r: f32, value: f32) {
 pub fn draw_radial_pan(g: &Painter, c: Pos2, r: f32, value: f32) {
     let tokens = crate::theme::active_tokens();
     let arc_r = r + 1.5;
-    // Outer track arc (-135 deg to +135 deg, relative to 12 o'clock / -90 deg)
+    // Subtle dark outer track arc (-135 deg to +135 deg, relative to 12 o'clock / -90 deg)
     let total_steps = 24;
     let base_pts: Vec<Pos2> = (0..=total_steps)
         .map(|i| {
@@ -392,17 +392,10 @@ pub fn draw_radial_pan(g: &Painter, c: Pos2, r: f32, value: f32) {
         .collect();
     g.add(Shape::line(
         base_pts,
-        Stroke::new(2.2, tokens.text_muted.gamma_multiply(0.38)),
+        Stroke::new(2.0, tokens.canvas_bg.gamma_multiply(0.95)),
     ));
 
-    // Center 12 o'clock notch dot
-    let top_notch = c + vec2(0.0, -arc_r);
-    g.line_segment(
-        [top_notch + vec2(0.0, -1.5), top_notch + vec2(0.0, 1.5)],
-        Stroke::new(1.2, tokens.text_primary.gamma_multiply(0.75)),
-    );
-
-    // Active swept arc from 12 o'clock to current pan
+    // Active swept arc from 12 o'clock to current pan when off-center
     let val_clamped = value.clamp(-1.0, 1.0);
     if val_clamped.abs() > 0.02 {
         let swept_steps = 12;
@@ -415,29 +408,25 @@ pub fn draw_radial_pan(g: &Painter, c: Pos2, r: f32, value: f32) {
                 c + vec2(rad.cos(), rad.sin()) * arc_r
             })
             .collect();
-        g.add(Shape::line(active_pts, Stroke::new(2.4, arc_col)));
+        g.add(Shape::line(active_pts, Stroke::new(2.2, arc_col)));
     }
 
-    // Brushed light-metallic dial cap inside a dark recessed outer well with a single crisp pointer
-    let inner_r = (r - 2.0).max(4.0);
-    g.circle_filled(c, inner_r + 1.5, tokens.canvas_bg);
-    g.circle_filled(c + vec2(0.0, 1.0), inner_r, Color32::from_black_alpha(120));
+    // Solid flat-lit brushed gray disc inside a crisp dark circle well with a bright rim dot
+    let inner_r = (r - 1.5).max(4.0);
+    g.circle_filled(c, inner_r + 1.2, tokens.canvas_bg);
     g.circle_filled(
         c,
         inner_r,
-        tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.34),
+        tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.36),
     );
     g.circle_stroke(
         c,
         inner_r,
-        Stroke::new(1.0, tokens.text_primary.gamma_multiply(0.28)),
+        Stroke::new(1.0, tokens.text_primary.gamma_multiply(0.18)),
     );
     let a = (-90.0 + val_clamped * 135.0).to_radians();
-    let d = vec2(a.cos(), a.sin());
-    g.line_segment(
-        [c + d * (inner_r * 0.25), c + d * (inner_r - 0.8)],
-        Stroke::new(1.6, tokens.canvas_bg.gamma_multiply(0.9)),
-    );
+    let dot_pos = c + vec2(a.cos(), a.sin()) * (inner_r - 2.6);
+    g.circle_filled(dot_pos, 1.5, tokens.text_primary);
 }
 
 /// Interactive parameter readout label (`webaudio-param` behavior): clicking or double-clicking

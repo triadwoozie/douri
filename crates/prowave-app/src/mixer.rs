@@ -26,11 +26,13 @@ pub(crate) mod hw_mixer;
 const TOOLBAR_H: f32 = 30.0;
 /// The buses the Output menu lists (Logic's 256 are in the project; the menu shows the first).
 const MENU_BUSES: u16 = 32;
-const LABEL_W: f32 = 88.0;
+const LABEL_W: f32 = 96.0;
 const GAP: f32 = 2.0;
-/// The strip's bottom block: the 2-point inset, the M/S buttons (26 points above the bottom)
-/// and the name label (22 points).
-const STRIP_FOOTER_H: f32 = 50.0;
+/// The strip's bottom block: 2pt inset, 30pt Name plate, 6pt gap, 18pt M/S row, 6pt gap above M/S.
+const NAME_H: f32 = 30.0;
+const MS_H: f32 = 18.0;
+const MS_GAP: f32 = 6.0;
+const STRIP_FOOTER_H: f32 = NAME_H + MS_GAP + MS_H + 6.0;
 /// The shortest fader that still shows its scale and has a useful travel. A shorter one is
 /// what a too-short Mixer panel left on screen (see [`min_panel_height`]).
 const MIN_FADER_H: f32 = 72.0;
@@ -515,24 +517,23 @@ fn fader_and_meter(
     peaks: (f32, f32),
     inactive: bool,
 ) -> Moved {
+    let tokens = crate::theme::active_tokens();
     let g = g.with_clip_rect(area);
     let top = area.top() + 8.0;
     let bottom = area.bottom() - 6.0;
     let h = (bottom - top).max(MIN_FADER_H);
     let y_of = |f: f32| bottom - f * h;
     let w = area.width();
-    let scale_col = Color32::from_gray(0x8e);
-    // Scale numbers were too small to read at 6.5 pt; 8 pt keeps them legible on every strip.
-    let tiny = FontId::proportional(8.0);
+    let scale_col = tokens.text_muted.gamma_multiply(0.85);
+    let tiny = FontId::proportional(7.5);
 
-    // Columns, proportional to the strip width (Logic: fader left of centre, meter right).
-    let fader_x = area.left() + (w * 0.28).max(20.0);
-    // Wide strips get wider bars; narrow strips keep 5 px so both still fit.
-    let bar_w = if w >= 80.0 { 6.0 } else { 5.0 };
-    let meter_left = (area.right() - 2.0 * bar_w - 6.0).max(fader_x + 28.0);
-    let num_x = (fader_x + meter_left) * 0.5;
+    // Exact 1:1 console columns: fader left-of-center, meter scale right-aligned tight against L/R well.
+    let fader_x = area.left() + (w * 0.27).max(19.0);
+    let bar_w = if w >= 80.0 { 5.0 } else { 4.5 };
+    let meter_left = (area.right() - 2.0 * bar_w - 5.0).max(fader_x + 30.0);
+    let meter_num_x = meter_left - 4.0;
 
-    // Single unified centered dB scale between fader and stereo meter (no horizontal tick dashes)
+    // Right-aligned meter scale tightly hugging the left edge of the L/R meter well.
     const LABELS: [f32; 15] = [
         0.0, -3.0, -6.0, -9.0, -12.0, -15.0, -18.0, -21.0, -24.0, -30.0, -35.0, -40.0, -45.0,
         -50.0, -60.0,
@@ -540,10 +541,10 @@ fn fader_and_meter(
     let mut last_y = f32::NEG_INFINITY;
     for mark in LABELS {
         let y = y_of(db_to_frac(mark));
-        if (y - last_y).abs() >= 9.0 {
+        if (y - last_y).abs() >= 8.5 {
             g.text(
-                pos2(num_x, y),
-                Align2::CENTER_CENTER,
+                pos2(meter_num_x, y),
+                Align2::RIGHT_CENTER,
                 format!("{}", mark.abs() as i32),
                 tiny.clone(),
                 scale_col,
@@ -552,29 +553,25 @@ fn fader_and_meter(
         }
     }
 
-    // Crisp horizontal fader scale ticks on the left of the slot (hardware console layout).
+    // Crisp horizontal fader scale ticks on the left of the slot (bright longer 0 dB line).
     for mark in LABELS {
         let y = y_of(db_to_frac(mark));
         let is_zero = mark == 0.0;
         let tick_w = if is_zero { 7.0 } else { 4.0 };
         let tick_col = if is_zero {
-            crate::theme::TEXT.gamma_multiply(0.85)
+            tokens.text_primary.gamma_multiply(0.9)
         } else {
-            crate::theme::TEXT_MUTED.gamma_multiply(0.55)
+            tokens.text_muted.gamma_multiply(0.55)
         };
         g.line_segment(
-            [pos2(fader_x - 4.0 - tick_w, y), pos2(fader_x - 4.0, y)],
-            Stroke::new(if is_zero { 1.2 } else { 1.0 }, tick_col),
+            [pos2(fader_x - 3.5 - tick_w, y), pos2(fader_x - 3.5, y)],
+            Stroke::new(if is_zero { 1.3 } else { 1.0 }, tick_col),
         );
     }
 
-    // Fader slot.
-    let slot_r = Rect::from_min_max(pos2(fader_x - 2.0, top), pos2(fader_x + 2.0, bottom));
-    g.rect_filled(slot_r, 2.0, Color32::from_gray(0x14));
-    g.line_segment(
-        [slot_r.right_top(), slot_r.right_bottom()],
-        Stroke::new(1.0, Color32::from_gray(0x50)),
-    );
+    // Thin solid dark recessed fader slot (2.5px wide).
+    let slot_r = Rect::from_min_max(pos2(fader_x - 1.25, top), pos2(fader_x + 1.25, bottom));
+    g.rect_filled(slot_r, 1.25, tokens.canvas_bg);
 
     // Meter bars with peak-hold lines (hold falls back at 12 dB/s).
     let hold_id = id.with("hold");
@@ -586,13 +583,12 @@ fn fader_and_meter(
     hold.0 = levels.0.max(hold.0 - 12.0 * dt);
     hold.1 = levels.1.max(hold.1 - 12.0 * dt);
     ui.ctx().data_mut(|d| d.insert_temp(hold_id, hold));
-    // One dark housing holds both bars (Logic draws L and R side by side in one well).
-    let tokens = crate::theme::active_tokens();
+    // One tight dark housing holds both bars side by side.
     let housing = Rect::from_min_max(
-        pos2(meter_left - 2.0, top - 1.0),
-        pos2(meter_left + 2.0 * bar_w + 3.0, bottom + 1.0),
+        pos2(meter_left - 1.5, top - 1.0),
+        pos2(meter_left + 2.0 * bar_w + 2.5, bottom + 1.0),
     );
-    g.rect_filled(housing, 3.0, tokens.canvas_bg);
+    g.rect_filled(housing, 2.0, tokens.canvas_bg);
     for (i, (lvl, hd)) in [(levels.0, hold.0), (levels.1, hold.1)]
         .into_iter()
         .enumerate()
@@ -643,9 +639,9 @@ fn fader_and_meter(
         crate::redraw::next_frame(ui.ctx());
     }
 
-    // Tall, slim brushed metallic fader cap (12×28) with soft drop shadow and single white center line.
+    // Slightly translucent frosted metallic fader cap (14×28) with crisp white center line.
     let cap_y = y_of(db_to_frac(db));
-    let cap = Rect::from_center_size(pos2(fader_x, cap_y), vec2(12.0, 28.0));
+    let cap = Rect::from_center_size(pos2(fader_x, cap_y), vec2(14.0, 28.0));
     let mut out = Moved::default();
     if editable {
         let hit = Rect::from_min_max(
@@ -676,10 +672,16 @@ fn fader_and_meter(
             out.stopped = true;
         }
     }
-    // Brushed metallic light-graphite fader cap (no busy ladder ridges, clean center line)
-    let cap_top = tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.42);
-    let cap_bot = tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.26);
-    let cap_edge = tokens.text_primary.gamma_multiply(0.32);
+    // Translucent brushed metallic cap so the 0 dB line softly hints behind it.
+    let cap_top = tokens
+        .well_bg
+        .lerp_to_gamma(tokens.text_primary, 0.48)
+        .gamma_multiply(0.92);
+    let cap_bot = tokens
+        .well_bg
+        .lerp_to_gamma(tokens.text_primary, 0.30)
+        .gamma_multiply(0.92);
+    let cap_edge = tokens.text_primary.gamma_multiply(0.28);
     g.rect_filled(
         cap.translate(vec2(1.0, 2.0)),
         3.0,
@@ -2331,7 +2333,7 @@ pub fn channel_strip(
             );
         }
     }
-    let pan_c = pos2(strip.center().x, r.pan + 12.0);
+    let pan_c = pos2(strip.center().x, r.pan + 13.0);
     let surround_rect = Rect::from_center_size(pan_c, vec2(strip.width().min(46.0) - 4.0, 22.0));
     match key {
         _ if vca_strip => {}
@@ -2398,8 +2400,8 @@ pub fn channel_strip(
     let is_master = matches!(key, StripKey::StereoOut | StripKey::Master);
     let gap = 4.0;
     let half = ((inner_w - gap) / 2.0).floor();
-    let vol_r = Rect::from_min_size(pos2(sx, r.db), vec2(half, 15.0));
-    let pk_r = Rect::from_min_size(pos2(sx + half + gap, r.db), vec2(half, 15.0));
+    let vol_r = Rect::from_min_size(pos2(sx, r.db), vec2(half, 16.0));
+    let pk_r = Rect::from_min_size(pos2(sx + half + gap, r.db), vec2(half, 16.0));
 
     let tokens = crate::theme::active_tokens();
     let vol_text = format!("{vol_db:.1}");
@@ -2459,10 +2461,12 @@ pub fn channel_strip(
         });
     }
 
-    // Fader + scale + meter.
-    let name_h = 30.0;
+    // Fader + scale + meter + M/S + Name (all anchored off strip.bottom() with 0.0px drift).
+    let name_h = NAME_H;
+    let name_top = strip.bottom() - name_h;
+    let by = name_top - MS_GAP - MS_H;
     let min_fader_top = r.fader_top;
-    let max_fader_bottom = strip.bottom() - 26.0 - name_h;
+    let max_fader_bottom = by - 6.0;
     let fader_bottom = max_fader_bottom.max(min_fader_top + MIN_FADER_H);
     let fader_area = Rect::from_min_max(
         pos2(sx, min_fader_top),
@@ -2512,11 +2516,10 @@ pub fn channel_strip(
         }
     }
 
-    // M / S
-    let by = strip.bottom() - 22.0 - name_h;
+    // M / S row aligned mathematically with the left margin "Mute / Solo" label.
     let bw = (inner_w - 6.0) / 2.0;
-    let m_r = Rect::from_min_size(pos2(sx, by), vec2(bw, 16.0));
-    let s_r = Rect::from_min_size(pos2(sx + bw + 6.0, by), vec2(bw, 16.0));
+    let m_r = Rect::from_min_size(pos2(sx, by), vec2(bw, MS_H));
+    let s_r = Rect::from_min_size(pos2(sx + bw + 6.0, by), vec2(bw, MS_H));
     match key {
         StripKey::Track(i) => {
             let mute = p.tracks[i].mute;
@@ -3480,11 +3483,46 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
         label_at(r.group, 16.0, tr("Group"));
         label_at(r.automation, 16.0, tr("Automation"));
     }
-    label_at(r.pan, 24.0, tr("Pan"));
-    label_at(r.db, 14.0, "dB");
+    // Lower labels anchored to the exact same geometry constants as channel_strip().
     let strip_bottom = body.bottom() - 2.0;
-    label_at(strip_bottom - 30.0 - 22.0, 16.0, tr("Mute / Solo"));
-    label_at(strip_bottom - 30.0, 30.0, tr("Name"));
+    let name_top = strip_bottom - NAME_H;
+    let ms_top = name_top - MS_GAP - MS_H;
+    label_at(r.pan, 26.0, tr("Pan"));
+    label_at(r.db, 16.0, "dB");
+    label_at(ms_top, MS_H, tr("Mute / Solo"));
+    label_at(name_top, NAME_H, tr("Name"));
+
+    // Left-of-fader reference scale (6, 3, 0, -3, -6, -10, -15, -20, -30, -40, -50) matching the strips.
+    let tokens = crate::theme::active_tokens();
+    let f_top = r.fader_top + 8.0;
+    let f_bot = (ms_top - 6.0).max(r.fader_top + MIN_FADER_H) - 6.0;
+    let f_h = (f_bot - f_top).max(MIN_FADER_H);
+    let scale_x = labels.right() - 8.0;
+    let scale_font = FontId::proportional(7.5);
+    let mut last_scale_y = f32::NEG_INFINITY;
+    for mark in [6.0f32, 3.0, 0.0, -3.0, -6.0, -10.0, -15.0, -20.0, -30.0, -40.0, -50.0] {
+        let y = f_bot - db_to_frac(mark) * f_h;
+        let is_zero = mark == 0.0;
+        let col = if is_zero {
+            tokens.text_primary.gamma_multiply(0.9)
+        } else {
+            tokens.text_muted.gamma_multiply(0.65)
+        };
+        gl.line_segment(
+            [pos2(scale_x - if is_zero { 7.0 } else { 4.0 }, y), pos2(scale_x, y)],
+            Stroke::new(if is_zero { 1.3 } else { 1.0 }, col),
+        );
+        if (y - last_scale_y).abs() >= 8.5 || is_zero {
+            gl.text(
+                pos2(scale_x - 10.0, y),
+                Align2::RIGHT_CENTER,
+                format!("{}", mark as i32),
+                scale_font.clone(),
+                col,
+            );
+            last_scale_y = y;
+        }
+    }
 
     let gs = ui.painter_at(strips_area);
     for (n, key) in keys.iter().enumerate() {
