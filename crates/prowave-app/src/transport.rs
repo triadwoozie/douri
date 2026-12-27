@@ -1398,7 +1398,7 @@ pub(crate) fn master_volume(
     g: &Painter,
     p: &mut Project,
     rect: Rect,
-    _peaks: Option<(f32, f32)>,
+    peaks: Option<(f32, f32)>,
     id: egui::Id,
     _quality: crate::liquid_glass::GlassQuality,
 ) {
@@ -1438,9 +1438,38 @@ pub(crate) fn master_volume(
         StrokeKind::Inside,
     );
 
-    // Theme-compatible subtle metallic fill
+    // Live stereo horizontal gradient meter (L/R bars) inside the slider track when audio plays;
+    // falls back to a calm neutral level fill when silent.
     let thumb_x = travel.0 + (travel.1 - travel.0) * p.master_vol;
-    if thumb_x > track.left() + 4.0 {
+    let (pl, pr) = peaks.unwrap_or((0.0, 0.0));
+    let has_signal = pl > 1e-4 || pr > 1e-4;
+    if has_signal {
+        let inner = track.shrink2(vec2(2.0, 1.5));
+        let bar_h = ((inner.height() - 1.5) * 0.5).max(1.5);
+        for (idx, pk) in [pl, pr].into_iter().enumerate() {
+            let frac = meter_frac(pk);
+            if frac <= 0.0 {
+                continue;
+            }
+            let by = inner.top() + idx as f32 * (bar_h + 1.5);
+            let max_x = inner.left() + inner.width() * frac;
+            let steps = 14usize;
+            for s in 0..steps {
+                let f0 = frac * (s as f32 / steps as f32);
+                let f1 = frac * ((s + 1) as f32 / steps as f32);
+                let db = (f0 + f1) * 0.5 * 66.0 - 60.0;
+                let x0 = inner.left() + inner.width() * f0;
+                let x1 = (inner.left() + inner.width() * f1 + 0.5).min(max_x);
+                if x1 > x0 {
+                    g.rect_filled(
+                        Rect::from_min_max(pos2(x0, by), pos2(x1, by + bar_h)),
+                        0.5,
+                        crate::mixer::meter_colour(db),
+                    );
+                }
+            }
+        }
+    } else if thumb_x > track.left() + 4.0 {
         let fill_rect = Rect::from_min_max(track.min, pos2(thumb_x, track.max.y));
         g.rect_filled(
             fill_rect,
@@ -1454,30 +1483,23 @@ pub(crate) fn master_volume(
         );
     }
 
-    // Sleek rounded metallic thumb cap (consistent with Mixer fader & Track header slider)
+    // Smooth rounded metallic thumb cap (no center line) sitting right over the meter/track
     let thumb = Rect::from_center_size(pos2(thumb_x, cy), vec2(8.0, 14.0));
     g.rect_filled(
         thumb.translate(vec2(0.5, 1.2)),
-        2.5,
+        3.0,
         Color32::from_black_alpha(125),
     );
     g.rect_filled(
         thumb,
-        2.5,
-        tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.48),
+        3.0,
+        tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.50),
     );
     g.rect_stroke(
         thumb,
-        2.5,
-        Stroke::new(1.0, tokens.text_primary.gamma_multiply(0.58)),
+        3.0,
+        Stroke::new(1.0, tokens.text_primary.gamma_multiply(0.60)),
         StrokeKind::Inside,
-    );
-    g.line_segment(
-        [
-            pos2(thumb_x, thumb.top() + 2.5),
-            pos2(thumb_x, thumb.bottom() - 2.5),
-        ],
-        Stroke::new(1.2, tokens.canvas_bg.gamma_multiply(0.8)),
     );
 }
 
@@ -1502,7 +1524,8 @@ const RIGHT_ICONS: f32 = 121.0;
 /// metronome meets the icons on the right. When the bar is too narrow for both, the room that is
 /// missing is shared between the two sides.
 fn lcd_center_x(bar: Rect) -> f32 {
-    let centred = bar.center().x + 20.0;
+    // Center the combined (transport buttons + LCD) cluster in the bar instead of only the LCD.
+    let centred = bar.center().x + TRANSPORT_REACH * 0.5;
     let half = LCD_WIDTH / 2.0;
     let least = bar.left() + PANES_LEFT + PANES_WIDTH + PANES_GAP + TRANSPORT_REACH + half;
     let most = bar.right() - RIGHT_ICONS - PANES_GAP - RIGHT_REACH - half;
@@ -2016,7 +2039,7 @@ mod layout_tests {
                 left >= PANES_GAP && right >= PANES_GAP,
                 "{w}: {left} {right}"
             );
-            assert_eq!(lcd_center_x(bar(w)), w / 2.0 + 20.0);
+            assert_eq!(lcd_center_x(bar(w)), w / 2.0 + TRANSPORT_REACH * 0.5);
         }
     }
 
