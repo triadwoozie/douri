@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.0] - 2026-12-27
+
+- **Console-grade Mixer remake & UI craft pass:** Decoupled fader (`+6..=-50`, matching left gutter + internal ticks + bright `0 dB` line) and meter axes (`0` at top, even `0..-24` spacing, tighter `-24..-60`), 18-step emerald → lime → yellow-green → yellow → amber/orange → red gradient meter, frosted translucent `14×34` fader cap, flat machined Pan knob with open 270° arc and white indicator tick, flush vertical hairline columns, elevated bright `M`/`S` pills, 2-line wrapped colored nameplates, widened strips (`78/92px`), zero overlaps (`Setting` + PDC latency, `Input 1` + mono/stereo rings), and theme-matched active FX / `Stereo Out` outlines.
+- **Control Bar & LCD polish:** Centered the combined `(transport buttons + LCD)` cluster, vertically centered `LcdMode::Custom` columns (`BAR/BEAT/DIV/TICK`, `BPM`, `4/4`, `CPU/HD`, `IN/OUT`), added live stereo L/R gradient metering inside the Master Volume slider track, unified metallic slider/fader caps across Transport/Tracks/Mixer, restored lighter region header strips, and dimmed empty-area grid lines below the last track.
+- **Automation & MPE:** Ported two-handle cubic Bezier automation curves (`prowave-engine::Handles`, `automation_bezier.rs`) and `Record > MPE Input` capturing member-channel pitch bend, CC74 slide, and channel pressure into `NoteExpression` curves (synced across all 19 locales).
+- **Drum DSP & Theme Performance:** Precomputed filter coefficients and delay lengths off the per-sample path in `prowave-drumkit` and `prowave-engine::drum_machine`; added lock-free `AtomicBool` fast path to `theme::active_tokens()`.
+- **Menu Parity, Issues & Ports:** Wired `File > Project Management > Rename Project…`, `Mix > Pre-Fader Metering` (real post-FX/pre-fader peaks), `Record > Low Latency Mode`, `Record > New Take`/`Delete Take`, `Mix > Create Mastering Track`, `View > Enter Full Screen`, `Window > Bring All to Front`, audio/pattern/drummer/take-folder region splitting, E-Piano sustain latch, opt-in MCP `AudioContent` blocks, redesigned `Ensemble Synth` UI, 48 track colors + custom picker, and 3 tinted dark theme presets (`Midnight Slate`, `Forest Moss`, `Plum Dusk`).
+- **Roadmap & Screenshots:** Split `ROADMAP.md` into `3A` (Base DAW) and `3B` (Dōri Exclusive Additions), updated `docs/status.svg`, and refreshed `README.md` screenshots.
+
 ## 0.1.0-alpha.18
 *2026-12-21*
 

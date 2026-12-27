@@ -56,7 +56,7 @@ Counted directly from source (`menus::enabled` and `ROADMAP.md`). Run `cargo xta
 </div>
 <!-- status:end -->
 
-> **Note:** Dōri is alpha software (`v0.1.0-alpha.16`). Keep backups of your `.douri` projects while the format evolves.
+> **Note:** Keep backups of your `.douri` projects while the format evolves (`v0.6.0`).
 
 ## Features
 
