@@ -1469,8 +1469,8 @@ const PANES_WIDTH: f32 = 90.0;
 /// left edge is 213 points before the LCD).
 const LCD_WIDTH: f32 = 555.0;
 const TRANSPORT_REACH: f32 = 213.0;
-/// The least space between the Editors button and the Rewind button.
-const PANES_GAP: f32 = 16.0;
+/// The least space between the Editors (scissors) button and the Rewind button.
+const PANES_GAP: f32 = 22.0;
 
 /// What the buttons right of the LCD need: the metronome's right edge is 156 points after it,
 /// and the four editor icons start 121 points before the bar's right edge.

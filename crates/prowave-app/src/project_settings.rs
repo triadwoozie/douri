@@ -250,6 +250,9 @@ pub enum ThemePalette {
     Dori,
     CobaltDark,
     WarmAnalog,
+    MidnightSlate,
+    ForestMoss,
+    PlumDusk,
 }
 
 /// The theme row's label and help, kept here so the locale check sees the same text the row
@@ -260,13 +263,23 @@ pub(crate) const THEME_HELP: &str =
      Solo, mute, record arm and the level meters keep their own colours.";
 
 impl ThemePalette {
-    pub const ALL: [ThemePalette; 3] = [Self::Dori, Self::CobaltDark, Self::WarmAnalog];
+    pub const ALL: [ThemePalette; 6] = [
+        Self::Dori,
+        Self::CobaltDark,
+        Self::WarmAnalog,
+        Self::MidnightSlate,
+        Self::ForestMoss,
+        Self::PlumDusk,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Dori => "Dōri (Crimson) - Default",
             Self::CobaltDark => "Cobalt Dark (Blue)",
             Self::WarmAnalog => "Warm Analog",
+            Self::MidnightSlate => "Midnight Slate",
+            Self::ForestMoss => "Forest Moss",
+            Self::PlumDusk => "Plum Dusk",
         }
     }
 
@@ -275,6 +288,9 @@ impl ThemePalette {
             Self::Dori => crate::theme::Preset::Dori,
             Self::CobaltDark => crate::theme::Preset::CobaltDark,
             Self::WarmAnalog => crate::theme::Preset::WarmAnalog,
+            Self::MidnightSlate => crate::theme::Preset::MidnightSlate,
+            Self::ForestMoss => crate::theme::Preset::ForestMoss,
+            Self::PlumDusk => crate::theme::Preset::PlumDusk,
         }
     }
 }
@@ -285,6 +301,9 @@ impl<'de> serde::Deserialize<'de> for ThemePalette {
         Ok(match raw.as_str() {
             "Dori" => Self::Dori,
             "WarmAnalog" => Self::WarmAnalog,
+            "MidnightSlate" => Self::MidnightSlate,
+            "ForestMoss" => Self::ForestMoss,
+            "PlumDusk" => Self::PlumDusk,
             // Anything else - including the retired `ObsidianDark`, `GraphiteStudio` and
             // `PureMidnight` presets - was the blue accent.
             _ => Self::CobaltDark,

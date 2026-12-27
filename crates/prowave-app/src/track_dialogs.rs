@@ -40,7 +40,7 @@ pub(crate) fn key_w(label: &str) -> f32 {
 }
 
 /// The colour swatches of Assign Track Color.
-pub const TRACK_COLORS: [Color32; 32] = [
+pub const TRACK_COLORS: [Color32; 48] = [
     Color32::from_rgb(0x4e, 0xb0, 0x4a),
     Color32::from_rgb(0x3f, 0x5f, 0xc0),
     Color32::from_rgb(0xd9, 0xaa, 0x2a),
@@ -75,6 +75,23 @@ pub const TRACK_COLORS: [Color32; 32] = [
     Color32::from_rgb(0xf4, 0xb3, 0x93),
     Color32::from_rgb(0x8f, 0xe3, 0xb9),
     Color32::from_rgb(0xb9, 0xa7, 0xf0),
+    // Additional jewel, pastel, and muted studio tones (issue #29).
+    Color32::from_rgb(0x16, 0xa0, 0x85),
+    Color32::from_rgb(0x29, 0x80, 0xb9),
+    Color32::from_rgb(0x8e, 0x44, 0xad),
+    Color32::from_rgb(0xd3, 0x54, 0x00),
+    Color32::from_rgb(0x2c, 0x3e, 0x50),
+    Color32::from_rgb(0x1a, 0xbc, 0x9c),
+    Color32::from_rgb(0xe6, 0x7e, 0x22),
+    Color32::from_rgb(0xe8, 0x43, 0x93),
+    Color32::from_rgb(0x00, 0xb8, 0x94),
+    Color32::from_rgb(0x09, 0x84, 0xe3),
+    Color32::from_rgb(0x6c, 0x5c, 0xe7),
+    Color32::from_rgb(0xfd, 0xcb, 0x6e),
+    Color32::from_rgb(0xe1, 0x70, 0x55),
+    Color32::from_rgb(0x55, 0xef, 0xc4),
+    Color32::from_rgb(0x74, 0xb9, 0xff),
+    Color32::from_rgb(0xa2, 0x9b, 0xfe),
 ];
 
 /// The longest name Rename Track accepts, in characters.
@@ -264,6 +281,14 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut crate::UiState) {
                                 p.tracks[track].color = color;
                                 done = true;
                             }
+                        }
+                    });
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.label(tr("Custom:"));
+                        let mut custom = current;
+                        if ui.color_edit_button_srgba(&mut custom).changed() {
+                            p.tracks[track].color = custom;
                         }
                     });
                 }

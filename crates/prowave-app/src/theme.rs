@@ -74,10 +74,20 @@ pub enum Preset {
     Dori,
     CobaltDark,
     WarmAnalog,
+    MidnightSlate,
+    ForestMoss,
+    PlumDusk,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 3] = [Self::Dori, Self::CobaltDark, Self::WarmAnalog];
+    pub const ALL: [Preset; 6] = [
+        Self::Dori,
+        Self::CobaltDark,
+        Self::WarmAnalog,
+        Self::MidnightSlate,
+        Self::ForestMoss,
+        Self::PlumDusk,
+    ];
 
     /// The name shown in Project Settings > Appearance.
     pub fn label(self) -> &'static str {
@@ -85,6 +95,9 @@ impl Preset {
             Self::Dori => "Dōri (Crimson)",
             Self::CobaltDark => "Cobalt Dark (Blue)",
             Self::WarmAnalog => "Warm Analog",
+            Self::MidnightSlate => "Midnight Slate",
+            Self::ForestMoss => "Forest Moss",
+            Self::PlumDusk => "Plum Dusk",
         }
     }
 
@@ -130,6 +143,45 @@ impl Preset {
                 text_primary: Color32::from_rgb(0xef, 0xe8, 0xdc),
                 text_muted: Color32::from_rgb(0xa2, 0x96, 0x88),
             },
+            Self::MidnightSlate => ThemeTokens {
+                canvas_bg: Color32::from_rgb(0x0e, 0x13, 0x20),
+                panel_fill: Color32::from_rgb(0x18, 0x20, 0x32),
+                chrome_bg: Color32::from_rgb(0x13, 0x19, 0x28),
+                well_bg: Color32::from_rgb(0x21, 0x2b, 0x42),
+                accent_active: Color32::from_rgb(0x38, 0x98, 0xc8),
+                accent_hover: Color32::from_rgb(0x4e, 0xad, 0xdc),
+                accent_pressed: Color32::from_rgb(0x2a, 0x77, 0xa0),
+                accent_highlight: Color32::from_rgb(0x6c, 0xc4, 0xf0),
+                accent_tint: Color32::from_rgb(0x16, 0x2c, 0x44),
+                text_primary: Color32::from_rgb(0xe6, 0xed, 0xf5),
+                text_muted: Color32::from_rgb(0x8e, 0x9d, 0xb5),
+            },
+            Self::ForestMoss => ThemeTokens {
+                canvas_bg: Color32::from_rgb(0x0e, 0x16, 0x12),
+                panel_fill: Color32::from_rgb(0x17, 0x24, 0x1d),
+                chrome_bg: Color32::from_rgb(0x12, 0x1c, 0x17),
+                well_bg: Color32::from_rgb(0x20, 0x30, 0x27),
+                accent_active: Color32::from_rgb(0x3a, 0x9e, 0x6c),
+                accent_hover: Color32::from_rgb(0x4c, 0xb6, 0x80),
+                accent_pressed: Color32::from_rgb(0x2c, 0x7d, 0x54),
+                accent_highlight: Color32::from_rgb(0x6a, 0xcf, 0x9b),
+                accent_tint: Color32::from_rgb(0x16, 0x35, 0x25),
+                text_primary: Color32::from_rgb(0xe4, 0xf0, 0xe8),
+                text_muted: Color32::from_rgb(0x8d, 0xa3, 0x95),
+            },
+            Self::PlumDusk => ThemeTokens {
+                canvas_bg: Color32::from_rgb(0x16, 0x10, 0x1b),
+                panel_fill: Color32::from_rgb(0x22, 0x19, 0x2a),
+                chrome_bg: Color32::from_rgb(0x1c, 0x14, 0x23),
+                well_bg: Color32::from_rgb(0x2e, 0x23, 0x38),
+                accent_active: Color32::from_rgb(0x9b, 0x59, 0xb6),
+                accent_hover: Color32::from_rgb(0xb0, 0x6e, 0xcc),
+                accent_pressed: Color32::from_rgb(0x7c, 0x44, 0x93),
+                accent_highlight: Color32::from_rgb(0xc6, 0x8b, 0xe0),
+                accent_tint: Color32::from_rgb(0x34, 0x1f, 0x42),
+                text_primary: Color32::from_rgb(0xef, 0xe6, 0xf4),
+                text_muted: Color32::from_rgb(0xa4, 0x93, 0xb0),
+            },
         }
     }
 
@@ -159,6 +211,9 @@ impl Preset {
             Self::Dori => Color32::from_rgb(0xc8, 0x3e, 0x51),
             Self::CobaltDark => Color32::from_rgb(0x12, 0x69, 0xcc),
             Self::WarmAnalog => Color32::from_rgb(0xb8, 0x7b, 0x2b),
+            Self::MidnightSlate => Color32::from_rgb(0x2a, 0x7d, 0xad),
+            Self::ForestMoss => Color32::from_rgb(0x2e, 0x85, 0x59),
+            Self::PlumDusk => Color32::from_rgb(0x88, 0x4a, 0xa0),
         }
     }
 
@@ -343,6 +398,9 @@ pub fn preset() -> Preset {
     match ACTIVE_PRESET.load(Ordering::Relaxed) {
         1 => Preset::CobaltDark,
         2 => Preset::WarmAnalog,
+        3 => Preset::MidnightSlate,
+        4 => Preset::ForestMoss,
+        5 => Preset::PlumDusk,
         _ => Preset::Dori,
     }
 }
@@ -357,6 +415,9 @@ pub fn apply_preset(ctx: &egui::Context, preset: Preset) {
             Preset::Dori => 0,
             Preset::CobaltDark => 1,
             Preset::WarmAnalog => 2,
+            Preset::MidnightSlate => 3,
+            Preset::ForestMoss => 4,
+            Preset::PlumDusk => 5,
         },
         Ordering::Relaxed,
     );

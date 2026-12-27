@@ -248,6 +248,8 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
         vec2(872.0, 650.0)
     } else if is_alchemist || is_physical {
         vec2(900.0, 710.0)
+    } else if kind == Kind::Ensemble {
+        vec2(660.0, 300.0)
     } else {
         vec2(640.0, 640.0)
     };
@@ -311,6 +313,8 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
                 alchemist(ui, editor, doc);
             } else if kind == Kind::PhysicalPiano {
                 physical_piano(ui, doc, pedals, editor.capture_details);
+            } else if kind == Kind::Ensemble {
+                ensemble_synth(ui, doc);
             } else if kind.accepts_sample_map()
                 && sample_source(
                     ui,
@@ -1075,6 +1079,80 @@ fn physical_piano(
     } else {
         physical_main(ui, doc, pedals);
     }
+}
+
+fn ensemble_synth(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
+    let kind = Kind::Ensemble;
+    ui.label(
+        RichText::new(tr(
+            "Polyphonic ensemble synthesizer for pads, strings, brass, and organ textures.",
+        ))
+        .small()
+        .color(theme::TEXT_MUTED),
+    );
+    ui.add_space(4.0);
+
+    // Quick voice rocker strip modeled after classic hardware ensemble synths.
+    // (label, wave, cutoff, resonance, attack, release, volume)
+    let voices: [(&str, [f32; 6]); 6] = [
+        (tr("Organ"), [0.10, 0.82, 0.10, 0.02, 0.08, 0.72]),
+        (tr("Chorus"), [0.35, 0.68, 0.18, 0.18, 0.42, 0.70]),
+        (tr("Brass"), [0.62, 0.56, 0.28, 0.14, 0.22, 0.74]),
+        (tr("Strings"), [0.48, 0.62, 0.12, 0.52, 0.68, 0.68]),
+        (tr("Pad"), [0.80, 0.44, 0.22, 0.72, 0.82, 0.66]),
+        (tr("Lead"), [0.95, 0.88, 0.40, 0.04, 0.16, 0.76]),
+    ];
+    let cur_wave = value(doc, kind, 0);
+    section(ui, tr("Voice Presets"), |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            for (lbl, vals) in voices {
+                let active = (cur_wave - vals[0]).abs() < 0.04;
+                let btn = egui::Button::new(
+                    RichText::new(lbl)
+                        .small()
+                        .color(if active { theme::TEXT } else { theme::TEXT_MUTED }),
+                )
+                .fill(if active {
+                    theme::active_tokens().accent_tint
+                } else {
+                    theme::active_tokens().well_bg
+                })
+                .stroke(Stroke::new(
+                    1.0,
+                    if active {
+                        theme::active_tokens().accent_highlight
+                    } else {
+                        theme::BORDER
+                    },
+                ))
+                .min_size(vec2(76.0, 26.0));
+                if ui.add(btn).clicked() {
+                    for (id, v) in [(0, vals[0]), (4, vals[1]), (5, vals[2]), (8, vals[3]), (9, vals[4]), (10, vals[5])] {
+                        set(doc, kind, id, v);
+                    }
+                }
+            }
+        });
+    });
+
+    ui.add_space(6.0);
+    ui.columns(3, |cols| {
+        section(&mut cols[0], tr("Oscillator"), |ui| {
+            knobs(ui, doc, kind, &[(0, tr("Waveform"))]);
+        });
+        section(&mut cols[1], tr("Filter"), |ui| {
+            knobs(ui, doc, kind, &[(4, tr("Cutoff")), (5, tr("Resonance"))]);
+        });
+        section(&mut cols[2], tr("Envelope & Output"), |ui| {
+            knobs(
+                ui,
+                doc,
+                kind,
+                &[(8, tr("Attack")), (9, tr("Release")), (10, tr("Volume"))],
+            );
+        });
+    });
 }
 
 fn physical_main(ui: &mut Ui, doc: &mut StudioInstrumentDoc, pedals: [u8; 3]) {
