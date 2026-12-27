@@ -1,6 +1,6 @@
 //! Dōri's Obsidian palette.
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{OnceLock, RwLock};
 
 use egui::{Color32, CornerRadius, Stroke};
@@ -377,6 +377,8 @@ pub fn custom_themes() -> Vec<CustomTheme> {
         .unwrap_or_default()
 }
 
+static HAS_CUSTOM_THEME: AtomicBool = AtomicBool::new(false);
+
 /// Applies a loaded custom user theme by its ID (file stem). Returns `true` if found.
 pub fn apply_custom_theme(ctx: &egui::Context, id: &str) -> bool {
     let found = custom_themes().into_iter().find(|t| t.id == id);
@@ -386,6 +388,7 @@ pub fn apply_custom_theme(ctx: &egui::Context, id: &str) -> bool {
     if let Ok(mut guard) = active_custom_store().write() {
         *guard = Some(theme);
     }
+    HAS_CUSTOM_THEME.store(true, Ordering::Release);
     apply(ctx);
     true
 }
@@ -410,6 +413,7 @@ pub fn apply_preset(ctx: &egui::Context, preset: Preset) {
     if let Ok(mut guard) = active_custom_store().write() {
         *guard = None;
     }
+    HAS_CUSTOM_THEME.store(false, Ordering::Release);
     ACTIVE_PRESET.store(
         match preset {
             Preset::Dori => 0,
@@ -426,9 +430,11 @@ pub fn apply_preset(ctx: &egui::Context, preset: Preset) {
 
 /// Returns the active [`ThemeTokens`] (custom theme if active, otherwise the active built-in preset).
 pub fn active_tokens() -> ThemeTokens {
-    if let Ok(guard) = active_custom_store().read() {
-        if let Some(custom) = guard.as_ref() {
-            return custom.tokens;
+    if HAS_CUSTOM_THEME.load(Ordering::Acquire) {
+        if let Ok(guard) = active_custom_store().read() {
+            if let Some(custom) = guard.as_ref() {
+                return custom.tokens;
+            }
         }
     }
     preset().tokens()

@@ -552,6 +552,21 @@ fn fader_and_meter(
         }
     }
 
+    // Subtle horizontal fader scale ticks on the left of the slot (hardware console reference)
+    for mark in [0.0f32, -3.0, -6.0, -12.0, -18.0, -24.0, -30.0, -45.0, -60.0] {
+        let y = y_of(db_to_frac(mark));
+        let tick_w = if mark == 0.0 { 6.0 } else { 4.0 };
+        let tick_col = if mark == 0.0 {
+            Color32::from_gray(0x78)
+        } else {
+            Color32::from_gray(0x46)
+        };
+        g.line_segment(
+            [pos2(fader_x - 5.0 - tick_w, y), pos2(fader_x - 5.0, y)],
+            Stroke::new(1.0, tick_col),
+        );
+    }
+
     // Fader slot.
     let slot_r = Rect::from_min_max(pos2(fader_x - 2.0, top), pos2(fader_x + 2.0, bottom));
     g.rect_filled(slot_r, 2.0, Color32::from_gray(0x14));
@@ -577,12 +592,6 @@ fn fader_and_meter(
         pos2(meter_left + 2.0 * bar_w + 3.0, bottom + 1.0),
     );
     g.rect_filled(housing, 3.0, tokens.canvas_bg);
-    g.rect_stroke(
-        housing,
-        3.0,
-        Stroke::new(1.0, tokens.text_muted.gamma_multiply(0.16)),
-        StrokeKind::Inside,
-    );
     for (i, (lvl, hd)) in [(levels.0, hold.0), (levels.1, hold.1)]
         .into_iter()
         .enumerate()
@@ -612,14 +621,14 @@ fn fader_and_meter(
                     );
                 }
             }
-            // Thin dark gaps every few pixels make the bar look segmented.
-            let mut y = bottom - 2.0;
+            // Subtle dark gaps give a refined segmented LED feel without choppy ladder lines.
+            let mut y = bottom - 3.0;
             while y > y_of(f) {
                 g.line_segment(
                     [pos2(bar.left(), y), pos2(bar.right(), y)],
-                    Stroke::new(0.8, Color32::from_rgb(0x0d, 0x0f, 0x14)),
+                    Stroke::new(0.5, tokens.canvas_bg.gamma_multiply(0.65)),
                 );
-                y -= 2.5;
+                y -= 3.5;
             }
         }
         if hd > -60.0 {
@@ -642,9 +651,9 @@ fn fader_and_meter(
         crate::redraw::next_frame(ui.ctx());
     }
 
-    // Fader cap: light grey block with a dark centre groove and fine ridges.
+    // Sleeker brushed metallic fader cap (13×22) revealing more of the fader slot and scale.
     let cap_y = y_of(db_to_frac(db));
-    let cap = Rect::from_center_size(pos2(fader_x, cap_y), vec2(16.0, 27.0));
+    let cap = Rect::from_center_size(pos2(fader_x, cap_y), vec2(13.0, 22.0));
     let mut out = Moved::default();
     if editable {
         let hit = Rect::from_min_max(
@@ -706,7 +715,7 @@ fn fader_and_meter(
         Stroke::new(1.0, cap_edge),
         StrokeKind::Inside,
     );
-    for dy in [-9.0f32, -6.0, -3.0, 4.5, 7.5, 10.5] {
+    for dy in [-6.5f32, -3.5, 4.0, 7.0] {
         g.line_segment(
             [
                 pos2(cap.left() + 2.5, cap_y + dy),
@@ -3298,7 +3307,7 @@ struct ToolbarFit {
 
 fn fit_toolbar(menus_end: f32, center: f32, right_end: f32, filters_w: f32) -> ToolbarFit {
     let place = |filters_left: f32| {
-        let centred = center - MODE_W / 2.0 + 60.0;
+        let centred = center - MODE_W / 2.0;
         centred.min(filters_left - TOOLBAR_GAP - MODE_W)
     };
     let mut filters_inline = true;
@@ -3910,7 +3919,7 @@ mod tests {
         // Wide panel: modes centred, every filter a button, Sends on Faders shown.
         let f = fit_toolbar(200.0, 1200.0, 2300.0, 520.0);
         assert!(f.filters_inline && f.show_sends);
-        assert_eq!(f.modes_left, 1200.0 - MODE_W / 2.0 + 60.0);
+        assert_eq!(f.modes_left, 1200.0 - MODE_W / 2.0);
 
         // Narrower: the modes move left of the filters, Sends on Faders goes first.
         let f = fit_toolbar(200.0, 700.0, 1100.0, 520.0);

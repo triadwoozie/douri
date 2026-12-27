@@ -460,6 +460,9 @@ fn lcd(
         Some(pal.bg),
         Some(Color32::from_rgb(0x28, 0x28, 0x2c)),
     );
+    let cy = rect.center().y;
+    let num_y = cy - 5.5;
+    let lbl_y = cy + 10.5;
     let top = rect.top() + 4.0;
     let bot = rect.center().y + 1.0;
     let x0 = rect.left();
@@ -508,15 +511,15 @@ fn lcd(
                 for (i, (val, label)) in cols.iter().enumerate() {
                     let cx = time_rect.left() + (i as f32 + 0.5) * col_w;
                     g.text(
-                        pos2(cx, top),
-                        Align2::CENTER_TOP,
+                        pos2(cx, num_y),
+                        Align2::CENTER_CENTER,
                         val,
                         FontId::monospace(19.0),
                         pal.text,
                     );
                     g.text(
-                        pos2(cx, bot + 2.0),
-                        Align2::CENTER_TOP,
+                        pos2(cx, lbl_y),
+                        Align2::CENTER_CENTER,
                         *label,
                         FontId::proportional(8.5),
                         pal.dim,
@@ -549,15 +552,15 @@ fn lcd(
                 p.set_tempo_at(p.position_beats, tempo_now - resp.drag_delta().y * 0.5);
             }
             g.text(
-                pos2(tempo_rect.center().x, top + 1.0),
-                Align2::CENTER_TOP,
+                pos2(tempo_rect.center().x, num_y),
+                Align2::CENTER_CENTER,
                 format!("{:.1}", p.tempo_at(p.position_beats)),
-                FontId::monospace(17.0),
+                FontId::monospace(17.5),
                 pal.text,
             );
             g.text(
-                pos2(tempo_rect.center().x, bot + 2.0),
-                Align2::CENTER_TOP,
+                pos2(tempo_rect.center().x, lbl_y),
+                Align2::CENTER_CENTER,
                 tr("Keep Tempo"),
                 FontId::proportional(9.0),
                 pal.mid,
@@ -606,10 +609,10 @@ fn lcd(
             }
             let (num, den) = p.signature_of_bar(p.beats_to_bar(p.position_beats) as u32);
             g.text(
-                pos2(sig_x, top + 1.0),
-                Align2::CENTER_TOP,
+                pos2(sig_x, num_y),
+                Align2::CENTER_CENTER,
                 format!("{num}/{den}"),
-                FontId::monospace(17.0),
+                FontId::monospace(17.5),
                 pal.text,
             );
             let (active_root, active_scale) = p.key_at(p.position_beats);
@@ -635,8 +638,8 @@ fn lcd(
                 g.rect_filled(key_rect, 2.0, Color32::from_white_alpha(18));
             }
             g.text(
-                pos2(sig_x, bot + 2.0),
-                Align2::CENTER_TOP,
+                pos2(sig_x, lbl_y),
+                Align2::CENTER_CENTER,
                 key_display,
                 FontId::proportional(9.0),
                 if key_resp.hovered() {
