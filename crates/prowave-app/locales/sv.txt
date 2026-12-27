@@ -1985,3 +1985,4 @@ Forest Moss = Skogsmossa
 Plum Dusk = Plommonskymning
 Shift-drag a diamond for two curve handles = Skift-dra en romb för två kurvhandtag
 MPE Input = MPE-ingång
+Mute / Solo = Mute / Solo

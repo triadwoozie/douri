@@ -1985,3 +1985,4 @@ Forest Moss = Leśny mech
 Plum Dusk = Śliwkowy zmierzch
 Shift-drag a diamond for two curve handles = Shift + przeciągnij romb, aby uzyskać dwa uchwyty krzywej
 MPE Input = Wejście MPE
+Mute / Solo = Mute / Solo

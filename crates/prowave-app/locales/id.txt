@@ -1985,3 +1985,4 @@ Forest Moss = Lumut Hutan
 Plum Dusk = Senja Plum
 Shift-drag a diamond for two curve handles = Shift-seret belah ketupat untuk dua gagang kurva
 MPE Input = Input MPE
+Mute / Solo = Bisu / Solo

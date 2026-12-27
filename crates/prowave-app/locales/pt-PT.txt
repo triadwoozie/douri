@@ -1985,3 +1985,4 @@ Forest Moss = Musgo da floresta
 Plum Dusk = Ameixa ao entardecer
 Shift-drag a diamond for two curve handles = Shift + arrastar um losango para duas alças de curva
 MPE Input = Entrada MPE
+Mute / Solo = Mute / Solo

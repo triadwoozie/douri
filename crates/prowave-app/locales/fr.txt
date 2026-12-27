@@ -1985,3 +1985,4 @@ Forest Moss = Mousse des bois
 Plum Dusk = Prune du crépuscule
 Shift-drag a diamond for two curve handles = Maj + glisser un losange pour deux poignées de courbe
 MPE Input = Entrée MPE
+Mute / Solo = Muet / Solo

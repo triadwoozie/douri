@@ -418,24 +418,25 @@ pub fn draw_radial_pan(g: &Painter, c: Pos2, r: f32, value: f32) {
         g.add(Shape::line(active_pts, Stroke::new(2.4, arc_col)));
     }
 
-    // Raised metallic inner dial knob body with crisp rim and single pointer needle
+    // Brushed light-metallic dial cap inside a dark recessed outer well with a single crisp pointer
     let inner_r = (r - 2.0).max(4.0);
-    g.circle_filled(c + vec2(0.5, 1.2), inner_r, Color32::from_black_alpha(110));
+    g.circle_filled(c, inner_r + 1.5, tokens.canvas_bg);
+    g.circle_filled(c + vec2(0.0, 1.0), inner_r, Color32::from_black_alpha(120));
     g.circle_filled(
         c,
         inner_r,
-        tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.06),
+        tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.34),
     );
     g.circle_stroke(
         c,
         inner_r,
-        Stroke::new(1.0, tokens.text_muted.gamma_multiply(0.55)),
+        Stroke::new(1.0, tokens.text_primary.gamma_multiply(0.28)),
     );
     let a = (-90.0 + val_clamped * 135.0).to_radians();
     let d = vec2(a.cos(), a.sin());
     g.line_segment(
-        [c + d * (inner_r * 0.22), c + d * (inner_r - 1.2)],
-        Stroke::new(1.7, tokens.text_primary),
+        [c + d * (inner_r * 0.25), c + d * (inner_r - 0.8)],
+        Stroke::new(1.6, tokens.canvas_bg.gamma_multiply(0.9)),
     );
 }
 

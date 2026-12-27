@@ -1985,3 +1985,4 @@ Forest Moss = Miško samanos
 Plum Dusk = Slyvų prieblanda
 Shift-drag a diamond for two curve handles = Shift + vilkite rombą, kad gautumėte dvi kreivės rankenėles
 MPE Input = MPE įvestis
+Mute / Solo = Nut. / Solo

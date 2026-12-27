@@ -552,18 +552,19 @@ fn fader_and_meter(
         }
     }
 
-    // Subtle horizontal fader scale ticks on the left of the slot (hardware console reference)
-    for mark in [0.0f32, -3.0, -6.0, -12.0, -18.0, -24.0, -30.0, -45.0, -60.0] {
+    // Crisp horizontal fader scale ticks on the left of the slot (hardware console layout).
+    for mark in LABELS {
         let y = y_of(db_to_frac(mark));
-        let tick_w = if mark == 0.0 { 6.0 } else { 4.0 };
-        let tick_col = if mark == 0.0 {
-            Color32::from_gray(0x78)
+        let is_zero = mark == 0.0;
+        let tick_w = if is_zero { 7.0 } else { 4.0 };
+        let tick_col = if is_zero {
+            crate::theme::TEXT.gamma_multiply(0.85)
         } else {
-            Color32::from_gray(0x46)
+            crate::theme::TEXT_MUTED.gamma_multiply(0.55)
         };
         g.line_segment(
-            [pos2(fader_x - 5.0 - tick_w, y), pos2(fader_x - 5.0, y)],
-            Stroke::new(1.0, tick_col),
+            [pos2(fader_x - 4.0 - tick_w, y), pos2(fader_x - 4.0, y)],
+            Stroke::new(if is_zero { 1.2 } else { 1.0 }, tick_col),
         );
     }
 
@@ -613,22 +614,13 @@ fn fader_and_meter(
                         meter_colour((lo + hi) * 0.5)
                     };
                     g.rect_filled(seg, 0.0, col);
-                    // Lit left edge, like the LED column in Logic.
+                    // Smooth continuous glowing bar (subtle inner sheen, no choppy ladder lines).
                     g.rect_filled(
-                        Rect::from_min_max(seg.min, pos2(seg.left() + bar_w * 0.4, seg.bottom())),
+                        Rect::from_min_max(seg.min, pos2(seg.left() + bar_w * 0.35, seg.bottom())),
                         0.0,
-                        col.lerp_to_gamma(Color32::WHITE, 0.35),
+                        col.lerp_to_gamma(Color32::WHITE, 0.25),
                     );
                 }
-            }
-            // Subtle dark gaps give a refined segmented LED feel without choppy ladder lines.
-            let mut y = bottom - 3.0;
-            while y > y_of(f) {
-                g.line_segment(
-                    [pos2(bar.left(), y), pos2(bar.right(), y)],
-                    Stroke::new(0.5, tokens.canvas_bg.gamma_multiply(0.65)),
-                );
-                y -= 3.5;
             }
         }
         if hd > -60.0 {
@@ -651,9 +643,9 @@ fn fader_and_meter(
         crate::redraw::next_frame(ui.ctx());
     }
 
-    // Sleeker brushed metallic fader cap (13×22) revealing more of the fader slot and scale.
+    // Tall, slim brushed metallic fader cap (12×28) with soft drop shadow and single white center line.
     let cap_y = y_of(db_to_frac(db));
-    let cap = Rect::from_center_size(pos2(fader_x, cap_y), vec2(13.0, 22.0));
+    let cap = Rect::from_center_size(pos2(fader_x, cap_y), vec2(12.0, 28.0));
     let mut out = Moved::default();
     if editable {
         let hit = Rect::from_min_max(
@@ -684,16 +676,14 @@ fn fader_and_meter(
             out.stopped = true;
         }
     }
-    // Brushed metallic fader cap derived from active theme tokens for consistent contrast
-    let cap_top = tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.34);
-    let cap_bot = tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.16);
-    let cap_edge = tokens.text_muted.gamma_multiply(0.65);
-    let groove_dark = tokens.canvas_bg.gamma_multiply(0.75);
-    let groove_hi = tokens.text_primary.gamma_multiply(0.18);
+    // Brushed metallic light-graphite fader cap (no busy ladder ridges, clean center line)
+    let cap_top = tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.42);
+    let cap_bot = tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.26);
+    let cap_edge = tokens.text_primary.gamma_multiply(0.32);
     g.rect_filled(
         cap.translate(vec2(1.0, 2.0)),
         3.0,
-        Color32::from_black_alpha(145),
+        Color32::from_black_alpha(150),
     );
     g.rect_filled(cap, 3.0, cap_bot);
     g.rect_filled(
@@ -715,29 +705,13 @@ fn fader_and_meter(
         Stroke::new(1.0, cap_edge),
         StrokeKind::Inside,
     );
-    for dy in [-6.5f32, -3.5, 4.0, 7.0] {
-        g.line_segment(
-            [
-                pos2(cap.left() + 2.5, cap_y + dy),
-                pos2(cap.right() - 2.5, cap_y + dy),
-            ],
-            Stroke::new(0.8, groove_dark),
-        );
-        g.line_segment(
-            [
-                pos2(cap.left() + 2.5, cap_y + dy + 1.0),
-                pos2(cap.right() - 2.5, cap_y + dy + 1.0),
-            ],
-            Stroke::new(0.6, groove_hi),
-        );
-    }
     // Crisp high-visibility center indicator line
     g.line_segment(
         [
             pos2(cap.left() + 1.0, cap_y),
             pos2(cap.right() - 1.0, cap_y),
         ],
-        Stroke::new(1.6, tokens.text_primary),
+        Stroke::new(1.8, tokens.text_primary),
     );
     out
 }
@@ -1239,9 +1213,9 @@ fn insert_slot(
     let missing = fx.hosted != 0 && crate::hosted_plugins::missing(fx.hosted);
     let bg = insert_fill(off, missing);
     let stroke = if off {
-        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c))
+        Stroke::new(1.0, crate::theme::BORDER)
     } else {
-        Stroke::new(1.0, Color32::from_rgb(0x1a, 0x56, 0xa0))
+        Stroke::new(1.0, crate::theme::highlight().gamma_multiply(0.75))
     };
 
     g.rect_filled(r, CornerRadius::same(4), bg);
@@ -1894,16 +1868,36 @@ pub fn channel_strip(
     };
     if !vca_strip && r.show_slots {
         let setting_rect = row(r.setting, 16.0);
-        slot(g, setting_rect, tr("Setting"), SLOT_GRAY, TEXT);
         if strip_latency_samples > 0 {
             let ms = strip_latency_samples as f32 / 48.0;
+            let lat_text = format!("{ms:.1}ms");
+            let font_lat = FontId::proportional(8.5);
+            let font_set = FontId::proportional(10.0);
+            slot(g, setting_rect, "", SLOT_GRAY, TEXT);
+            let lat_w = g
+                .layout_no_wrap(lat_text.clone(), font_lat.clone(), Color32::WHITE)
+                .size()
+                .x
+                + 4.0;
+            let left_w = (setting_rect.width() - lat_w - 6.0).max(0.0);
+            if left_w >= 14.0 {
+                g.text(
+                    pos2(setting_rect.left() + 4.0, setting_rect.center().y),
+                    Align2::LEFT_CENTER,
+                    elide(g, tr("Setting"), &font_set, left_w),
+                    font_set,
+                    TEXT,
+                );
+            }
             g.text(
                 pos2(setting_rect.right() - 4.0, setting_rect.center().y),
                 Align2::RIGHT_CENTER,
-                format!("{ms:.1}ms"),
-                FontId::proportional(9.0),
-                Color32::from_rgb(0x4c, 0xc9, 0xf0),
+                lat_text,
+                font_lat,
+                crate::theme::highlight(),
             );
+        } else {
+            slot(g, setting_rect, tr("Setting"), SLOT_GRAY, TEXT);
         }
         setting_menu(ui, setting_rect, p, v, key, id(ns, (key, "setting")));
         let is_inst_track = matches!(kind, Some(TrackKind::Instrument | TrackKind::Drummer));
@@ -2041,11 +2035,16 @@ pub fn channel_strip(
                     pos2((input_r.right() - 16.0).max(input_r.left()), input_r.top()),
                     input_r.max,
                 );
-                let label_font = FontId::proportional(10.5);
+                let label_font = FontId::proportional(10.0);
+                let pad_w = if is_populated && (hov || bypassed) {
+                    30.0
+                } else {
+                    8.0
+                };
                 g.text(
                     input_r.center(),
                     Align2::CENTER_CENTER,
-                    elide(g, label, &label_font, (input_r.width() - 32.0).max(0.0)),
+                    elide(g, label, &label_font, (input_r.width() - pad_w).max(0.0)),
                     label_font,
                     fg,
                 );
@@ -2461,7 +2460,7 @@ pub fn channel_strip(
     }
 
     // Fader + scale + meter.
-    let name_h = 22.0;
+    let name_h = 30.0;
     let min_fader_top = r.fader_top;
     let max_fader_bottom = strip.bottom() - 26.0 - name_h;
     let fader_bottom = max_fader_bottom.max(min_fader_top + MIN_FADER_H);
@@ -2547,52 +2546,49 @@ pub fn channel_strip(
         }
     }
 
-    // Name: full-width colored track name plate at bottom of channel strip.
+    // Name: taller full-width colored track name plate with 2-line wrapped centered text.
     let name_r = Rect::from_min_max(pos2(strip.left(), strip.bottom() - name_h), strip.max);
-    let font = FontId::proportional(11.0);
-    let shown = elide(g, &name, &font, name_r.width() - 6.0);
+    let font = FontId::proportional(10.0);
     let corner = egui::CornerRadius {
         nw: 0,
         ne: 0,
-        sw: 4,
-        se: 4,
+        sw: 3,
+        se: 3,
     };
-    match name_style {
-        NameStyle::Coloured => {
-            let plate = color.lerp_to_gamma(tokens.canvas_bg, 0.24);
-            g.rect_filled(name_r, corner, plate);
-            g.line_segment(
-                [name_r.left_top(), name_r.right_top()],
-                Stroke::new(1.5, color.lerp_to_gamma(tokens.text_primary, 0.22)),
-            );
-            g.text(
-                name_r.center(),
-                Align2::CENTER_CENTER,
-                shown,
-                font,
-                tokens.text_primary,
-            );
-        }
-        NameStyle::Plain => {
-            g.rect_filled(name_r, corner, tokens.chrome_bg);
-            g.line_segment(
-                [name_r.left_top(), name_r.right_top()],
-                Stroke::new(1.0, tokens.text_muted.gamma_multiply(0.25)),
-            );
-            g.text(
-                name_r.center(),
-                Align2::CENTER_CENTER,
-                shown,
-                font,
-                tokens.text_primary,
-            );
-        }
-    }
+    let (plate_fill, plate_edge, text_col) = match name_style {
+        NameStyle::Coloured => (
+            color.lerp_to_gamma(tokens.canvas_bg, 0.22),
+            color.lerp_to_gamma(tokens.text_primary, 0.22),
+            tokens.text_primary,
+        ),
+        NameStyle::Plain => (
+            tokens.chrome_bg,
+            tokens.text_muted.gamma_multiply(0.25),
+            tokens.text_primary,
+        ),
+    };
+    g.rect_filled(name_r, corner, plate_fill);
+    g.line_segment(
+        [name_r.left_top(), name_r.right_top()],
+        Stroke::new(1.2, plate_edge),
+    );
+    let mut job = egui::text::LayoutJob::simple(name.clone(), font, text_col, name_r.width() - 6.0);
+    job.halign = egui::Align::Center;
+    job.wrap = egui::text::TextWrapping {
+        max_width: (name_r.width() - 6.0).max(10.0),
+        max_rows: 2,
+        break_anywhere: false,
+        overflow_character: Some('…'),
+    };
+    let galley = g.layout_job(job);
+    let text_pos = pos2(name_r.center().x, name_r.center().y - galley.size().y * 0.5);
+    g.with_clip_rect(name_r)
+        .galley(text_pos, galley, text_col);
     if key == StripKey::StereoOut && name_style == NameStyle::Coloured {
         g.rect_stroke(
             strip,
             2.0,
-            Stroke::new(1.5, Color32::from_rgb(0xb8, 0x3c, 0xc8)),
+            Stroke::new(1.0, tokens.accent_highlight.gamma_multiply(0.55)),
             StrokeKind::Inside,
         );
     }
@@ -2823,12 +2819,25 @@ fn input_slot(
     use crate::audio_rec::input_label;
     use prowave_engine::InputSource;
     let source = p.tracks[i].input;
-    slot(g, r, &input_label(source), SLOT_GRAY, TEXT);
-    // One ring for a mono input, two for a stereo pair.
-    let ring = pos2(r.left() + 8.0, r.center().y);
+    slot(g, r, "", SLOT_GRAY, TEXT);
+    // One ring for a mono input, two for a stereo pair; keep label strictly right of the rings.
+    let stereo = matches!(source, InputSource::Stereo(_));
+    let ring = pos2(r.left() + 9.0, r.center().y);
     g.circle_stroke(ring, 3.5, stroke(TEXT));
-    if matches!(source, InputSource::Stereo(_)) {
-        g.circle_stroke(ring + vec2(3.0, 0.0), 3.5, stroke(TEXT));
+    if stereo {
+        g.circle_stroke(ring + vec2(3.5, 0.0), 3.5, stroke(TEXT));
+    }
+    let text_left = r.left() + if stereo { 20.0 } else { 16.0 };
+    let text_r = Rect::from_min_max(pos2(text_left, r.top()), pos2(r.right() - 3.0, r.bottom()));
+    if text_r.width() > 6.0 {
+        let font = FontId::proportional(10.0);
+        g.text(
+            text_r.center(),
+            Align2::CENTER_CENTER,
+            elide(g, &input_label(source), &font, text_r.width()),
+            font,
+            TEXT,
+        );
     }
     let resp = ui.interact(r, id, Sense::click());
     if resp.clicked() {
@@ -3425,7 +3434,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
     // Which strips, in order.
     let keys = strip_keys(p, v);
 
-    let strip_w = if v.wide { 82.0 } else { 66.0 };
+    let strip_w = if v.wide { 92.0 } else { 78.0 };
     let total_w = keys.len() as f32 * (strip_w + GAP);
     if ui
         .input(|i| i.pointer.hover_pos())
@@ -3473,6 +3482,9 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
     }
     label_at(r.pan, 24.0, tr("Pan"));
     label_at(r.db, 14.0, "dB");
+    let strip_bottom = body.bottom() - 2.0;
+    label_at(strip_bottom - 30.0 - 22.0, 16.0, tr("Mute / Solo"));
+    label_at(strip_bottom - 30.0, 30.0, tr("Name"));
 
     let gs = ui.painter_at(strips_area);
     for (n, key) in keys.iter().enumerate() {
