@@ -23,7 +23,7 @@ fn value_before(pts: &[AutoPoint], beat: f64) -> Option<f32> {
     if b.beat <= a.beat {
         return Some(a.value);
     }
-    let t = prowave_engine::curve_shape(((beat - a.beat) / (b.beat - a.beat)) as f32, a.curve);
+    let t = a.shape(((beat - a.beat) / (b.beat - a.beat)) as f32);
     Some(a.value + (b.value - a.value) * t)
 }
 

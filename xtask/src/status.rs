@@ -122,6 +122,9 @@ fn phase_name(heading: &str) -> String {
             if matches!(n, "1" | "2" | "3" | "4") {
                 return format!("Phase {n}");
             }
+            if n == "D" {
+                return "Dōri Exclusive".to_string();
+            }
         }
     }
     let text = heading.trim_start_matches("### Phase ");

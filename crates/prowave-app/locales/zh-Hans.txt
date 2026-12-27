@@ -1983,3 +1983,4 @@ Custom: = 自定义：
 Midnight Slate = 午夜石板
 Forest Moss = 森林苔藓
 Plum Dusk = 梅暮色
+Shift-drag a diamond for two curve handles = 按住Shift拖动菱形可显示两个曲线控制柄

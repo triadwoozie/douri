@@ -1983,3 +1983,4 @@ Custom: = Benutzerdefiniert:
 Midnight Slate = Mitternachtsschiefer
 Forest Moss = Waldmoos
 Plum Dusk = Pflaumendämmerung
+Shift-drag a diamond for two curve handles = Umschalttaste + Ziehen an einer Raute für zwei Kurvengriffe

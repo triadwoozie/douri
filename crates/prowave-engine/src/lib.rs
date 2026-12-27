@@ -192,7 +192,7 @@ pub use crate::prerender::{
     PROCESS_BUFFER_SMALL,
 };
 pub use crate::routing::{
-    curve_shape, lane_value, send_gain, AutoLane, AutoPoint, AutoTarget, Route, SendSpec,
+    curve_shape, lane_value, send_gain, AutoLane, AutoPoint, AutoTarget, Handles, Route, SendSpec,
     MAX_AUTO_POINTS, MAX_BUSES, MAX_SENDS,
 };
 pub use crate::soundfont::{

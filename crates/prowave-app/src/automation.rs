@@ -22,6 +22,8 @@ enum Drag {
     Point(usize),
     /// The handle in the middle of the stretch that starts at a point (it bends it).
     Curve(usize),
+    /// One of the two Bezier handles of the stretch that starts at a point.
+    Handle(usize, u8),
 }
 
 /// The editor window's state.
@@ -456,7 +458,11 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
             p.tracks[ti].auto.shown = target;
             canvas(ui, p, &mut s.mixer.auto_editor, ti, target);
             let n = p.tracks[ti].auto.lane(target).len();
-            ui.label(trf("{} points", &[&n]));
+            ui.horizontal(|ui| {
+                ui.label(trf("{} points", &[&n]));
+                ui.separator();
+                ui.weak(tr("Shift-drag a diamond for two curve handles"));
+            });
         });
     if !open {
         s.mixer.auto_editor.track = None;
@@ -521,7 +527,7 @@ fn canvas(ui: &mut Ui, p: &mut Project, ed: &mut AutoEditor, ti: usize, target: 
     // Where the handle that bends the stretch after point `i` is.
     let handle_pos = |i: usize| {
         let (a, b) = (points[i], points[i + 1]);
-        let v = a.value + (b.value - a.value) * curve_shape(0.5, a.curve);
+        let v = a.value + (b.value - a.value) * a.shape(0.5);
         to_pos((a.beat + b.beat) / 2.0, v)
     };
     if !points.is_empty() {
@@ -530,10 +536,10 @@ fn canvas(ui: &mut Ui, p: &mut Project, ed: &mut AutoEditor, ti: usize, target: 
         for (i, a) in points.iter().enumerate() {
             line.push(to_pos(a.beat, a.value));
             if let Some(b) = points.get(i + 1) {
-                if a.curve != 0.0 {
+                if a.curve != 0.0 || a.handles.is_some() {
                     for k in 1..16 {
                         let t = k as f32 / 16.0;
-                        let v = a.value + (b.value - a.value) * curve_shape(t, a.curve);
+                        let v = a.value + (b.value - a.value) * a.shape(t);
                         line.push(to_pos(a.beat + (b.beat - a.beat) * t as f64, v));
                     }
                 }
@@ -544,6 +550,21 @@ fn canvas(ui: &mut Ui, p: &mut Project, ed: &mut AutoEditor, ti: usize, target: 
         g.add(Shape::line(line, Stroke::new(1.6, colour)));
         for i in 0..points.len().saturating_sub(1) {
             if points[i].value == points[i + 1].value {
+                continue;
+            }
+            if points[i].handles.is_some() {
+                let held = match ed.drag {
+                    Some(Drag::Handle(j, w)) if j == i => Some(w),
+                    _ => None,
+                };
+                crate::automation_bezier::draw(
+                    &g,
+                    &points[i],
+                    &points[i + 1],
+                    &to_pos,
+                    colour,
+                    held,
+                );
                 continue;
             }
             let c = handle_pos(i);
@@ -616,15 +637,45 @@ fn canvas(ui: &mut Ui, p: &mut Project, ed: &mut AutoEditor, ti: usize, target: 
     };
     let near_handle = |pos: egui::Pos2| {
         (0..points.len().saturating_sub(1)).find(|i| {
-            points[*i].value != points[*i + 1].value && handle_pos(*i).distance(pos) <= GRAB
+            points[*i].handles.is_none()
+                && points[*i].value != points[*i + 1].value
+                && handle_pos(*i).distance(pos) <= GRAB
         })
     };
+    let near_bezier = |pos: egui::Pos2| {
+        (0..points.len().saturating_sub(1)).find_map(|i| {
+            (points[i].value != points[i + 1].value)
+                .then(|| {
+                    crate::automation_bezier::near(
+                        &points[i],
+                        &points[i + 1],
+                        &to_pos,
+                        pos,
+                        GRAB,
+                    )
+                    .map(|w| (i, w))
+                })
+                .flatten()
+        })
+    };
+    let shift = ui.input(|i| i.modifiers.shift);
     if resp.drag_started() {
         ed.drag = resp.interact_pointer_pos().and_then(|pos| {
-            if let Some(i) = near_point(pos) {
+            if let Some((i, w)) = near_bezier(pos) {
+                Some(Drag::Handle(i, w))
+            } else if let Some(i) = near_point(pos) {
                 Some(Drag::Point(i))
             } else if let Some(i) = near_handle(pos) {
-                Some(Drag::Curve(i))
+                if shift {
+                    // Shift-drag gives the stretch two Bezier handles starting from its bend.
+                    let lane = p.tracks[ti].auto.lane_mut(target);
+                    if i < lane.len() {
+                        lane[i].handles = Some(crate::automation_bezier::from_bend(&lane[i]));
+                    }
+                    Some(Drag::Handle(i, 0))
+                } else {
+                    Some(Drag::Curve(i))
+                }
             } else {
                 // Dragging from empty space adds a point and moves it.
                 let (b, v) = beat_value_at(rect, from, span, target, pos);
@@ -655,6 +706,10 @@ fn canvas(ui: &mut Ui, p: &mut Project, ed: &mut AutoEditor, ti: usize, target: 
                     lane[i].curve = curve_from_fraction((v - a.value) / (c.value - a.value));
                 }
             }
+            Drag::Handle(i, w) if i + 1 < lane.len() => {
+                let c = lane[i + 1];
+                crate::automation_bezier::move_to(&mut lane[i], &c, w, b, v);
+            }
             _ => {}
         }
     }
@@ -663,7 +718,8 @@ fn canvas(ui: &mut Ui, p: &mut Project, ed: &mut AutoEditor, ti: usize, target: 
     }
     if resp.clicked() {
         if let Some(pos) = resp.interact_pointer_pos() {
-            if near_point(pos).is_none() && near_handle(pos).is_none() {
+            if near_bezier(pos).is_none() && near_point(pos).is_none() && near_handle(pos).is_none()
+            {
                 let (b, v) = beat_value_at(rect, from, span, target, pos);
                 p.tracks[ti].auto.set_point(target, b, v);
             }
@@ -672,7 +728,11 @@ fn canvas(ui: &mut Ui, p: &mut Project, ed: &mut AutoEditor, ti: usize, target: 
     if resp.secondary_clicked() || resp.double_clicked() {
         if let Some(pos) = resp.interact_pointer_pos() {
             let lane = p.tracks[ti].auto.lane_mut(target);
-            if let Some(i) = near_point(pos) {
+            if let Some((i, _)) = near_bezier(pos) {
+                if i < lane.len() {
+                    lane[i].handles = None;
+                }
+            } else if let Some(i) = near_point(pos) {
                 if i < lane.len() {
                     lane.remove(i);
                 }

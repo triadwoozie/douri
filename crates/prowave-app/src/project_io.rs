@@ -497,6 +497,7 @@ fn points_from_doc(
             } else {
                 0.0
             },
+            handles: None,
         })
         .collect();
     v.sort_by(|a, b| a.beat.total_cmp(&b.beat));
@@ -3264,7 +3265,8 @@ pub(crate) mod tests {
                 crate::model::AutoPoint {
                     beat: 1.0,
                     value: 6.0,
-                    curve: 1.0
+                    curve: 1.0,
+                    handles: None,
                 },
                 crate::model::AutoPoint::new(2.0, -60.0)
             ]

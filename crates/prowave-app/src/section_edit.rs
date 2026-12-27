@@ -398,7 +398,12 @@ fn move_automation(a: &mut crate::automation::Automation, edit: SectionEdit, l: 
             continue;
         };
         let (cl, cr) = (curve_at(pts, l), curve_at(pts, r));
-        let at = |beat, value, curve| AutoPoint { beat, value, curve };
+        let at = |beat, value, curve| AutoPoint {
+            beat,
+            value,
+            curve,
+            handles: None,
+        };
         let mut out: Vec<AutoPoint> = pts.iter().copied().filter(|p| p.beat < l - EPS).collect();
         match edit {
             SectionEdit::Cut => {
@@ -504,6 +509,7 @@ mod tests {
             beat,
             value,
             curve: 0.0,
+            handles: None,
         }
     }
 

@@ -736,6 +736,7 @@ fn import_automation(track: &mut Track, from: &native::Track) {
                     .iter()
                     .find(|c| c.0 == pos)
                     .map_or(0.0, |c| f32::from(c.1) / 99.0),
+                handles: None,
             })
             .collect();
         track.auto.mode = AutoMode::Read;

@@ -20,6 +20,7 @@ mod audio_follow;
 mod audio_prefs;
 mod audio_rec;
 mod automation;
+pub mod automation_bezier;
 mod automation_ui;
 mod autosave;
 mod bass808_ui;

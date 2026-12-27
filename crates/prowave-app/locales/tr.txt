@@ -1970,3 +1970,4 @@ Custom: = Özel:
 Midnight Slate = Gece Kayrak
 Forest Moss = Orman Yosunu
 Plum Dusk = Erik Alacakaranlığı
+Shift-drag a diamond for two curve handles = İki eğri tutamacı için elması Shift ile sürükleyin
