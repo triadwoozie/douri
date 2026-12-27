@@ -78,7 +78,7 @@ Build a lightweight digital audio workstation in Rust with a lock-free audio eng
 - [x] **Windows Startup Deadlock Fix (`#5`):** Avoid `InnerSize` + `Maximized` Win32 message-loop deadlock on chooser-to-DAW transition.
 - [x] **Lantern MIDI Monitor (`Window > Lantern`):** Lists ports and their track and clock routing, shows the tempo and steadiness of MIDI Clock in both directions, and logs MIDI messages by name. The log can be paused, and outputs support Send Test Note and All Notes Off. Sending arbitrary messages and saving the log are not supported.
 - [x] **Playback Redraw Throttling (`perf/redraw-rate`):** Caps active playback and meter repaints to ~30 Hz (~15 Hz on software OpenGL) while keeping pointer and keyboard input immediate.
-- [ ] **Audio & Pattern Split / Join:** Sample-accurate split, join, and trim tools for audio, Pattern, Drummer, and take-folder regions (matching MIDI region parity).
+- [x] **Audio & Pattern Split / Join:** Sample-accurate split, join, and trim tools for audio, Pattern, Drummer, and take-folder regions (matching MIDI region parity).
 - [x] **Complete Control Bar & Menu Parity:** Pre-fader metering (`Mix > Pre-Fader Metering`, real post-FX/pre-fader engine peaks) and low-latency mode (`Record > Low Latency Mode`), plus `Enter Full Screen` and `Bring All to Front`.
 - [~] **Native Plugin Windows & Sandboxing:** Out-of-process Unix scanning/hosting, X11/XWayland child windows, Windows (`HWND`) native editor windows, persistent `plugin-cache.json` with failed-plugin tracking, and Obsidian A/B + Studio Matte fallback controls shipped; native Wayland-only surfaces and Windows out-of-process sandboxing remain pending.
 

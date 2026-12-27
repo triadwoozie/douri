@@ -2164,8 +2164,6 @@ impl Project {
         let (start, end) = (self.region_start_beats(r), self.region_end_beats(r));
         at > start + 1e-6
             && at < end - 1e-6
-            && r.folder.is_none()
-            && r.generated.is_none()
             && !r.params.reverse
             && !r.params.locked
     }
@@ -2253,6 +2251,83 @@ impl Project {
             right.params.fade_in = 0.0;
             right.params.crossfade = false;
             right.params.offset_secs = r.params.offset_secs + secs;
+        }
+        if r.generated.is_some() {
+            // Convert cut Pattern/Drummer halves into editable MIDI regions keeping all sliced
+            // notes and controllers at their exact positions.
+            left.generated = None;
+            right.generated = None;
+        }
+        if let Some(folder) = &r.folder {
+            let right_len = (folder.len - rel).max(0.0);
+            let mut left_takes = Vec::with_capacity(folder.takes.len());
+            let mut right_takes = Vec::with_capacity(folder.takes.len());
+            for t in &folder.takes {
+                left_takes.push(Take {
+                    notes: t
+                        .notes
+                        .iter()
+                        .filter(|n| n.start < rel)
+                        .map(|n| Note {
+                            len: n.len.min(rel - n.start),
+                            ..*n
+                        })
+                        .collect(),
+                    controls: t.controls.iter().filter(|c| c.start < rel).copied().collect(),
+                    audio: Vec::new(),
+                });
+                right_takes.push(Take {
+                    notes: t
+                        .notes
+                        .iter()
+                        .filter(|n| n.start >= rel)
+                        .map(|n| Note {
+                            start: n.start - rel,
+                            ..*n
+                        })
+                        .collect(),
+                    controls: t
+                        .controls
+                        .iter()
+                        .filter(|c| c.start >= rel)
+                        .map(|c| Control {
+                            start: c.start - rel,
+                            ..*c
+                        })
+                        .collect(),
+                    audio: Vec::new(),
+                });
+            }
+            let mut left_comp = Vec::new();
+            let mut right_comp = Vec::new();
+            for seg in &folder.comp {
+                if seg.start < rel {
+                    left_comp.push(CompSegment {
+                        start: seg.start,
+                        end: seg.end.min(rel),
+                        take: seg.take,
+                    });
+                }
+                if seg.end > rel {
+                    right_comp.push(CompSegment {
+                        start: (seg.start - rel).max(0.0),
+                        end: (seg.end - rel).min(right_len),
+                        take: seg.take,
+                    });
+                }
+            }
+            left.folder = Some(TakeFolder {
+                takes: left_takes,
+                comp: left_comp,
+                len: rel,
+                open: folder.open,
+            });
+            right.folder = Some(TakeFolder {
+                takes: right_takes,
+                comp: right_comp,
+                len: right_len,
+                open: folder.open,
+            });
         }
         left.params.loop_beats = 0.0;
         let regions = &mut self.tracks[ti].regions;
