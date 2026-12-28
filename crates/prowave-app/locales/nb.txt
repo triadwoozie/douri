@@ -1986,3 +1986,7 @@ Plum Dusk = Plommeskumring
 Shift-drag a diamond for two curve handles = Shift-dra en rombe for to kurvehåndtak
 MPE Input = MPE-inngang
 Mute / Solo = Demp / Solo
+Soft Pedal (CC67) — click to toggle = Soft-pedal (CC67) — klikk for å veksle
+Sostenuto Pedal (CC66) — click to toggle = Sostenuto-pedal (CC66) — klikk for å veksle
+Sustain Pedal (CC64) — click to toggle = Sustain-pedal (CC64) — klikk for å veksle
+Sost. = Sost.

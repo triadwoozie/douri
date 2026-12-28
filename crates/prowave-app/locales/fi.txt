@@ -1986,3 +1986,7 @@ Plum Dusk = Luumuhämärä
 Shift-drag a diamond for two curve handles = Vaihto + vedä vinoneliötä saadaksesi kaksi käyräkahvaa
 MPE Input = MPE-tulo
 Mute / Solo = Vaim. / Solo
+Soft Pedal (CC67) — click to toggle = Pehmeä pedaali (CC67) — vaihda napsauttamalla
+Sostenuto Pedal (CC66) — click to toggle = Sostenuto-pedaali (CC66) — vaihda napsauttamalla
+Sustain Pedal (CC64) — click to toggle = Sustain-pedaali (CC64) — vaihda napsauttamalla
+Sost. = Sost.

@@ -1986,3 +1986,7 @@ Plum Dusk = プラムダスク
 Shift-drag a diamond for two curve handles = ひし形をShift+ドラッグで2つのカーブハンドルを表示
 MPE Input = MPE入力
 Mute / Solo = ミュート / ソロ
+Soft Pedal (CC67) — click to toggle = ソフトペダル (CC67) — クリックで切替
+Sostenuto Pedal (CC66) — click to toggle = ソステヌートペダル (CC66) — クリックで切替
+Sustain Pedal (CC64) — click to toggle = サステインペダル (CC64) — クリックで切替
+Sost. = ソスト

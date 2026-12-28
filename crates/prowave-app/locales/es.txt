@@ -1986,3 +1986,7 @@ Plum Dusk = Ciruela crepuscular
 Shift-drag a diamond for two curve handles = Mayús + arrastrar un rombo para dos tiradores de curva
 MPE Input = Entrada MPE
 Mute / Solo = Silencio / Solo
+Soft Pedal (CC67) — click to toggle = Pedal suave (CC67) — clic para alternar
+Sostenuto Pedal (CC66) — click to toggle = Pedal sostenuto (CC66) — clic para alternar
+Sustain Pedal (CC64) — click to toggle = Pedal sustain (CC64) — clic para alternar
+Sost. = Sost.

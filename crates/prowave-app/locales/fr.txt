@@ -1986,3 +1986,7 @@ Plum Dusk = Prune du crépuscule
 Shift-drag a diamond for two curve handles = Maj + glisser un losange pour deux poignées de courbe
 MPE Input = Entrée MPE
 Mute / Solo = Muet / Solo
+Soft Pedal (CC67) — click to toggle = Pédale douce (CC67) — cliquer pour basculer
+Sostenuto Pedal (CC66) — click to toggle = Pédale tonale (CC66) — cliquer pour basculer
+Sustain Pedal (CC64) — click to toggle = Pédale de sustain (CC64) — cliquer pour basculer
+Sost. = Sost.

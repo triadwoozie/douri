@@ -1986,3 +1986,7 @@ Plum Dusk = प्लम डस्क
 Shift-drag a diamond for two curve handles = दो कर्व हैंडल के लिए डायमंड पर शिफ्ट-ड्रैग करें
 MPE Input = MPE इनपुट
 Mute / Solo = म्यूट / सोलो
+Soft Pedal (CC67) — click to toggle = सॉफ्ट पेडल (CC67) — टॉगल करने के लिए क्लिक करें
+Sostenuto Pedal (CC66) — click to toggle = सोस्टेनुटो पेडल (CC66) — टॉगल करने के लिए क्लिक करें
+Sustain Pedal (CC64) — click to toggle = सस्टेन पेडल (CC64) — टॉगल करने के लिए क्लिक करें
+Sost. = सोस्ट.

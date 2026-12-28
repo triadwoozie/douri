@@ -194,14 +194,15 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
     let pedals = s.studio_pedals;
     let editor = &mut s.studio_editor;
     let Some(owner) = editor.owner else { return };
-    let Some(track) = project
+    let Some(track_idx) = project
         .tracks
-        .iter_mut()
-        .find(|t| t.live_cells.id() == owner)
+        .iter()
+        .position(|t| t.live_cells.id() == owner)
     else {
         *editor = Editor::default();
         return;
     };
+    let track = &mut project.tracks[track_idx];
     let Some((kind, doc)) = kind(track).zip(track.studio_inst.as_mut()) else {
         *editor = Editor::default();
         return;
@@ -312,7 +313,15 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
             if kind == Kind::Alchemist {
                 alchemist(ui, editor, doc);
             } else if kind == Kind::PhysicalPiano {
-                physical_piano(ui, doc, pedals, editor.capture_details);
+                if let Some((cc, val)) =
+                    physical_piano(ui, doc, pedals, editor.capture_details)
+                {
+                    s.audition.push(crate::piano_roll::Audition::Control {
+                        track: track_idx.min(usize::from(u16::MAX)) as u16,
+                        number: cc,
+                        value: u16::from(val),
+                    });
+                }
             } else if kind == Kind::Ensemble {
                 ensemble_synth(ui, doc);
             } else if kind.accepts_sample_map()
@@ -1030,7 +1039,7 @@ fn physical_piano(
     doc: &mut StudioInstrumentDoc,
     pedals: [u8; 3],
     capture_details: bool,
-) {
+) -> Option<(u8, u8)> {
     let kind = Kind::PhysicalPiano;
     let mode_id = ui.scope_id().with("physical-piano-details");
     let mut details: bool = ui
@@ -1076,8 +1085,9 @@ fn physical_piano(
     ui.add_space(4.0);
     if details {
         physical_details(ui, doc);
+        None
     } else {
-        physical_main(ui, doc, pedals);
+        physical_main(ui, doc, pedals)
     }
 }
 
@@ -1155,9 +1165,14 @@ fn ensemble_synth(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
     });
 }
 
-fn physical_main(ui: &mut Ui, doc: &mut StudioInstrumentDoc, pedals: [u8; 3]) {
+fn physical_main(
+    ui: &mut Ui,
+    doc: &mut StudioInstrumentDoc,
+    pedals: [u8; 3],
+) -> Option<(u8, u8)> {
+    let mut toggled = None;
     section(ui, tr("Piano"), |ui| {
-        physical_silhouette(ui, doc, pedals);
+        toggled = physical_silhouette(ui, doc, pedals);
     });
     ui.add_space(4.0);
     if ui.available_width() >= 680.0 {
@@ -1172,6 +1187,7 @@ fn physical_main(ui: &mut Ui, doc: &mut StudioInstrumentDoc, pedals: [u8; 3]) {
     }
     ui.add_space(4.0);
     physical_body_and_room(ui, doc);
+    toggled
 }
 
 fn physical_body_and_room(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
@@ -1448,7 +1464,11 @@ fn piano_fader(
     }
 }
 
-fn physical_silhouette(ui: &mut Ui, doc: &mut StudioInstrumentDoc, pedals: [u8; 3]) {
+fn physical_silhouette(
+    ui: &mut Ui,
+    doc: &mut StudioInstrumentDoc,
+    pedals: [u8; 3],
+) -> Option<(u8, u8)> {
     let kind = Kind::PhysicalPiano;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 156.0), Sense::hover());
     let painter = ui.painter().clone();
@@ -1637,24 +1657,71 @@ fn physical_silhouette(ui: &mut Ui, doc: &mut StudioInstrumentDoc, pedals: [u8; 
         }
     }
 
-    // Three pedals below the case: soft, sostenuto, sustain. They light while their CC
-    // (67, 66, 64) is held.
+    // Three interactive pedals below the case: soft (CC67), sostenuto (CC66), sustain (CC64).
+    // They light while their CC is held and can be clicked directly to toggle the live engine CC.
     let soft = pedals[2] >= 64;
     let sost = pedals[1] >= 64;
     let sustain = pedals[0] >= 64;
-    for (i, (lit, name)) in [(soft, "Soft"), (sost, "Sost."), (sustain, "Sustain")]
-        .into_iter()
-        .enumerate()
+    let mut toggled = None;
+    for (i, (lit, name, cc, tip)) in [
+        (
+            soft,
+            tr("Soft"),
+            67u8,
+            tr("Soft Pedal (CC67) — click to toggle"),
+        ),
+        (
+            sost,
+            tr("Sost."),
+            66u8,
+            tr("Sostenuto Pedal (CC66) — click to toggle"),
+        ),
+        (
+            sustain,
+            tr("Sustain"),
+            64u8,
+            tr("Sustain Pedal (CC64) — click to toggle"),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
     {
         let x = 0.43 + i as f32 * 0.055;
         let pedal_rect = Rect::from_min_max(p(x, 0.885), p(x + 0.038, 0.925));
-        let color = if lit { theme::accent() } else { theme::BORDER };
+        let hit = pedal_rect.expand2(vec2(3.0, 5.0));
+        let resp = ui
+            .interact(
+                hit,
+                ui.scope_id().with(("physical-pedal", cc)),
+                Sense::click(),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(tip);
+        if resp.clicked() {
+            toggled = Some((cc, if lit { 0 } else { 127 }));
+        }
+        let color = if lit {
+            theme::accent()
+        } else if resp.hovered() {
+            theme::CARD_HOVER
+        } else {
+            theme::BORDER
+        };
         painter.rect_filled(pedal_rect, 2.0, color);
-        painter.rect_stroke(pedal_rect, 2.0, theme::BORDER_STROKE, StrokeKind::Inside);
+        painter.rect_stroke(
+            pedal_rect,
+            2.0,
+            if lit || resp.hovered() {
+                Stroke::new(1.0, theme::highlight())
+            } else {
+                theme::BORDER_STROKE
+            },
+            StrokeKind::Inside,
+        );
         painter.text(
             pos2(pedal_rect.center().x, area.bottom() - 2.0),
             Align2::CENTER_BOTTOM,
-            tr(name),
+            name,
             FontId::proportional(7.5),
             if lit {
                 theme::accent()
@@ -1693,6 +1760,7 @@ fn physical_silhouette(ui: &mut Ui, doc: &mut StudioInstrumentDoc, pedals: [u8; 
         FontId::proportional(9.0),
         theme::accent(),
     );
+    toggled
 }
 
 fn modeled(ui: &mut Ui, doc: &mut StudioInstrumentDoc, kind: Kind) {

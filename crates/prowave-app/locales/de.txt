@@ -1986,3 +1986,7 @@ Plum Dusk = Pflaumendämmerung
 Shift-drag a diamond for two curve handles = Umschalttaste + Ziehen an einer Raute für zwei Kurvengriffe
 MPE Input = MPE-Eingang
 Mute / Solo = Mute / Solo
+Soft Pedal (CC67) — click to toggle = Soft-Pedal (CC67) — zum Umschalten klicken
+Sostenuto Pedal (CC66) — click to toggle = Sostenuto-Pedal (CC66) — zum Umschalten klicken
+Sustain Pedal (CC64) — click to toggle = Sustain-Pedal (CC64) — zum Umschalten klicken
+Sost. = Sost.

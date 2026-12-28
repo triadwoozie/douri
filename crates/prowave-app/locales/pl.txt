@@ -1986,3 +1986,7 @@ Plum Dusk = Śliwkowy zmierzch
 Shift-drag a diamond for two curve handles = Shift + przeciągnij romb, aby uzyskać dwa uchwyty krzywej
 MPE Input = Wejście MPE
 Mute / Solo = Mute / Solo
+Soft Pedal (CC67) — click to toggle = Pedał soft (CC67) — kliknij, aby przełączyć
+Sostenuto Pedal (CC66) — click to toggle = Pedał sostenuto (CC66) — kliknij, aby przełączyć
+Sustain Pedal (CC64) — click to toggle = Pedał sustain (CC64) — kliknij, aby przełączyć
+Sost. = Sost.

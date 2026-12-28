@@ -1986,3 +1986,7 @@ Plum Dusk = Plum Dusk
 Shift-drag a diamond for two curve handles = Shift-drag ng diyamante para sa dalawang hawakan ng kurba
 MPE Input = MPE Input
 Mute / Solo = Mute / Solo
+Soft Pedal (CC67) — click to toggle = Soft Pedal (CC67) — i-click para i-toggle
+Sostenuto Pedal (CC66) — click to toggle = Sostenuto Pedal (CC66) — i-click para i-toggle
+Sustain Pedal (CC64) — click to toggle = Sustain Pedal (CC64) — i-click para i-toggle
+Sost. = Sost.

@@ -1986,3 +1986,7 @@ Plum Dusk = Slyvų prieblanda
 Shift-drag a diamond for two curve handles = Shift + vilkite rombą, kad gautumėte dvi kreivės rankenėles
 MPE Input = MPE įvestis
 Mute / Solo = Nut. / Solo
+Soft Pedal (CC67) — click to toggle = Švelnus pedalas (CC67) — spustelėkite, kad perjungtumėte
+Sostenuto Pedal (CC66) — click to toggle = Sostenuto pedalas (CC66) — spustelėkite, kad perjungtumėte
+Sustain Pedal (CC64) — click to toggle = Išlaikymo pedalas (CC64) — spustelėkite, kad perjungtumėte
+Sost. = Sost.

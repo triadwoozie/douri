@@ -1986,3 +1986,7 @@ Plum Dusk = Сливові сутінки
 Shift-drag a diamond for two curve handles = Shift + перетягніть ромб для двох маркерів кривої
 MPE Input = Вхід MPE
 Mute / Solo = Mute / Solo
+Soft Pedal (CC67) — click to toggle = Ліва педаль (CC67) — натисніть для перемикання
+Sostenuto Pedal (CC66) — click to toggle = Середня педаль (CC66) — натисніть для перемикання
+Sustain Pedal (CC64) — click to toggle = Педаль сустейну (CC64) — натисніть для перемикання
+Sost. = Сост.

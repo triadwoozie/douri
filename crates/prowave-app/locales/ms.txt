@@ -1975,3 +1975,7 @@ Plum Dusk = Senja Plum
 Shift-drag a diamond for two curve handles = Shift-seret rombus untuk dua pemegang lengkung
 MPE Input = Input MPE
 Mute / Solo = Bisu / Solo
+Soft Pedal (CC67) — click to toggle = Pedal Lembut (CC67) — klik untuk togol
+Sostenuto Pedal (CC66) — click to toggle = Pedal Sostenuto (CC66) — klik untuk togol
+Sustain Pedal (CC64) — click to toggle = Pedal Sustain (CC64) — klik untuk togol
+Sost. = Sost.
