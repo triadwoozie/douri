@@ -260,8 +260,8 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
     };
     let win_frame = if is_physical {
         egui::Frame::NONE
-            .fill(egui::Color32::from_rgb(0x14, 0x15, 0x17))
-            .stroke(Stroke::new(1.0, egui::Color32::from_rgb(0x2c, 0x2d, 0x31)))
+            .fill(egui::Color32::from_rgb(0x10, 0x16, 0x26))
+            .stroke(Stroke::new(1.0, egui::Color32::from_rgb(0x2c, 0x3b, 0x5c)))
             .corner_radius(egui::CornerRadius::same(8))
             .inner_margin(egui::Margin::same(10))
     } else if kind == Kind::Clav {
@@ -278,93 +278,43 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
         .open(&mut open)
         .frame(win_frame)
         .show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                let neutral_bg = if is_physical || kind == Kind::Clav {
-                    egui::Color32::from_rgb(0x24, 0x25, 0x28)
-                } else {
-                    theme::active_tokens().well_bg
-                };
-                let neutral_on = if is_physical {
-                    egui::Color32::from_rgb(0x52, 0x48, 0x31)
-                } else if kind == Kind::Clav {
-                    egui::Color32::from_rgb(0x5a, 0x3f, 0x22)
-                } else {
-                    theme::active_tokens().accent_tint
-                };
-                let neutral_stroke = if is_physical {
-                    egui::Color32::from_rgb(0xc8, 0xb0, 0x72)
-                } else if kind == Kind::Clav {
-                    egui::Color32::from_rgb(0xc8, 0x8d, 0x52)
-                } else {
-                    theme::active_tokens().accent_highlight
-                };
-                let neutral_text = if is_physical || kind == Kind::Clav {
-                    egui::Color32::from_rgb(0xe8, 0xe4, 0xd9)
-                } else {
-                    theme::active_tokens().text_primary
-                };
-                if ui
-                    .add(
-                        egui::Button::new(
-                            RichText::new(tr("Bypass"))
-                                .small()
-                                .color(if track.instrument_bypass {
-                                    neutral_text
-                                } else {
-                                    egui::Color32::from_rgb(0x9a, 0x98, 0x92)
-                                }),
-                        )
-                        .fill(if track.instrument_bypass {
-                            neutral_on
-                        } else {
-                            neutral_bg
-                        })
-                        .stroke(Stroke::new(
-                            1.0,
-                            if track.instrument_bypass {
-                                neutral_stroke
-                            } else {
-                                egui::Color32::from_rgb(0x3a, 0x3b, 0x3e)
-                            },
-                        )),
-                    )
-                    .clicked()
-                {
-                    track.instrument_bypass = !track.instrument_bypass;
-                }
-                if ui
-                    .add(
-                        egui::Button::new(RichText::new(tr("Reset")).small().color(neutral_text))
-                            .fill(neutral_bg)
-                            .stroke(Stroke::new(1.0, egui::Color32::from_rgb(0x3a, 0x3b, 0x3e))),
-                    )
-                    .clicked()
-                {
-                    doc.params.clear();
-                }
-                if kind == Kind::Alchemist {
+            // Physical Piano and Pickup Clav integrate Bypass & Reset directly inside
+            // their own hardware header bars instead of floating a stray row above.
+            if !is_physical && kind != Kind::Clav {
+                ui.horizontal_wrapped(|ui| {
                     if ui
-                        .add_enabled(
-                            editor.job.is_none(),
-                            egui::Button::new(tr("Import .logicx Patch…")),
-                        )
-                        .on_hover_text(tr(
-                            "Imports patch controls only; referenced samples are not copied.",
-                        ))
+                        .selectable_label(track.instrument_bypass, tr("Bypass"))
                         .clicked()
                     {
-                        if let Some(path) = rfd::FileDialog::new()
-                            .set_title(tr("Choose a .logicx project bundle"))
-                            .pick_folder()
+                        track.instrument_bypass = !track.instrument_bypass;
+                    }
+                    if ui.button(tr("Reset")).clicked() {
+                        doc.params.clear();
+                    }
+                    if kind == Kind::Alchemist {
+                        if ui
+                            .add_enabled(
+                                editor.job.is_none(),
+                                egui::Button::new(tr("Import .logicx Patch…")),
+                            )
+                            .on_hover_text(tr(
+                                "Imports patch controls only; referenced samples are not copied.",
+                            ))
+                            .clicked()
                         {
-                            editor.load(ctx, path);
+                            if let Some(path) = rfd::FileDialog::new()
+                                .set_title(tr("Choose a .logicx project bundle"))
+                                .pick_folder()
+                            {
+                                editor.load(ctx, path);
+                            }
+                        }
+                        if editor.job.is_some() {
+                            ui.spinner();
                         }
                     }
-                    if editor.job.is_some() {
-                        ui.spinner();
-                    }
-                }
-            });
+                });
+            }
             if kind == Kind::Alchemist && !editor.patches.is_empty() {
                 egui::ComboBox::from_id_salt("studio-patch-select")
                     .selected_text(tr("Choose a saved patch"))
@@ -386,9 +336,13 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
             if kind == Kind::Alchemist {
                 alchemist(ui, editor, doc);
             } else if kind == Kind::PhysicalPiano {
-                if let Some((cc, val)) =
-                    physical_piano(ui, doc, pedals, editor.capture_details)
-                {
+                if let Some((cc, val)) = physical_piano(
+                    ui,
+                    doc,
+                    pedals,
+                    editor.capture_details,
+                    &mut track.instrument_bypass,
+                ) {
                     s.audition.push(crate::piano_roll::Audition::Control {
                         track: track_idx.min(usize::from(u16::MAX)) as u16,
                         number: cc,
@@ -398,7 +352,7 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
             } else if kind == Kind::Ensemble {
                 ensemble_synth(ui, doc);
             } else if kind == Kind::Clav {
-                pickup_clav(ui, doc);
+                pickup_clav(ui, doc, &mut track.instrument_bypass);
             } else if kind.accepts_sample_map()
                 && sample_source(
                     ui,
@@ -1114,6 +1068,7 @@ fn physical_piano(
     doc: &mut StudioInstrumentDoc,
     pedals: [u8; 3],
     capture_details: bool,
+    bypass: &mut bool,
 ) -> Option<(u8, u8)> {
     let kind = Kind::PhysicalPiano;
     let mode_id = ui.scope_id().with("physical-piano-details");
@@ -1121,33 +1076,53 @@ fn physical_piano(
         .ctx()
         .data_mut(|d| *d.get_temp_mut_or_insert_with(mode_id, || capture_details));
 
-    let gold = egui::Color32::from_rgb(0xd4, 0xbd, 0x82);
-    let gold_dim = egui::Color32::from_rgb(0x3c, 0x38, 0x2e);
-    let panel_dark = egui::Color32::from_rgb(0x1e, 0x1f, 0x22);
-    let ivory = egui::Color32::from_rgb(0xec, 0xe8, 0xdc);
-    let muted = egui::Color32::from_rgb(0x9a, 0x99, 0x95);
+    let accent = PIANO_BLUE;
+    let accent_dim = PIANO_BLUE_ACTIVE;
+    let panel_dark = egui::Color32::from_rgb(0x16, 0x20, 0x36);
+    let border = egui::Color32::from_rgb(0x2d, 0x41, 0x6a);
+    let text_hi = PIANO_TEXT;
+    let muted = PIANO_MUTED;
 
     ui.horizontal_wrapped(|ui| {
-        // Header: instrument preset, Main | Details toggle, and quality (theme-independent gold).
+        // Integrated single top header bar: Bypass | Reset | Preset | Main/Details | Quality.
+        let bypass_btn = egui::Button::new(
+            RichText::new(tr("Bypass"))
+                .small()
+                .color(if *bypass { text_hi } else { muted }),
+        )
+        .fill(if *bypass { accent_dim } else { panel_dark })
+        .stroke(Stroke::new(1.0, if *bypass { accent } else { border }))
+        .min_size(vec2(54.0, 22.0));
+        if ui.add(bypass_btn).clicked() {
+            *bypass = !*bypass;
+        }
+        let reset_btn = egui::Button::new(RichText::new(tr("Reset")).small().color(text_hi))
+            .fill(panel_dark)
+            .stroke(Stroke::new(1.0, border))
+            .min_size(vec2(48.0, 22.0));
+        if ui.add(reset_btn).clicked() {
+            doc.params.clear();
+        }
+        ui.add_space(6.0);
         ui.label(RichText::new(tr("Instrument Preset")).small().color(muted));
         let current = value(doc, kind, piano::PRESET).round() as usize;
         ui.scope(|ui| {
             let v = ui.visuals_mut();
             v.widgets.inactive.bg_fill = panel_dark;
             v.widgets.inactive.weak_bg_fill = panel_dark;
-            v.widgets.inactive.fg_stroke = Stroke::new(1.0, ivory);
-            v.widgets.hovered.bg_fill = egui::Color32::from_rgb(0x28, 0x29, 0x2d);
-            v.widgets.hovered.weak_bg_fill = egui::Color32::from_rgb(0x28, 0x29, 0x2d);
-            v.widgets.hovered.fg_stroke = Stroke::new(1.0, gold);
-            v.selection.bg_fill = gold_dim;
-            v.selection.stroke = Stroke::new(1.0, gold);
+            v.widgets.inactive.fg_stroke = Stroke::new(1.0, text_hi);
+            v.widgets.hovered.bg_fill = egui::Color32::from_rgb(0x1f, 0x2d, 0x4d);
+            v.widgets.hovered.weak_bg_fill = egui::Color32::from_rgb(0x1f, 0x2d, 0x4d);
+            v.widgets.hovered.fg_stroke = Stroke::new(1.0, accent);
+            v.selection.bg_fill = accent_dim;
+            v.selection.stroke = Stroke::new(1.0, accent);
             egui::ComboBox::from_id_salt(ui.scope_id().with("physical-preset"))
                 .selected_text(
                     RichText::new(tr(PRESET_LABELS
                         .get(current)
                         .copied()
                         .unwrap_or("Studio Grand")))
-                    .color(ivory),
+                    .color(text_hi),
                 )
                 .show_ui(ui, |ui| {
                     for (i, label) in PRESET_LABELS.iter().enumerate() {
@@ -1163,19 +1138,16 @@ fn physical_piano(
             let btn = egui::Button::new(
                 RichText::new(lbl)
                     .small()
-                    .color(if active { ivory } else { muted }),
+                    .color(if active { text_hi } else { muted }),
             )
-            .fill(if active { gold_dim } else { panel_dark })
-            .stroke(Stroke::new(
-                1.0,
-                if active { gold } else { egui::Color32::from_rgb(0x32, 0x33, 0x37) },
-            ))
-            .min_size(vec2(58.0, 22.0));
+            .fill(if active { accent_dim } else { panel_dark })
+            .stroke(Stroke::new(1.0, if active { accent } else { border }))
+            .min_size(vec2(54.0, 22.0));
             if ui.add(btn).clicked() {
                 details = is_det;
             }
         }
-        ui.add_space(8.0);
+        ui.add_space(6.0);
         ui.label(RichText::new(tr("Quality")).small().color(muted));
         let quality = value(doc, kind, piano::QUALITY).round() as i32;
         for (i, label) in ["Light", "Balanced", "Full"].iter().enumerate() {
@@ -1183,14 +1155,11 @@ fn physical_piano(
             let btn = egui::Button::new(
                 RichText::new(tr(label))
                     .small()
-                    .color(if active { ivory } else { muted }),
+                    .color(if active { text_hi } else { muted }),
             )
-            .fill(if active { gold_dim } else { panel_dark })
-            .stroke(Stroke::new(
-                1.0,
-                if active { gold } else { egui::Color32::from_rgb(0x32, 0x33, 0x37) },
-            ))
-            .min_size(vec2(56.0, 22.0));
+            .fill(if active { accent_dim } else { panel_dark })
+            .stroke(Stroke::new(1.0, if active { accent } else { border }))
+            .min_size(vec2(54.0, 22.0));
             if ui.add(btn).clicked() {
                 set(doc, kind, piano::QUALITY, i as f32);
             }
@@ -1509,7 +1478,7 @@ fn draw_rotated_label(painter: &egui::Painter, center: Pos2, text: &str, font: F
     }));
 }
 
-fn pickup_clav(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
+fn pickup_clav(ui: &mut Ui, doc: &mut StudioInstrumentDoc, bypass: &mut bool) {
     let kind = Kind::Clav;
     let tab_id = ui.scope_id().with("pickup-clav-tab");
     let mut tab: u8 = ui
@@ -1587,6 +1556,61 @@ fn pickup_clav(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
             }
         });
     });
+
+    // Integrated Bypass & Reset buttons inside the dark brushed leatherette header bar.
+    let mut hx = badge_rect.right() + 12.0;
+    for (lbl, is_bypass, active) in [
+        (tr("Bypass"), true, *bypass),
+        (tr("Reset"), false, false),
+    ] {
+        let br = Rect::from_min_size(pos2(hx, header_rect.top() + 11.0), vec2(62.0, 24.0));
+        let resp = ui
+            .interact(br, ui.scope_id().with(("clav-hdr-btn", is_bypass)), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        if resp.clicked() {
+            if is_bypass {
+                *bypass = !*bypass;
+            } else {
+                doc.params.clear();
+            }
+        }
+        p.rect_filled(
+            br,
+            4.0,
+            if active {
+                egui::Color32::from_rgb(0x5a, 0x3f, 0x22)
+            } else if resp.hovered() {
+                egui::Color32::from_rgb(0x3a, 0x39, 0x37)
+            } else {
+                egui::Color32::from_rgb(0x2f, 0x2f, 0x2d)
+            },
+        );
+        p.rect_stroke(
+            br,
+            4.0,
+            Stroke::new(
+                1.0,
+                if active {
+                    CLAV_AMBER
+                } else {
+                    egui::Color32::from_rgb(0x4d, 0x4b, 0x47)
+                },
+            ),
+            StrokeKind::Inside,
+        );
+        p.text(
+            br.center(),
+            Align2::CENTER_CENTER,
+            lbl,
+            FontId::proportional(10.0),
+            if active {
+                CLAV_IVORY_HI
+            } else {
+                egui::Color32::from_rgb(0xc8, 0xc3, 0xba)
+            },
+        );
+        hx += 70.0;
+    }
 
     // Right raised ivory segmented tabs: MAIN | EFFECTS | DETAILS.
     let tabs_w = 246.0;
@@ -1678,14 +1702,14 @@ fn pickup_clav(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
     let deck_bot = wood_rect.top() + 262.0;
     let fx_master = value(doc, kind, 33) >= 0.5;
     let master_c = pos2(wood_rect.left() + 42.0, deck_top + 28.0);
-    if clav_amber_power_btn(ui, ui.scope_id().with("clav-fx-master"), master_c, 13.0, fx_master) {
+    if clav_amber_power_btn(ui, ui.scope_id().with("clav-fx-master"), master_c, 12.5, fx_master) {
         set(doc, kind, 33, if fx_master { 0.0 } else { 1.0 });
     }
     p.text(
-        pos2(master_c.x, master_c.y + 20.0),
+        pos2(master_c.x, master_c.y + 26.0),
         Align2::CENTER_CENTER,
         tr("FX"),
-        FontId::proportional(9.0),
+        FontId::proportional(9.5),
         CLAV_INK,
     );
     if tab == 1 {
@@ -2003,20 +2027,70 @@ fn physical_piano_texture(ctx: &Context) -> Option<egui::TextureHandle> {
     Some(tex)
 }
 
+fn physical_piano_blurred_texture(ctx: &Context) -> Option<egui::TextureHandle> {
+    let key = egui::Id::unique("physical-piano-bg-blur-tex-v1");
+    if let Some(tex) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(key)) {
+        return Some(tex);
+    }
+    let img = image::load_from_memory(PHYSICAL_PIANO_BG).ok()?;
+    // Fast downsampled separable blur (cached once per session, zero per-frame cost).
+    let blurred = img.thumbnail(216, 136).blur(5.0).to_rgba8();
+    let size = [blurred.width() as usize, blurred.height() as usize];
+    let color = egui::ColorImage::from_rgba_unmultiplied(size, blurred.as_raw());
+    let tex = ctx.load_texture("physical-piano-bg-blur", color, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(key, tex.clone()));
+    Some(tex)
+}
+
+fn draw_frosted_card(
+    ui: &mut Ui,
+    rect: Rect,
+    stage_rect: Rect,
+    stage_uv: Rect,
+    blurred: Option<&egui::TextureHandle>,
+    radius: u8,
+) {
+    let cr = egui::CornerRadius::same(radius);
+    if let Some(tex) = blurred {
+        let u0 = stage_uv.left()
+            + ((rect.left() - stage_rect.left()) / stage_rect.width().max(1.0)) * stage_uv.width();
+        let u1 = stage_uv.left()
+            + ((rect.right() - stage_rect.left()) / stage_rect.width().max(1.0)) * stage_uv.width();
+        let v0 = stage_uv.top()
+            + ((rect.top() - stage_rect.top()) / stage_rect.height().max(1.0)) * stage_uv.height();
+        let v1 = stage_uv.top()
+            + ((rect.bottom() - stage_rect.top()) / stage_rect.height().max(1.0)) * stage_uv.height();
+        let card_uv = Rect::from_min_max(pos2(u0, v0), pos2(u1, v1));
+        egui::Image::new(tex)
+            .uv(card_uv)
+            .corner_radius(cr)
+            .paint_at(ui, rect);
+    }
+    let p = ui.painter();
+    // Deep translucent midnight-blue frosted glass tint + cool specular highlight + border.
+    p.rect_filled(rect, cr, PIANO_GLASS_TINT);
+    p.rect_filled(
+        Rect::from_min_max(rect.left_top(), pos2(rect.right(), rect.top() + 26.0)),
+        egui::CornerRadius { nw: radius, ne: radius, sw: 0, se: 0 },
+        egui::Color32::from_rgba_unmultiplied(175, 210, 255, 16),
+    );
+    p.rect_stroke(rect, cr, Stroke::new(1.0, PIANO_GLASS_BORDER), StrokeKind::Inside);
+}
+
 // ---------------------------------------------------------------------------
-// Physical Piano — Studio Gold / Warm Brass hardware + unblurred, unstretched
-// centered floating grand piano (zero UI touching the piano).
+// Physical Piano — Full starry sky backdrop + frosted-blur glass control
+// boxes + matching cobalt/ice-blue hardware palette.
 // Theme-independent by explicit request.
 // ---------------------------------------------------------------------------
 
-const PIANO_GOLD: egui::Color32 = egui::Color32::from_rgb(0xd8, 0xc3, 0x89);
-const PIANO_GOLD_HI: egui::Color32 = egui::Color32::from_rgb(0xf0, 0xdf, 0xb2);
-const PIANO_GOLD_DIM: egui::Color32 = egui::Color32::from_rgb(0x88, 0x77, 0x52);
-const PIANO_STAGE: egui::Color32 = egui::Color32::from_rgb(0x14, 0x15, 0x17);
-const PIANO_PANEL: egui::Color32 = egui::Color32::from_rgb(0x1a, 0x1b, 0x1e);
-const PIANO_BORDER: egui::Color32 = egui::Color32::from_rgb(0x2d, 0x2e, 0x33);
-const PIANO_IVORY: egui::Color32 = egui::Color32::from_rgb(0xec, 0xe8, 0xdc);
-const PIANO_MUTED: egui::Color32 = egui::Color32::from_rgb(0x9a, 0x99, 0x94);
+const PIANO_BLUE: egui::Color32 = egui::Color32::from_rgb(0x88, 0xb8, 0xff);
+const PIANO_BLUE_HI: egui::Color32 = egui::Color32::from_rgb(0xc6, 0xde, 0xff);
+const PIANO_BLUE_DIM: egui::Color32 = egui::Color32::from_rgb(0x4a, 0x67, 0x99);
+const PIANO_BLUE_ACTIVE: egui::Color32 = egui::Color32::from_rgb(0x23, 0x3b, 0x70);
+const PIANO_GLASS_TINT: egui::Color32 = egui::Color32::from_rgba_premultiplied(7, 12, 27, 148);
+const PIANO_GLASS_BORDER: egui::Color32 = egui::Color32::from_rgba_premultiplied(51, 65, 86, 86);
+const PIANO_TEXT: egui::Color32 = egui::Color32::from_rgb(0xee, 0xf4, 0xff);
+const PIANO_MUTED: egui::Color32 = egui::Color32::from_rgb(0xb0, 0xc3, 0xe8);
 
 fn piano_gold_fader(
     ui: &mut Ui,
@@ -2050,10 +2124,10 @@ fn piano_gold_fader(
         Align2::CENTER_CENTER,
         format!("{pct} %"),
         FontId::proportional(11.5),
-        if on { PIANO_IVORY } else { PIANO_MUTED },
+        if on { PIANO_TEXT } else { PIANO_MUTED },
     );
 
-    // Thin vertical gold fader rail with brushed brass pill cap.
+    // Thin vertical starlight-blue fader rail with brushed pill cap.
     let rail_top = rect.top() + 42.0;
     let rail_bot = rect.bottom() - 42.0;
     let rail_rect = Rect::from_min_max(
@@ -2077,20 +2151,20 @@ fn piano_gold_fader(
             set(doc, kind, gain_id, param.min + norm * (param.max - param.min));
         }
     }
-    p.rect_filled(rail_rect, 1.5, if on { PIANO_GOLD_HI } else { PIANO_GOLD_DIM });
+    p.rect_filled(rail_rect, 1.5, if on { PIANO_BLUE_HI } else { PIANO_BLUE_DIM });
 
     let cap_y = rail_bot - norm * (rail_bot - rail_top);
     let cap = Rect::from_center_size(pos2(rect.center().x, cap_y), vec2(28.0, 11.0));
     p.rect_filled(cap.translate(vec2(0.0, 1.5)), 5.5, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 120));
-    p.rect_filled(cap, 5.5, if on { PIANO_GOLD } else { PIANO_GOLD_DIM });
+    p.rect_filled(cap, 5.5, if on { PIANO_BLUE } else { PIANO_BLUE_DIM });
     p.rect_filled(
         Rect::from_min_max(cap.left_top() + vec2(2.0, 1.0), pos2(cap.right() - 2.0, cap.center().y)),
         3.0,
-        if on { PIANO_GOLD_HI.gamma_multiply(0.65) } else { egui::Color32::from_rgba_unmultiplied(255, 255, 255, 24) },
+        if on { PIANO_BLUE_HI.gamma_multiply(0.65) } else { egui::Color32::from_rgba_unmultiplied(255, 255, 255, 24) },
     );
     p.line_segment(
         [pos2(cap.center().x - 4.0, cap.center().y), pos2(cap.center().x + 4.0, cap.center().y)],
-        Stroke::new(1.2, egui::Color32::from_rgb(0x28, 0x22, 0x16)),
+        Stroke::new(1.2, egui::Color32::from_rgb(0x10, 0x1b, 0x36)),
     );
 
     // Circular power toggle below the rail.
@@ -2104,20 +2178,20 @@ fn piano_gold_fader(
     if pwr_resp.clicked() {
         set(doc, kind, on_id, if on { 0.0 } else { 1.0 });
     }
-    p.circle_filled(pwr_c, pwr_r, if on { PIANO_GOLD } else { egui::Color32::from_rgb(0x26, 0x27, 0x2b) });
+    p.circle_filled(pwr_c, pwr_r, if on { PIANO_BLUE } else { egui::Color32::from_rgba_unmultiplied(20, 32, 62, 190) });
     p.circle_stroke(
         pwr_c,
         pwr_r,
         Stroke::new(
             1.0,
-            if pwr_resp.hovered() { PIANO_GOLD_HI } else if on { PIANO_GOLD_HI } else { egui::Color32::from_rgb(0x46, 0x47, 0x4c) },
+            if pwr_resp.hovered() { PIANO_BLUE_HI } else if on { PIANO_BLUE_HI } else { PIANO_GLASS_BORDER },
         ),
     );
     draw_power_glyph(
         p,
         pwr_c,
         4.6,
-        if on { egui::Color32::from_rgb(0x22, 0x1e, 0x14) } else { PIANO_IVORY },
+        if on { egui::Color32::from_rgb(0x0c, 0x16, 0x2e) } else { PIANO_TEXT },
         1.5,
     );
 }
@@ -2169,10 +2243,10 @@ fn piano_gold_knob(
         Align2::CENTER_CENTER,
         unit_txt,
         FontId::proportional(if solid_face { 12.5 } else { 10.5 }),
-        PIANO_IVORY,
+        PIANO_TEXT,
     );
 
-    // Outer travel arc: dark background + bright gold active sweep.
+    // Outer travel arc: muted midnight track + bright starlight-blue active sweep.
     let a_start = std::f32::consts::PI * 0.75;
     let a_sweep = std::f32::consts::PI * 1.50;
     let arc_r = radius + 5.5;
@@ -2183,7 +2257,7 @@ fn piano_gold_knob(
             pos2(center.x + a.cos() * arc_r, center.y + a.sin() * arc_r)
         })
         .collect();
-    p.add(egui::Shape::line(bg_pts, Stroke::new(if solid_face { 3.5 } else { 2.5 }, egui::Color32::from_rgb(0x2a, 0x2a, 0x2e))));
+    p.add(egui::Shape::line(bg_pts, Stroke::new(if solid_face { 3.5 } else { 2.5 }, egui::Color32::from_rgba_unmultiplied(120, 155, 225, 58))));
     let active_steps = ((steps as f32 * norm).round() as usize).max(1);
     let fg_pts: Vec<Pos2> = (0..=active_steps)
         .map(|i| {
@@ -2191,32 +2265,32 @@ fn piano_gold_knob(
             pos2(center.x + a.cos() * arc_r, center.y + a.sin() * arc_r)
         })
         .collect();
-    p.add(egui::Shape::line(fg_pts, Stroke::new(if solid_face { 3.5 } else { 2.5 }, PIANO_GOLD_HI)));
+    p.add(egui::Shape::line(fg_pts, Stroke::new(if solid_face { 3.5 } else { 2.5 }, PIANO_BLUE_HI)));
 
     let angle = a_start + a_sweep * norm;
     if solid_face {
-        // Large brushed-gold Main Volume dial matching the Studio Grand reference.
-        p.circle_filled(pos2(center.x, center.y + 2.0), radius, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 120));
-        p.circle_filled(center, radius, PIANO_GOLD);
-        p.circle_filled(pos2(center.x - 1.5, center.y - 2.0), radius * 0.88, PIANO_GOLD_HI.gamma_multiply(0.32));
-        p.circle_stroke(center, radius, Stroke::new(1.0, egui::Color32::from_rgb(0x4e, 0x42, 0x28)));
+        // Large luminous ice-blue Main Volume dial.
+        p.circle_filled(pos2(center.x, center.y + 2.0), radius, egui::Color32::from_rgba_unmultiplied(4, 8, 22, 140));
+        p.circle_filled(center, radius, PIANO_BLUE);
+        p.circle_filled(pos2(center.x - 1.5, center.y - 2.0), radius * 0.88, PIANO_BLUE_HI.gamma_multiply(0.35));
+        p.circle_stroke(center, radius, Stroke::new(1.0, egui::Color32::from_rgb(0x28, 0x42, 0x76)));
         p.line_segment(
             [
                 pos2(center.x + angle.cos() * (radius * 0.35), center.y + angle.sin() * (radius * 0.35)),
                 pos2(center.x + angle.cos() * (radius * 0.96), center.y + angle.sin() * (radius * 0.96)),
             ],
-            Stroke::new(2.0, egui::Color32::from_rgb(0x26, 0x20, 0x14)),
+            Stroke::new(2.0, egui::Color32::from_rgb(0x0c, 0x16, 0x2e)),
         );
     } else {
-        // Compact matte dark dial with crisp gold pointer.
-        p.circle_filled(center, radius, egui::Color32::from_rgb(0x22, 0x23, 0x27));
-        p.circle_stroke(center, radius, Stroke::new(1.0, egui::Color32::from_rgb(0x3a, 0x3b, 0x40)));
+        // Compact frosted dark-blue dial with crisp ice-blue pointer.
+        p.circle_filled(center, radius, egui::Color32::from_rgba_unmultiplied(16, 26, 52, 200));
+        p.circle_stroke(center, radius, Stroke::new(1.0, PIANO_GLASS_BORDER));
         p.line_segment(
             [
                 pos2(center.x + angle.cos() * (radius * 0.25), center.y + angle.sin() * (radius * 0.25)),
                 pos2(center.x + angle.cos() * (radius * 0.85), center.y + angle.sin() * (radius * 0.85)),
             ],
-            Stroke::new(2.0, PIANO_GOLD_HI),
+            Stroke::new(2.0, PIANO_BLUE_HI),
         );
     }
 }
@@ -2230,62 +2304,57 @@ fn physical_main(
     let mut toggled = None;
 
     let stage_w = ui.available_width().max(860.0);
-    let stage_h = 468.0;
+    let stage_h = 472.0;
     let (stage_rect, _) = ui.allocate_exact_size(vec2(stage_w, stage_h), Sense::hover());
-    let p = ui.painter().clone();
-    p.rect_filled(stage_rect, 8.0, PIANO_STAGE);
-    p.rect_stroke(stage_rect, 8.0, Stroke::new(1.0, PIANO_BORDER), StrokeKind::Inside);
 
-    // Three strictly non-overlapping columns: Left Wing | Center Unblurred Piano | Right Wing.
-    let gap = 12.0;
-    let wing_w = 248.0;
-    let left_rect = Rect::from_min_max(
-        pos2(stage_rect.left() + 8.0, stage_rect.top() + 8.0),
-        pos2(stage_rect.left() + 8.0 + wing_w, stage_rect.bottom() - 8.0),
-    );
-    let right_rect = Rect::from_min_max(
-        pos2(stage_rect.right() - 8.0 - wing_w, stage_rect.top() + 8.0),
-        pos2(stage_rect.right() - 8.0, stage_rect.bottom() - 8.0),
-    );
-    let center_rect = Rect::from_min_max(
-        pos2(left_rect.right() + gap, stage_rect.top() + 12.0),
-        pos2(right_rect.left() - gap, stage_rect.bottom() - 12.0),
-    );
-
-    // Center column: unblurred, unstretched floating grand piano (exact native aspect ratio),
-    // with pedals bar strictly below the piano artwork so NO UI touches the piano.
-    let pedal_bar_h = 44.0;
-    let image_zone = Rect::from_min_max(
-        center_rect.left_top(),
-        pos2(center_rect.right(), center_rect.bottom() - pedal_bar_h - 14.0),
-    );
+    // Paint the entire stage background with the crisp unblurred starry piano image
+    // using aspect-preserving cover cropping (never stretched, zero letterbox bars).
+    let mut stage_uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     if let Some(tex) = physical_piano_texture(ui.ctx()) {
         let tex_size = tex.size_vec2();
-        let aspect = tex_size.x / tex_size.y.max(1.0);
-        let max_w = image_zone.width();
-        let max_h = image_zone.height();
-        let (draw_w, draw_h) = if max_w / max_h > aspect {
-            (max_h * aspect, max_h)
-        } else {
-            (max_w, max_w / aspect)
-        };
-        let draw_rect = Rect::from_center_size(image_zone.center(), vec2(draw_w, draw_h));
-        p.image(
-            tex.id(),
-            draw_rect,
-            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-            egui::Color32::WHITE,
-        );
-        p.rect_stroke(draw_rect, 4.0, Stroke::new(1.0, PIANO_BORDER), StrokeKind::Inside);
+        let scale = (stage_rect.width() / tex_size.x).max(stage_rect.height() / tex_size.y);
+        let draw_size = tex_size * scale;
+        let dx = ((draw_size.x - stage_rect.width()) * 0.5) / draw_size.x;
+        let dy = ((draw_size.y - stage_rect.height()) * 0.5) / draw_size.y;
+        stage_uv = Rect::from_min_max(pos2(dx, dy), pos2(1.0 - dx, 1.0 - dy));
+        egui::Image::new(&tex)
+            .uv(stage_uv)
+            .corner_radius(egui::CornerRadius::same(10))
+            .paint_at(ui, stage_rect);
     }
+    let blurred = physical_piano_blurred_texture(ui.ctx());
 
-    // Bottom-center pedals bar (strictly below the piano image).
+    // Three strictly non-overlapping columns so frosted control boxes sit cleanly
+    // outside the centered floating grand piano silhouette.
+    let gap = 14.0;
+    let wing_w = 248.0;
+    let left_rect = Rect::from_min_max(
+        pos2(stage_rect.left() + 10.0, stage_rect.top() + 10.0),
+        pos2(stage_rect.left() + 10.0 + wing_w, stage_rect.bottom() - 10.0),
+    );
+    let right_rect = Rect::from_min_max(
+        pos2(stage_rect.right() - 10.0 - wing_w, stage_rect.top() + 10.0),
+        pos2(stage_rect.right() - 10.0, stage_rect.bottom() - 10.0),
+    );
+    let center_rect = Rect::from_min_max(
+        pos2(left_rect.right() + gap, stage_rect.top() + 10.0),
+        pos2(right_rect.left() - gap, stage_rect.bottom() - 10.0),
+    );
+
+    // Draw frosted-blur glass surfaces first, before painting crisp controls on top.
+    let pedal_bar_h = 44.0;
     let pedal_bar = Rect::from_center_size(
         pos2(center_rect.center().x, center_rect.bottom() - pedal_bar_h * 0.5),
         vec2((center_rect.width() - 24.0).clamp(270.0, 340.0), pedal_bar_h),
     );
-    p.rect_filled(pedal_bar, 8.0, PIANO_PANEL);
-    p.rect_stroke(pedal_bar, 8.0, Stroke::new(1.0, PIANO_BORDER), StrokeKind::Inside);
+    draw_frosted_card(ui, left_rect, stage_rect, stage_uv, blurred.as_ref(), 10);
+    draw_frosted_card(ui, right_rect, stage_rect, stage_uv, blurred.as_ref(), 10);
+    draw_frosted_card(ui, pedal_bar, stage_rect, stage_uv, blurred.as_ref(), 10);
+
+    let p = ui.painter().clone();
+    p.rect_stroke(stage_rect, 10.0, Stroke::new(1.0, PIANO_GLASS_BORDER), StrokeKind::Inside);
+
+    // Bottom-center pedals bar (strictly below the floating piano).
     let soft = pedals[2] >= 64;
     let sost = pedals[1] >= 64;
     let sustain = pedals[0] >= 64;
@@ -2313,15 +2382,15 @@ fn physical_main(
             r,
             5.0,
             if lit {
-                egui::Color32::from_rgb(0x46, 0x3d, 0x26)
+                PIANO_BLUE_ACTIVE
             } else {
-                egui::Color32::from_rgb(0x23, 0x24, 0x28)
+                egui::Color32::from_rgba_unmultiplied(18, 28, 56, 175)
             },
         );
         p.rect_stroke(
             r,
             5.0,
-            Stroke::new(1.0, if lit { PIANO_GOLD_HI } else if resp.hovered() { PIANO_GOLD_DIM } else { PIANO_BORDER }),
+            Stroke::new(1.0, if lit { PIANO_BLUE_HI } else if resp.hovered() { PIANO_BLUE } else { PIANO_GLASS_BORDER }),
             StrokeKind::Inside,
         );
         p.text(
@@ -2329,19 +2398,17 @@ fn physical_main(
             Align2::CENTER_CENTER,
             format!("{name} (CC{cc})"),
             FontId::proportional(10.0),
-            if lit { PIANO_GOLD_HI } else { PIANO_IVORY },
+            if lit { PIANO_BLUE_HI } else { PIANO_TEXT },
         );
     }
 
-    // Left Wing: Mic Mixer (3 tall gold faders + brushed gold Main Volume dial).
-    p.rect_filled(left_rect, 8.0, PIANO_PANEL);
-    p.rect_stroke(left_rect, 8.0, Stroke::new(1.0, PIANO_BORDER), StrokeKind::Inside);
+    // Left Wing: Mic Mixer (3 tall blue faders + ice-blue Main Volume dial).
     p.text(
         pos2(left_rect.left() + 14.0, left_rect.top() + 18.0),
         Align2::LEFT_CENTER,
         tr("Mic Mixer"),
         FontId::proportional(11.0),
-        PIANO_GOLD,
+        PIANO_BLUE_HI,
     );
     let fader_w = (left_rect.width() - 20.0) / 3.0;
     let fader_top = left_rect.top() + 36.0;
@@ -2377,7 +2444,7 @@ fn physical_main(
     }
     p.line_segment(
         [pos2(left_rect.left() + 16.0, fader_bot + 10.0), pos2(left_rect.right() - 16.0, fader_bot + 10.0)],
-        Stroke::new(1.0, PIANO_BORDER),
+        Stroke::new(1.0, PIANO_GLASS_BORDER.gamma_multiply(0.5)),
     );
     piano_gold_knob(
         ui,
@@ -2391,15 +2458,13 @@ fn physical_main(
         true,
     );
 
-    // Right Wing: Mechanics & Resonance (2x2 gold-arc dials) + Body & Room.
-    p.rect_filled(right_rect, 8.0, PIANO_PANEL);
-    p.rect_stroke(right_rect, 8.0, Stroke::new(1.0, PIANO_BORDER), StrokeKind::Inside);
+    // Right Wing: Mechanics & Resonance (2x2 starlight-blue dials) + Body & Room.
     p.text(
         pos2(right_rect.left() + 14.0, right_rect.top() + 18.0),
         Align2::LEFT_CENTER,
         tr("Mechanics & Resonance"),
         FontId::proportional(11.0),
-        PIANO_GOLD,
+        PIANO_BLUE_HI,
     );
     let mech_defs = [
         (piano::PEDAL_NOISE, tr("Pedal Noise"), tr("Mechanical pedal and damper-bar noise, % of the modeled level (0-200%).")),
@@ -2418,14 +2483,14 @@ fn physical_main(
     let body_y = right_rect.top() + 266.0;
     p.line_segment(
         [pos2(right_rect.left() + 16.0, body_y), pos2(right_rect.right() - 16.0, body_y)],
-        Stroke::new(1.0, PIANO_BORDER),
+        Stroke::new(1.0, PIANO_GLASS_BORDER.gamma_multiply(0.5)),
     );
     p.text(
         pos2(right_rect.left() + 14.0, body_y + 18.0),
         Align2::LEFT_CENTER,
         tr("Body & Room"),
         FontId::proportional(11.0),
-        PIANO_GOLD,
+        PIANO_BLUE_HI,
     );
 
     let toggle_y = body_y + 46.0;
@@ -2447,9 +2512,9 @@ fn physical_main(
         if resp.clicked() {
             set(doc, kind, id, if on { 0.0 } else { 1.0 });
         }
-        p.rect_filled(r, 4.0, if on { egui::Color32::from_rgb(0x42, 0x39, 0x24) } else { egui::Color32::from_rgb(0x23, 0x24, 0x28) });
-        p.rect_stroke(r, 4.0, Stroke::new(1.0, if on { PIANO_GOLD } else { PIANO_BORDER }), StrokeKind::Inside);
-        p.text(r.center(), Align2::CENTER_CENTER, lbl, FontId::proportional(9.5), if on { PIANO_GOLD_HI } else { PIANO_MUTED });
+        p.rect_filled(r, 4.0, if on { PIANO_BLUE_ACTIVE } else { egui::Color32::from_rgba_unmultiplied(18, 28, 56, 175) });
+        p.rect_stroke(r, 4.0, Stroke::new(1.0, if on { PIANO_BLUE } else { PIANO_GLASS_BORDER }), StrokeKind::Inside);
+        p.text(r.center(), Align2::CENTER_CENTER, lbl, FontId::proportional(9.5), if on { PIANO_BLUE_HI } else { PIANO_MUTED });
     }
 
     let drop_area = Rect::from_min_max(
@@ -2458,13 +2523,13 @@ fn physical_main(
     );
     ui.scope_builder(egui::UiBuilder::new().max_rect(drop_area), |ui| {
         let v = ui.visuals_mut();
-        v.widgets.inactive.bg_fill = egui::Color32::from_rgb(0x23, 0x24, 0x28);
-        v.widgets.inactive.weak_bg_fill = egui::Color32::from_rgb(0x23, 0x24, 0x28);
-        v.widgets.inactive.fg_stroke = Stroke::new(1.0, PIANO_IVORY);
-        v.widgets.hovered.bg_fill = egui::Color32::from_rgb(0x2c, 0x2d, 0x32);
-        v.widgets.hovered.fg_stroke = Stroke::new(1.0, PIANO_GOLD_HI);
-        v.selection.bg_fill = egui::Color32::from_rgb(0x42, 0x39, 0x24);
-        v.selection.stroke = Stroke::new(1.0, PIANO_GOLD);
+        v.widgets.inactive.bg_fill = egui::Color32::from_rgba_unmultiplied(18, 28, 56, 195);
+        v.widgets.inactive.weak_bg_fill = egui::Color32::from_rgba_unmultiplied(18, 28, 56, 195);
+        v.widgets.inactive.fg_stroke = Stroke::new(1.0, PIANO_TEXT);
+        v.widgets.hovered.bg_fill = egui::Color32::from_rgba_unmultiplied(30, 48, 90, 215);
+        v.widgets.hovered.fg_stroke = Stroke::new(1.0, PIANO_BLUE_HI);
+        v.selection.bg_fill = PIANO_BLUE_ACTIVE;
+        v.selection.stroke = Stroke::new(1.0, PIANO_BLUE);
         choices(
             ui,
             doc,
