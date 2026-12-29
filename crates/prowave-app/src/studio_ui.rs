@@ -250,7 +250,7 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
     } else if is_alchemist {
         vec2(900.0, 710.0)
     } else if is_physical {
-        vec2(1020.0, 560.0)
+        vec2(1020.0, 610.0)
     } else if kind == Kind::Ensemble {
         vec2(660.0, 300.0)
     } else if kind == Kind::Clav {
@@ -2067,13 +2067,8 @@ fn draw_frosted_card(
             .paint_at(ui, rect);
     }
     let p = ui.painter();
-    // Deep translucent midnight-blue frosted glass tint + cool specular highlight + border.
+    // Seamless uniform frosted glass tint + crisp 1px outer border (no header band).
     p.rect_filled(rect, cr, PIANO_GLASS_TINT);
-    p.rect_filled(
-        Rect::from_min_max(rect.left_top(), pos2(rect.right(), rect.top() + 26.0)),
-        egui::CornerRadius { nw: radius, ne: radius, sw: 0, se: 0 },
-        egui::Color32::from_rgba_unmultiplied(175, 210, 255, 16),
-    );
     p.rect_stroke(rect, cr, Stroke::new(1.0, PIANO_GLASS_BORDER), StrokeKind::Inside);
 }
 
@@ -2232,14 +2227,14 @@ fn piano_gold_knob(
         _ => format!("{:.0} %", norm * 100.0),
     };
     p.text(
-        pos2(center.x, center.y - radius - 26.0),
+        pos2(center.x, center.y - radius - 34.0),
         Align2::CENTER_CENTER,
         label,
-        FontId::proportional(if solid_face { 10.5 } else { 8.8 }),
+        FontId::proportional(if solid_face { 10.5 } else { 9.0 }),
         PIANO_MUTED,
     );
     p.text(
-        pos2(center.x, center.y - radius - 12.0),
+        pos2(center.x, center.y - radius - 18.0),
         Align2::CENTER_CENTER,
         unit_txt,
         FontId::proportional(if solid_face { 12.5 } else { 10.5 }),
@@ -2295,6 +2290,67 @@ fn piano_gold_knob(
     }
 }
 
+fn draw_piano_glass_select(
+    ui: &mut Ui,
+    doc: &mut StudioInstrumentDoc,
+    kind: Kind,
+    id: u32,
+    label_rect: Rect,
+    pill_rect: Rect,
+    label: &str,
+    options: &[&str],
+) {
+    let cur = (value(doc, kind, id).round() as usize).min(options.len().saturating_sub(1));
+    let selected = options.get(cur).copied().unwrap_or("");
+    let p = ui.painter();
+    p.text(
+        pos2(label_rect.left(), label_rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(10.5),
+        PIANO_MUTED,
+    );
+    let resp = ui
+        .interact(pill_rect, ui.scope_id().with(("piano-glass-sel", id)), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    p.rect_filled(
+        pill_rect,
+        5.0,
+        if resp.hovered() {
+            egui::Color32::from_rgba_unmultiplied(30, 48, 92, 220)
+        } else {
+            egui::Color32::from_rgba_unmultiplied(15, 25, 52, 200)
+        },
+    );
+    p.rect_stroke(
+        pill_rect,
+        5.0,
+        Stroke::new(1.0, if resp.hovered() { PIANO_BLUE_HI } else { PIANO_GLASS_BORDER }),
+        StrokeKind::Inside,
+    );
+    p.text(
+        pos2(pill_rect.left() + 10.0, pill_rect.center().y),
+        Align2::LEFT_CENTER,
+        selected,
+        FontId::proportional(10.5),
+        PIANO_TEXT,
+    );
+    // Crisp vector chevron aligned neatly inside the right edge.
+    let cx = pill_rect.right() - 12.0;
+    let cy = pill_rect.center().y + 0.5;
+    p.add(egui::Shape::line(
+        vec![pos2(cx - 3.5, cy - 1.8), pos2(cx, cy + 1.8), pos2(cx + 3.5, cy - 1.8)],
+        Stroke::new(1.3, PIANO_MUTED),
+    ));
+    egui::Popup::from_toggle_button_response(&resp).show(|ui| {
+        for (i, opt) in options.iter().enumerate() {
+            if ui.selectable_label(cur == i, *opt).clicked() {
+                set(doc, kind, id, i as f32);
+            }
+        }
+    });
+}
+
 fn physical_main(
     ui: &mut Ui,
     doc: &mut StudioInstrumentDoc,
@@ -2304,19 +2360,24 @@ fn physical_main(
     let mut toggled = None;
 
     let stage_w = ui.available_width().max(860.0);
-    let stage_h = 472.0;
+    let stage_h = 520.0;
     let (stage_rect, _) = ui.allocate_exact_size(vec2(stage_w, stage_h), Sense::hover());
 
-    // Paint the entire stage background with the crisp unblurred starry piano image
-    // using aspect-preserving cover cropping (never stretched, zero letterbox bars).
+    // Paint the entire stage background with the crisp unblurred starry piano image,
+    // mathematically centered on the piano silhouette (measured bbox/mean center ~0.470, 0.455)
+    // with strict aspect-preserving UVs (zero stretching, zero letterbox bars).
     let mut stage_uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     if let Some(tex) = physical_piano_texture(ui.ctx()) {
         let tex_size = tex.size_vec2();
-        let scale = (stage_rect.width() / tex_size.x).max(stage_rect.height() / tex_size.y);
-        let draw_size = tex_size * scale;
-        let dx = ((draw_size.x - stage_rect.width()) * 0.5) / draw_size.x;
-        let dy = ((draw_size.y - stage_rect.height()) * 0.5) / draw_size.y;
-        stage_uv = Rect::from_min_max(pos2(dx, dy), pos2(1.0 - dx, 1.0 - dy));
+        let zoom = 1.04;
+        let scale = (stage_rect.width() / tex_size.x).max(stage_rect.height() / tex_size.y) * zoom;
+        let uv_w = (stage_rect.width() / (tex_size.x * scale)).min(1.0);
+        let uv_h = (stage_rect.height() / (tex_size.y * scale)).min(1.0);
+        let cx = 0.472_f32;
+        let cy = 0.512_f32;
+        let u0 = (cx - uv_w * 0.5).clamp(0.0, 1.0 - uv_w);
+        let v0 = (cy - uv_h * 0.5).clamp(0.0, 1.0 - uv_h);
+        stage_uv = Rect::from_min_max(pos2(u0, v0), pos2(u0 + uv_w, v0 + uv_h));
         egui::Image::new(&tex)
             .uv(stage_uv)
             .corner_radius(egui::CornerRadius::same(10))
@@ -2329,23 +2390,23 @@ fn physical_main(
     let gap = 14.0;
     let wing_w = 248.0;
     let left_rect = Rect::from_min_max(
-        pos2(stage_rect.left() + 10.0, stage_rect.top() + 10.0),
-        pos2(stage_rect.left() + 10.0 + wing_w, stage_rect.bottom() - 10.0),
+        pos2(stage_rect.left() + 12.0, stage_rect.top() + 12.0),
+        pos2(stage_rect.left() + 12.0 + wing_w, stage_rect.bottom() - 12.0),
     );
     let right_rect = Rect::from_min_max(
-        pos2(stage_rect.right() - 10.0 - wing_w, stage_rect.top() + 10.0),
-        pos2(stage_rect.right() - 10.0, stage_rect.bottom() - 10.0),
+        pos2(stage_rect.right() - 12.0 - wing_w, stage_rect.top() + 12.0),
+        pos2(stage_rect.right() - 12.0, stage_rect.bottom() - 12.0),
     );
     let center_rect = Rect::from_min_max(
-        pos2(left_rect.right() + gap, stage_rect.top() + 10.0),
-        pos2(right_rect.left() - gap, stage_rect.bottom() - 10.0),
+        pos2(left_rect.right() + gap, stage_rect.top() + 12.0),
+        pos2(right_rect.left() - gap, stage_rect.bottom() - 12.0),
     );
 
-    // Draw frosted-blur glass surfaces first, before painting crisp controls on top.
+    // Draw seamless frosted-blur glass surfaces first.
     let pedal_bar_h = 44.0;
     let pedal_bar = Rect::from_center_size(
         pos2(center_rect.center().x, center_rect.bottom() - pedal_bar_h * 0.5),
-        vec2((center_rect.width() - 24.0).clamp(270.0, 340.0), pedal_bar_h),
+        vec2((center_rect.width() - 24.0).clamp(270.0, 348.0), pedal_bar_h),
     );
     draw_frosted_card(ui, left_rect, stage_rect, stage_uv, blurred.as_ref(), 10);
     draw_frosted_card(ui, right_rect, stage_rect, stage_uv, blurred.as_ref(), 10);
@@ -2404,15 +2465,15 @@ fn physical_main(
 
     // Left Wing: Mic Mixer (3 tall blue faders + ice-blue Main Volume dial).
     p.text(
-        pos2(left_rect.left() + 14.0, left_rect.top() + 18.0),
-        Align2::LEFT_CENTER,
+        pos2(left_rect.center().x, left_rect.top() + 24.0),
+        Align2::CENTER_CENTER,
         tr("Mic Mixer"),
-        FontId::proportional(11.0),
+        FontId::proportional(11.5),
         PIANO_BLUE_HI,
     );
     let fader_w = (left_rect.width() - 20.0) / 3.0;
-    let fader_top = left_rect.top() + 36.0;
-    let fader_bot = left_rect.top() + 278.0;
+    let fader_top = left_rect.top() + 48.0;
+    let fader_bot = left_rect.top() + 306.0;
     for (i, (gain_id, on_id, label, help)) in [
         (
             piano::MIC_A_GAIN,
@@ -2443,15 +2504,15 @@ fn physical_main(
         piano_gold_fader(ui, doc, kind, gain_id, on_id, fr, label, help);
     }
     p.line_segment(
-        [pos2(left_rect.left() + 16.0, fader_bot + 10.0), pos2(left_rect.right() - 16.0, fader_bot + 10.0)],
-        Stroke::new(1.0, PIANO_GLASS_BORDER.gamma_multiply(0.5)),
+        [pos2(left_rect.left() + 20.0, fader_bot + 16.0), pos2(left_rect.right() - 20.0, fader_bot + 16.0)],
+        Stroke::new(1.0, PIANO_GLASS_BORDER.gamma_multiply(0.45)),
     );
     piano_gold_knob(
         ui,
         doc,
         kind,
         piano::MAIN_VOLUME,
-        pos2(left_rect.center().x, fader_bot + 102.0),
+        pos2(left_rect.center().x, fader_bot + 122.0),
         34.0,
         tr("Main Volume"),
         tr("Post-room, post-EQ output level (dB)."),
@@ -2460,10 +2521,10 @@ fn physical_main(
 
     // Right Wing: Mechanics & Resonance (2x2 starlight-blue dials) + Body & Room.
     p.text(
-        pos2(right_rect.left() + 14.0, right_rect.top() + 18.0),
-        Align2::LEFT_CENTER,
+        pos2(right_rect.center().x, right_rect.top() + 24.0),
+        Align2::CENTER_CENTER,
         tr("Mechanics & Resonance"),
-        FontId::proportional(11.0),
+        FontId::proportional(11.5),
         PIANO_BLUE_HI,
     );
     let mech_defs = [
@@ -2476,25 +2537,25 @@ fn physical_main(
         let col = i % 2;
         let row = i / 2;
         let cx = right_rect.left() + 62.0 + col as f32 * 124.0;
-        let cy = right_rect.top() + 92.0 + row as f32 * 108.0;
+        let cy = right_rect.top() + 112.0 + row as f32 * 116.0;
         piano_gold_knob(ui, doc, kind, id, pos2(cx, cy), 22.0, lbl, help, false);
     }
 
-    let body_y = right_rect.top() + 266.0;
+    let body_y = right_rect.top() + 294.0;
     p.line_segment(
-        [pos2(right_rect.left() + 16.0, body_y), pos2(right_rect.right() - 16.0, body_y)],
-        Stroke::new(1.0, PIANO_GLASS_BORDER.gamma_multiply(0.5)),
+        [pos2(right_rect.left() + 20.0, body_y), pos2(right_rect.right() - 20.0, body_y)],
+        Stroke::new(1.0, PIANO_GLASS_BORDER.gamma_multiply(0.45)),
     );
     p.text(
-        pos2(right_rect.left() + 14.0, body_y + 18.0),
-        Align2::LEFT_CENTER,
+        pos2(right_rect.center().x, body_y + 24.0),
+        Align2::CENTER_CENTER,
         tr("Body & Room"),
-        FontId::proportional(11.0),
+        FontId::proportional(11.5),
         PIANO_BLUE_HI,
     );
 
     let toggle_y = body_y + 46.0;
-    let tw = (right_rect.width() - 36.0) / 3.0;
+    let tw = (right_rect.width() - 40.0) / 3.0;
     for (i, (id, lbl, help)) in [
         (piano::SOUNDBOARD_ON, tr("Soundboard"), tr("Soundboard radiation and bridge coupling.")),
         (piano::FRAME_ON, tr("Frame"), tr("Cast-iron frame modes and bridge support.")),
@@ -2504,7 +2565,7 @@ fn physical_main(
     .enumerate()
     {
         let on = value(doc, kind, id) >= 0.5;
-        let r = Rect::from_min_size(pos2(right_rect.left() + 12.0 + i as f32 * (tw + 6.0), toggle_y), vec2(tw, 26.0));
+        let r = Rect::from_min_size(pos2(right_rect.left() + 14.0 + i as f32 * (tw + 6.0), toggle_y), vec2(tw, 26.0));
         let resp = ui
             .interact(r, ui.scope_id().with(("piano-body-tog", id)), Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -2512,42 +2573,37 @@ fn physical_main(
         if resp.clicked() {
             set(doc, kind, id, if on { 0.0 } else { 1.0 });
         }
-        p.rect_filled(r, 4.0, if on { PIANO_BLUE_ACTIVE } else { egui::Color32::from_rgba_unmultiplied(18, 28, 56, 175) });
-        p.rect_stroke(r, 4.0, Stroke::new(1.0, if on { PIANO_BLUE } else { PIANO_GLASS_BORDER }), StrokeKind::Inside);
+        p.rect_filled(r, 5.0, if on { PIANO_BLUE_ACTIVE } else { egui::Color32::from_rgba_unmultiplied(15, 25, 52, 200) });
+        p.rect_stroke(r, 5.0, Stroke::new(1.0, if on { PIANO_BLUE } else { PIANO_GLASS_BORDER }), StrokeKind::Inside);
         p.text(r.center(), Align2::CENTER_CENTER, lbl, FontId::proportional(9.5), if on { PIANO_BLUE_HI } else { PIANO_MUTED });
     }
 
-    let drop_area = Rect::from_min_max(
-        pos2(right_rect.left() + 12.0, toggle_y + 42.0),
-        pos2(right_rect.right() - 12.0, right_rect.bottom() - 12.0),
+    // Aligned, uniform-width frosted glass dropdown selectors for Lid & Room.
+    let sel_x = right_rect.left() + 14.0;
+    let label_w = 54.0;
+    let pill_w = right_rect.width() - 28.0 - label_w;
+    let lid_y = toggle_y + 44.0;
+    let room_y = lid_y + 38.0;
+    draw_piano_glass_select(
+        ui,
+        doc,
+        kind,
+        piano::LID,
+        Rect::from_min_size(pos2(sel_x, lid_y), vec2(label_w, 28.0)),
+        Rect::from_min_size(pos2(sel_x + label_w, lid_y), vec2(pill_w, 28.0)),
+        tr("Lid"),
+        &[tr("Open"), tr("Half"), tr("Closed"), tr("Removed")],
     );
-    ui.scope_builder(egui::UiBuilder::new().max_rect(drop_area), |ui| {
-        let v = ui.visuals_mut();
-        v.widgets.inactive.bg_fill = egui::Color32::from_rgba_unmultiplied(18, 28, 56, 195);
-        v.widgets.inactive.weak_bg_fill = egui::Color32::from_rgba_unmultiplied(18, 28, 56, 195);
-        v.widgets.inactive.fg_stroke = Stroke::new(1.0, PIANO_TEXT);
-        v.widgets.hovered.bg_fill = egui::Color32::from_rgba_unmultiplied(30, 48, 90, 215);
-        v.widgets.hovered.fg_stroke = Stroke::new(1.0, PIANO_BLUE_HI);
-        v.selection.bg_fill = PIANO_BLUE_ACTIVE;
-        v.selection.stroke = Stroke::new(1.0, PIANO_BLUE);
-        choices(
-            ui,
-            doc,
-            kind,
-            piano::LID,
-            tr("Lid"),
-            &[tr("Open"), tr("Half"), tr("Closed"), tr("Removed")],
-        );
-        ui.add_space(6.0);
-        choices(
-            ui,
-            doc,
-            kind,
-            piano::ROOM,
-            tr("Room"),
-            &[tr("Concert Hall"), tr("Studio"), tr("Small Hall"), tr("Dry")],
-        );
-    });
+    draw_piano_glass_select(
+        ui,
+        doc,
+        kind,
+        piano::ROOM,
+        Rect::from_min_size(pos2(sel_x, room_y), vec2(label_w, 28.0)),
+        Rect::from_min_size(pos2(sel_x + label_w, room_y), vec2(pill_w, 28.0)),
+        tr("Room"),
+        &[tr("Concert Hall"), tr("Studio"), tr("Small Hall"), tr("Dry")],
+    );
 
     toggled
 }
