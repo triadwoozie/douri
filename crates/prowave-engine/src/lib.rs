@@ -32,6 +32,7 @@ pub mod deepwater;
 mod disk;
 pub mod drum_machine;
 pub mod dustbowl;
+pub mod algo_reverb;
 pub mod eclipsa;
 pub mod epiano;
 mod epiano_laws;

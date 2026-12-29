@@ -68,12 +68,16 @@ mod graphics;
 mod groove;
 mod group_editor;
 mod groups;
+#[allow(dead_code)]
+pub(crate) mod hardware_surface;
 mod hornet_ui;
 mod hosted_plugins;
 pub mod hw;
 pub mod hw_vocal;
 mod hydrogen_archive;
 mod i18n;
+#[allow(dead_code)]
+pub(crate) mod iamf_export;
 mod icons;
 mod import;
 mod inkwave;
@@ -84,10 +88,22 @@ mod lantern;
 mod library;
 pub mod liquid_glass;
 mod live_grid;
+#[allow(dead_code)]
+pub(crate) mod live_perf;
 mod logging;
 mod logicx;
 mod logicx_import;
 mod lookout_ui;
+#[allow(dead_code)]
+pub(crate) mod midi_mpe_pe;
+#[allow(dead_code)]
+pub(crate) mod output_automation;
+#[allow(dead_code)]
+pub(crate) mod score_engraving;
+#[allow(dead_code)]
+pub(crate) mod stem_models;
+#[allow(dead_code)]
+pub(crate) mod video_track;
 pub mod lyrics;
 pub mod lyrics_ui;
 mod macro_controls;
