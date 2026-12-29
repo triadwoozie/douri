@@ -251,6 +251,8 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
         vec2(900.0, 710.0)
     } else if kind == Kind::Ensemble {
         vec2(660.0, 300.0)
+    } else if kind == Kind::Clav {
+        vec2(740.0, 480.0)
     } else {
         vec2(640.0, 640.0)
     };
@@ -324,6 +326,8 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
                 }
             } else if kind == Kind::Ensemble {
                 ensemble_synth(ui, doc);
+            } else if kind == Kind::Clav {
+                pickup_clav(ui, doc);
             } else if kind.accepts_sample_map()
                 && sample_source(
                     ui,
@@ -1089,6 +1093,400 @@ fn physical_piano(
     } else {
         physical_main(ui, doc, pedals)
     }
+}
+
+fn pickup_clav(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
+    let kind = Kind::Clav;
+    let tokens = theme::active_tokens();
+    let tab_id = ui.scope_id().with("pickup-clav-tab");
+    let mut tab: u8 = ui
+        .ctx()
+        .data_mut(|d| *d.get_temp_mut_or_insert_with(tab_id, || 0u8));
+
+    // Top bar: Model selector badge on the left, Main | Effects | Details tabs on the right.
+    const CLAV_MODELS: &[&str] = &[
+        "Bell", "Classic 1", "Classic 2", "Dulcimer", "Funk", "Harpsi 1", "Harpsi 2",
+        "Mellow", "Plectrum 1", "Plectrum 2", "Sitar", "Worn 1", "Worn 2", "Wood",
+    ];
+    let cur_model = (value(doc, kind, 23).round() as usize).min(CLAV_MODELS.len() - 1);
+    ui.horizontal(|ui| {
+        egui::ComboBox::from_id_salt(ui.scope_id().with("clav-model"))
+            .selected_text(RichText::new(CLAV_MODELS[cur_model]).strong().size(14.0))
+            .width(170.0)
+            .show_ui(ui, |ui| {
+                for (i, label) in CLAV_MODELS.iter().enumerate() {
+                    if ui.selectable_label(cur_model == i, *label).clicked() {
+                        set(doc, kind, 23, i as f32);
+                    }
+                }
+            });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            for (idx, lbl) in [(2u8, tr("Details")), (1u8, tr("Effects")), (0u8, tr("Main"))] {
+                let active = tab == idx;
+                let btn = egui::Button::new(
+                    RichText::new(lbl)
+                        .small()
+                        .color(if active { tokens.text_primary } else { tokens.text_muted }),
+                )
+                .fill(if active { tokens.accent_tint } else { tokens.well_bg })
+                .stroke(Stroke::new(
+                    1.0,
+                    if active { tokens.accent_highlight } else { theme::BORDER },
+                ))
+                .min_size(vec2(68.0, 24.0));
+                if ui.add(btn).clicked() {
+                    tab = idx;
+                }
+            }
+        });
+    });
+    ui.ctx().data_mut(|d| d.insert_temp(tab_id, tab));
+    ui.add_space(6.0);
+
+    if tab == 2 {
+        section(ui, tr("String & Pickup Modeling"), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                knobs(
+                    ui,
+                    doc,
+                    kind,
+                    &[
+                        (5, tr("Decay")),
+                        (6, tr("Release")),
+                        (8, tr("Stiffness")),
+                        (31, tr("Brilliance")),
+                        (10, tr("Click Intensity")),
+                        (9, tr("Velocity Sensitivity")),
+                        (46, tr("Inharmonicity")),
+                        (51, tr("Warmth")),
+                    ],
+                );
+            });
+        });
+        ui.add_space(6.0);
+        section(ui, tr("Pickup Geometry"), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                knobs(
+                    ui,
+                    doc,
+                    kind,
+                    &[
+                        (24, tr("Upper Pos")),
+                        (25, tr("Upper Angle")),
+                        (26, tr("Lower Pos")),
+                        (27, tr("Lower Angle")),
+                        (28, tr("Key Spread")),
+                        (29, tr("Pickup Spread")),
+                        (49, tr("Tune")),
+                    ],
+                );
+            });
+        });
+        return;
+    }
+
+    // Upper 4-module Effects rack (Wah, Compressor, Distortion, Modulation) with master power.
+    const WAH_MODES: &[&str] = &[
+        "Classic Wah", "Retro Wah", "Modern Wah", "Opto Wah 1",
+        "Opto Wah 2", "Resonant LP", "Resonant HP", "Peak",
+    ];
+    const MOD_MODES: &[&str] = &["Phaser", "Flanger", "Chorus"];
+    const ORDERS: &[&str] = &[
+        "Dist-Mod-Wah", "Dist-Wah-Mod", "Mod-Dist-Wah",
+        "Mod-Wah-Dist", "Wah-Dist-Mod", "Wah-Mod-Dist",
+    ];
+
+    let fx_master = value(doc, kind, 33) >= 0.5;
+    ui.horizontal(|ui| {
+        let pwr = egui::Button::new(
+            RichText::new(tr("FX"))
+                .small()
+                .strong()
+                .color(if fx_master { tokens.text_primary } else { tokens.text_muted }),
+        )
+        .fill(if fx_master { tokens.accent_active } else { tokens.well_bg })
+        .stroke(Stroke::new(
+            1.0,
+            if fx_master { tokens.accent_highlight } else { theme::BORDER },
+        ))
+        .min_size(vec2(32.0, 22.0));
+        if ui.add(pwr).clicked() {
+            set(doc, kind, 33, if fx_master { 0.0 } else { 1.0 });
+        }
+        if tab == 1 {
+            let ord = (value(doc, kind, 36).round() as usize).min(ORDERS.len() - 1);
+            ui.label(RichText::new(tr("Effect Order")).small().color(tokens.text_muted));
+            egui::ComboBox::from_id_salt(ui.scope_id().with("clav-fx-order"))
+                .selected_text(ORDERS[ord])
+                .width(120.0)
+                .show_ui(ui, |ui| {
+                    for (i, label) in ORDERS.iter().enumerate() {
+                        if ui.selectable_label(ord == i, *label).clicked() {
+                            set(doc, kind, 36, i as f32);
+                        }
+                    }
+                });
+        }
+    });
+    ui.add_space(4.0);
+
+    ui.columns(4, |cols| {
+        // Wah
+        section(&mut cols[0], tr("Wah"), |ui| {
+            let on = value(doc, kind, 11) >= 0.5;
+            if ui.add(egui::Button::selectable(on, tr("On"))).clicked() {
+                set(doc, kind, 11, if on { 0.0 } else { 1.0 });
+            }
+            let wm = (value(doc, kind, 39).round() as usize).min(WAH_MODES.len() - 1);
+            egui::ComboBox::from_id_salt(ui.scope_id().with("clav-wah-mode"))
+                .selected_text(WAH_MODES[wm])
+                .width(ui.available_width().max(72.0))
+                .show_ui(ui, |ui| {
+                    for (i, label) in WAH_MODES.iter().enumerate() {
+                        if ui.selectable_label(wm == i, *label).clicked() {
+                            set(doc, kind, 39, i as f32);
+                        }
+                    }
+                });
+            ui.add_space(4.0);
+            knobs(ui, doc, kind, &[(12, tr("Range")), (40, tr("Envelope"))]);
+        });
+        // Compressor
+        section(&mut cols[1], tr("Compressor"), |ui| {
+            let on = value(doc, kind, 34) >= 0.5;
+            if ui.add(egui::Button::selectable(on, tr("On"))).clicked() {
+                set(doc, kind, 34, if on { 0.0 } else { 1.0 });
+            }
+            ui.add_space(4.0);
+            knobs(ui, doc, kind, &[(35, tr("Ratio"))]);
+        });
+        // Distortion
+        section(&mut cols[2], tr("Distortion"), |ui| {
+            let on = value(doc, kind, 13) >= 0.5;
+            if ui.add(egui::Button::selectable(on, tr("On"))).clicked() {
+                set(doc, kind, 13, if on { 0.0 } else { 1.0 });
+            }
+            ui.add_space(4.0);
+            knobs(ui, doc, kind, &[(14, tr("Gain")), (38, tr("Tone"))]);
+        });
+        // Modulation
+        section(&mut cols[3], tr("Modulation"), |ui| {
+            ui.horizontal(|ui| {
+                let on = value(doc, kind, 15) >= 0.5;
+                if ui.add(egui::Button::selectable(on, tr("On"))).clicked() {
+                    set(doc, kind, 15, if on { 0.0 } else { 1.0 });
+                }
+                let sync = value(doc, kind, 32) >= 0.5;
+                if ui.add(egui::Button::selectable(sync, tr("Sync"))).clicked() {
+                    set(doc, kind, 32, if sync { 0.0 } else { 1.0 });
+                }
+            });
+            let mm = (value(doc, kind, 30).round() as usize).min(MOD_MODES.len() - 1);
+            egui::ComboBox::from_id_salt(ui.scope_id().with("clav-mod-mode"))
+                .selected_text(MOD_MODES[mm])
+                .width(ui.available_width().max(72.0))
+                .show_ui(ui, |ui| {
+                    for (i, label) in MOD_MODES.iter().enumerate() {
+                        if ui.selectable_label(mm == i, *label).clicked() {
+                            set(doc, kind, 30, i as f32);
+                        }
+                    }
+                });
+            ui.add_space(4.0);
+            knobs(ui, doc, kind, &[(17, tr("Intensity")), (16, tr("Rate"))]);
+        });
+    });
+
+    ui.add_space(8.0);
+
+    // Lower hardware strip: FILTER (Brilliant, Treble, Medium, Soft) | PICKUP (C/D, A/B) | VOLUME | DAMPER.
+    let wiring = (value(doc, kind, 0).round() as u8).min(3);
+    // 0: Lower (AC), 1: Upper (BC), 2: Lower - Upper (AD), 3: Lower + Upper (BD)
+    let is_upper = (wiring & 1) != 0; // false = A, true = B
+    let is_diff_or_sum = (wiring & 2) != 0; // false = C, true = D
+
+    section(ui, tr("Controls"), |ui| {
+        ui.horizontal(|ui| {
+            // Recessed Filter & Pickup rocker switch bank.
+            let bank_w = 276.0;
+            let bank_h = 98.0;
+            let (bank_rect, _) = ui.allocate_exact_size(vec2(bank_w, bank_h), Sense::hover());
+            let painter = ui.painter().clone();
+            painter.rect_filled(bank_rect, 5.0, tokens.canvas_bg);
+            painter.rect_stroke(bank_rect, 5.0, theme::BORDER_STROKE, StrokeKind::Inside);
+
+            painter.text(
+                pos2(bank_rect.left() + 92.0, bank_rect.top() + 9.0),
+                Align2::CENTER_CENTER,
+                tr("Filter"),
+                FontId::proportional(9.5),
+                tokens.text_muted,
+            );
+            painter.text(
+                pos2(bank_rect.left() + 226.0, bank_rect.top() + 9.0),
+                Align2::CENTER_CENTER,
+                tr("Pickup"),
+                FontId::proportional(9.5),
+                tokens.text_muted,
+            );
+
+            let sw_top = bank_rect.top() + 20.0;
+            let sw_h = 68.0;
+            let sw_w = 36.0;
+            let gap = 6.0;
+            let x0 = bank_rect.left() + 14.0;
+
+            let filter_defs: [(u32, &str); 4] = [
+                (1, "BRILL."),
+                (2, "TREBLE"),
+                (3, "MEDIUM"),
+                (4, "SOFT"),
+            ];
+            for (i, (pid, lbl)) in filter_defs.iter().enumerate() {
+                let on = value(doc, kind, *pid) >= 0.5;
+                let r = Rect::from_min_size(pos2(x0 + i as f32 * (sw_w + gap), sw_top), vec2(sw_w, sw_h));
+                let resp = ui
+                    .interact(r, ui.scope_id().with(("clav-rocker", *pid)), Sense::click())
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                if resp.clicked() {
+                    set(doc, kind, *pid, if on { 0.0 } else { 1.0 });
+                }
+                let fill = if on {
+                    tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.24)
+                } else {
+                    tokens.panel_fill
+                };
+                painter.rect_filled(r, 3.0, fill);
+                painter.rect_stroke(
+                    r,
+                    3.0,
+                    if on {
+                        Stroke::new(1.0, tokens.accent_highlight)
+                    } else if resp.hovered() {
+                        Stroke::new(1.0, tokens.text_muted)
+                    } else {
+                        theme::BORDER_STROKE
+                    },
+                    StrokeKind::Inside,
+                );
+                // Active top bevel strip.
+                let bar_y = if on { r.top() + 3.0 } else { r.bottom() - 6.0 };
+                painter.rect_filled(
+                    Rect::from_min_size(pos2(r.left() + 5.0, bar_y), vec2(r.width() - 10.0, 3.0)),
+                    1.0,
+                    if on { tokens.accent_active } else { theme::BORDER },
+                );
+                painter.text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    *lbl,
+                    FontId::proportional(8.0),
+                    if on { tokens.text_primary } else { tokens.text_muted },
+                );
+            }
+
+            // Pickup dual-position rocker switches: C/D and A/B.
+            let px0 = x0 + 4.0 * (sw_w + gap) + 12.0;
+            for (j, (top_lbl, bot_lbl, top_on, bit)) in [
+                ("D", "C", is_diff_or_sum, 2u8),
+                ("B", "A", is_upper, 1u8),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let r = Rect::from_min_size(pos2(px0 + j as f32 * (sw_w + gap), sw_top), vec2(sw_w, sw_h));
+                let resp = ui
+                    .interact(r, ui.scope_id().with(("clav-pickup", j)), Sense::click())
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                if resp.clicked() {
+                    let next = wiring ^ bit;
+                    set(doc, kind, 0, f32::from(next));
+                }
+                painter.rect_filled(
+                    r,
+                    3.0,
+                    tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.14),
+                );
+                painter.rect_stroke(
+                    r,
+                    3.0,
+                    if resp.hovered() {
+                        Stroke::new(1.0, tokens.accent_highlight)
+                    } else {
+                        theme::BORDER_STROKE
+                    },
+                    StrokeKind::Inside,
+                );
+                let mid_y = r.center().y;
+                painter.line_segment(
+                    [pos2(r.left() + 4.0, mid_y), pos2(r.right() - 4.0, mid_y)],
+                    Stroke::new(1.0, tokens.canvas_bg),
+                );
+                painter.text(
+                    pos2(r.center().x, r.top() + 17.0),
+                    Align2::CENTER_CENTER,
+                    top_lbl,
+                    FontId::proportional(10.0),
+                    if top_on { tokens.accent_highlight } else { tokens.text_muted },
+                );
+                painter.text(
+                    pos2(r.center().x, r.bottom() - 17.0),
+                    Align2::CENTER_CENTER,
+                    bot_lbl,
+                    FontId::proportional(10.0),
+                    if !top_on { tokens.accent_highlight } else { tokens.text_muted },
+                );
+            }
+
+            ui.add_space(28.0);
+            // Center Volume knob (param 20).
+            ui.vertical(|ui| {
+                ui.add_space(14.0);
+                knob_with_help(
+                    ui,
+                    doc,
+                    kind,
+                    20,
+                    tr("Volume"),
+                    Some(tr("Master output level (-40 to +12 dB).")),
+                );
+            });
+
+            ui.add_space(36.0);
+            // Right vertical Damper slider (param 7).
+            ui.vertical(|ui| {
+                ui.label(RichText::new(tr("Damper")).small().color(tokens.text_muted));
+                let mut damper = value(doc, kind, 7).clamp(0.0, 1.0);
+                let (track_r, resp) = ui.allocate_exact_size(vec2(26.0, 76.0), Sense::click_and_drag());
+                if resp.dragged() || resp.clicked() {
+                    if let Some(pt) = resp.interact_pointer_pos() {
+                        damper = (1.0 - (pt.y - track_r.top()) / track_r.height()).clamp(0.0, 1.0);
+                        set(doc, kind, 7, damper);
+                    }
+                }
+                let p = ui.painter();
+                let slot = Rect::from_center_size(track_r.center(), vec2(4.0, track_r.height() - 6.0));
+                p.rect_filled(slot, 2.0, tokens.canvas_bg);
+                let thumb_y = slot.bottom() - damper * slot.height();
+                let thumb = Rect::from_center_size(pos2(slot.center().x, thumb_y), vec2(14.0, 22.0));
+                p.rect_filled(
+                    thumb,
+                    3.0,
+                    tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.36),
+                );
+                p.rect_stroke(
+                    thumb,
+                    3.0,
+                    Stroke::new(1.0, tokens.text_primary.gamma_multiply(0.32)),
+                    StrokeKind::Inside,
+                );
+                p.line_segment(
+                    [pos2(thumb.left() + 2.0, thumb_y), pos2(thumb.right() - 2.0, thumb_y)],
+                    Stroke::new(1.2, tokens.accent_highlight),
+                );
+            });
+        });
+    });
 }
 
 fn ensemble_synth(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
