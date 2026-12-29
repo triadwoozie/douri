@@ -368,8 +368,8 @@ pub fn paint_glass_pill(
         // Subtle top inset shadow
         let top_shadow = Rect::from_min_max(rect.min, Pos2::new(rect.max.x, rect.min.y + 2.0));
         painter.rect_filled(top_shadow, corners, Color32::from_black_alpha(65));
-        // Subtle 1px neutral border
-        let border_col = rim_opt.unwrap_or(Color32::from_rgb(0x28, 0x28, 0x2c));
+        // Subtle 1px theme border
+        let border_col = rim_opt.unwrap_or(crate::theme::active_tokens().border);
         painter.rect_stroke(
             rect,
             corners,
@@ -396,8 +396,9 @@ pub fn paint_glass_pill(
         );
         let rect_shape = eframe::epaint::RectShape::filled(rect, corners, Color32::WHITE);
         tessellator.tessellate_rect(&rect_shape, &mut mesh);
-        let top_c = Color32::from_rgb(0x2c, 0x2d, 0x31);
-        let bot_c = Color32::from_rgb(0x1f, 0x20, 0x24);
+        let tokens = crate::theme::active_tokens();
+        let top_c = tint_opt.unwrap_or(tokens.card_hover);
+        let bot_c = tint_opt.unwrap_or(tokens.panel_fill);
         for v in &mut mesh.vertices {
             let t = ((v.pos.y - rect.top()) / rect.height().max(1.0)).clamp(0.0, 1.0);
             v.color = Color32::from_rgba_premultiplied(
@@ -445,7 +446,7 @@ pub fn glass_pill<R>(
 pub fn glass_window(name: impl Into<egui::WidgetText>) -> egui::Window<'static> {
     egui::Window::new(name).frame(
         egui::Frame::window(&egui::Style::default())
-            .fill(Color32::from_rgb(28, 28, 30))
+            .fill(crate::theme::active_tokens().panel_fill)
             .stroke(Stroke::new(1.0, crate::theme::active_tokens().border))
             .corner_radius(CornerRadius::same(12))
             .inner_margin(egui::Margin::same(12))
