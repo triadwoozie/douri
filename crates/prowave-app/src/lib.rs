@@ -4412,6 +4412,19 @@ pub fn run() -> eframe::Result {
                 if scene == "tracks" {
                     app.ui.show_mixer = false;
                 }
+                if scene == "physical-pedals" || scene == "clav" {
+                    let kind = if scene == "clav" {
+                        prowave_engine::studio_instrument::Kind::Clav
+                    } else {
+                        prowave_engine::studio_instrument::Kind::PhysicalPiano
+                    };
+                    let t = &mut app.project.tracks[0];
+                    t.studio_inst = Some(prowave_project::StudioInstrumentDoc {
+                        id: kind.id().to_owned(),
+                        ..Default::default()
+                    });
+                    app.ui.studio_editor.open(t);
+                }
                 if scene == "live-grid" {
                     let p = &mut app.project;
                     app.ui.show_mixer = false;

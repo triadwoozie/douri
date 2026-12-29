@@ -247,12 +247,14 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
     // sections compact and scroll as a fallback.
     let preferred = if is_alchemist && crate::website_shots::is_scene(ctx, "alchemist") {
         vec2(872.0, 650.0)
-    } else if is_alchemist || is_physical {
+    } else if is_alchemist {
         vec2(900.0, 710.0)
+    } else if is_physical {
+        vec2(900.0, 610.0)
     } else if kind == Kind::Ensemble {
         vec2(660.0, 300.0)
     } else if kind == Kind::Clav {
-        vec2(740.0, 480.0)
+        vec2(760.0, 560.0)
     } else {
         vec2(640.0, 640.0)
     };
@@ -1231,6 +1233,9 @@ fn pickup_clav(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
     ui.add_space(4.0);
 
     ui.columns(4, |cols| {
+        for col in cols.iter_mut() {
+            col.set_min_height(216.0);
+        }
         // Wah
         section(&mut cols[0], tr("Wah"), |ui| {
             let on = value(doc, kind, 11) >= 0.5;
@@ -1563,65 +1568,264 @@ fn ensemble_synth(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
     });
 }
 
+const PHYSICAL_PIANO_BG: &[u8] = include_bytes!("../assets/physical-piano-bg.png");
+
+fn physical_piano_texture(ctx: &Context) -> Option<egui::TextureHandle> {
+    let key = egui::Id::unique("physical-piano-bg-tex");
+    if let Some(tex) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(key)) {
+        return Some(tex);
+    }
+    let img = image::load_from_memory(PHYSICAL_PIANO_BG).ok()?.to_rgba8();
+    let size = [img.width() as usize, img.height() as usize];
+    let color = egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw());
+    let tex = ctx.load_texture("physical-piano-bg", color, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(key, tex.clone()));
+    Some(tex)
+}
+
 fn physical_main(
     ui: &mut Ui,
     doc: &mut StudioInstrumentDoc,
     pedals: [u8; 3],
 ) -> Option<(u8, u8)> {
+    let kind = Kind::PhysicalPiano;
+    let tokens = theme::active_tokens();
     let mut toggled = None;
-    section(ui, tr("Piano"), |ui| {
-        toggled = physical_silhouette(ui, doc, pedals);
-    });
-    ui.add_space(4.0);
-    section(ui, tr("Pedals"), |ui| {
-        ui.horizontal_wrapped(|ui| {
-            let soft = pedals[2] >= 64;
-            let sost = pedals[1] >= 64;
-            let sustain = pedals[0] >= 64;
-            for (lit, name, cc, tip) in [
-                (
-                    soft,
-                    tr("Soft"),
-                    67u8,
-                    tr("Soft Pedal (CC67) — click to toggle"),
-                ),
-                (
-                    sost,
-                    tr("Sost."),
-                    66u8,
-                    tr("Sostenuto Pedal (CC66) — click to toggle"),
-                ),
-                (
-                    sustain,
-                    tr("Sustain"),
-                    64u8,
-                    tr("Sustain Pedal (CC64) — click to toggle"),
-                ),
-            ] {
-                let label = format!("{name} (CC{cc})");
-                if ui
-                    .add(egui::Button::selectable(lit, label))
-                    .on_hover_text(tip)
-                    .clicked()
-                {
-                    toggled = Some((cc, if lit { 0 } else { 127 }));
-                }
-            }
-        });
-    });
-    ui.add_space(4.0);
-    if ui.available_width() >= 680.0 {
-        ui.columns(2, |cols| {
-            physical_mic_mixer(&mut cols[0], doc);
-            physical_mechanics(&mut cols[1], doc);
-        });
-    } else {
-        physical_mic_mixer(ui, doc);
-        ui.add_space(4.0);
-        physical_mechanics(ui, doc);
+
+    let stage_w = ui.available_width().max(640.0);
+    let stage_h = (stage_w * 0.56).clamp(390.0, 495.0);
+    let (stage_rect, _) = ui.allocate_exact_size(vec2(stage_w, stage_h), Sense::hover());
+
+    // Paint centered hero image with slight Gaussian blur on the left/right edges.
+    let painter = ui.painter_at(stage_rect);
+    painter.rect_filled(stage_rect, 8.0, tokens.canvas_bg);
+    if let Some(tex) = physical_piano_texture(ui.ctx()) {
+        let tex_size = tex.size_vec2();
+        let scale = (stage_rect.width() / tex_size.x).max(stage_rect.height() / tex_size.y);
+        let draw_size = tex_size * scale;
+        let dx = ((draw_size.x - stage_rect.width()) * 0.5) / draw_size.x;
+        let dy = ((draw_size.y - stage_rect.height()) * 0.5) / draw_size.y;
+        let uv = Rect::from_min_max(pos2(dx, dy), pos2(1.0 - dx, 1.0 - dy));
+        painter.image(tex.id(), stage_rect, uv, egui::Color32::WHITE);
     }
-    ui.add_space(4.0);
-    physical_body_and_room(ui, doc);
+    painter.rect_stroke(stage_rect, 8.0, theme::BORDER_STROKE, StrokeKind::Inside);
+
+    let pad = 12.0;
+    let side_w = ((stage_w * 0.31).clamp(220.0, 278.0)).floor();
+    let glass_frame = egui::Frame::NONE
+        .fill(tokens.canvas_bg.gamma_multiply(0.68))
+        .stroke(Stroke::new(1.0, tokens.text_primary.gamma_multiply(0.14)))
+        .corner_radius(egui::CornerRadius::same(8))
+        .inner_margin(egui::Margin::same(10));
+
+    // Left column: Mic Mixer (Stereo Mic A, Stereo Mic B, Mono Mic) + Main Volume knob.
+    let left_rect = Rect::from_min_max(
+        pos2(stage_rect.left() + pad, stage_rect.top() + pad),
+        pos2(stage_rect.left() + pad + side_w, stage_rect.bottom() - pad),
+    );
+    ui.scope_builder(egui::UiBuilder::new().max_rect(left_rect), |ui| {
+        glass_frame.show(ui, |ui| {
+            ui.set_width((side_w - 20.0).max(160.0));
+            ui.label(
+                RichText::new(tr("Mic Mixer"))
+                    .small()
+                    .strong()
+                    .color(tokens.text_primary),
+            );
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let col_w = ((side_w - 32.0) / 3.0).max(52.0);
+                for (gain_id, on_id, label, help) in [
+                    (
+                        piano::MIC_A_GAIN,
+                        piano::MIC_A_ON,
+                        tr("Stereo Mic A"),
+                        tr("Close stereo pair, hard left and right, after room and EQ."),
+                    ),
+                    (
+                        piano::MIC_B_GAIN,
+                        piano::MIC_B_ON,
+                        tr("Stereo Mic B"),
+                        tr("Room stereo pair, hard left and right, after room and EQ."),
+                    ),
+                    (
+                        piano::MIC_C_GAIN,
+                        piano::MIC_C_ON,
+                        tr("Mono Mic"),
+                        tr("Mono omni microphone panned to the centre, after room and EQ."),
+                    ),
+                ] {
+                    ui.vertical(|ui| {
+                        ui.set_width(col_w);
+                        piano_fader(ui, doc, kind, gain_id, label, Some(help));
+                        let on = value(doc, kind, on_id) >= 0.5;
+                        let text = if on { tr("On") } else { tr("Off") };
+                        if ui
+                            .add(egui::Button::selectable(on, text))
+                            .on_hover_text(tr("Enable or mute this microphone"))
+                            .clicked()
+                        {
+                            set(doc, kind, on_id, if on { 0.0 } else { 1.0 });
+                        }
+                    });
+                }
+            });
+            ui.add_space(10.0);
+            ui.separator();
+            ui.add_space(8.0);
+            ui.vertical_centered(|ui| {
+                knob_with_help(
+                    ui,
+                    doc,
+                    kind,
+                    piano::MAIN_VOLUME,
+                    tr("Main Volume"),
+                    Some(tr("Post-room, post-EQ output level (dB).")),
+                );
+            });
+        });
+    });
+
+    // Right column: Mechanics & Resonance + Body & Room.
+    let right_rect = Rect::from_min_max(
+        pos2(stage_rect.right() - pad - side_w, stage_rect.top() + pad),
+        pos2(stage_rect.right() - pad, stage_rect.bottom() - pad),
+    );
+    ui.scope_builder(egui::UiBuilder::new().max_rect(right_rect), |ui| {
+        glass_frame.show(ui, |ui| {
+            ui.set_width((side_w - 20.0).max(160.0));
+            ui.label(
+                RichText::new(tr("Mechanics & Resonance"))
+                    .small()
+                    .strong()
+                    .color(tokens.text_primary),
+            );
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                for (id, title, help) in [
+                    (
+                        piano::PEDAL_NOISE,
+                        tr("Pedal Noise"),
+                        tr("Mechanical pedal and damper-bar noise, % of the modeled level (0-200%)."),
+                    ),
+                    (
+                        piano::KEY_NOISE,
+                        tr("Key Noise"),
+                        tr("Keybed and action noise, % of the modeled level (0-200%)."),
+                    ),
+                    (
+                        piano::DAMPER_RELEASE,
+                        tr("Damper Release"),
+                        tr("Damper landing mass and release thump, % of the modeled level (0-200%)."),
+                    ),
+                    (
+                        piano::SYMPATHETIC,
+                        tr("Sympathetic Resonance"),
+                        tr("Undamped strings answering sympathetically, % of the modeled level (0-200%)."),
+                    ),
+                ] {
+                    knob_with_help(ui, doc, kind, id, title, Some(help));
+                }
+            });
+            ui.add_space(8.0);
+            ui.separator();
+            ui.add_space(6.0);
+            ui.label(
+                RichText::new(tr("Body & Room"))
+                    .small()
+                    .strong()
+                    .color(tokens.text_primary),
+            );
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                for (id, title, help) in [
+                    (
+                        piano::SOUNDBOARD_ON,
+                        tr("Soundboard"),
+                        tr("Soundboard radiation and bridge coupling."),
+                    ),
+                    (
+                        piano::FRAME_ON,
+                        tr("Frame"),
+                        tr("Cast-iron frame modes and bridge support."),
+                    ),
+                    (piano::RIM_ON, tr("Rim"), tr("Rim and case reflections.")),
+                ] {
+                    knob_with_help(ui, doc, kind, id, title, Some(help));
+                }
+            });
+            ui.add_space(4.0);
+            choices(
+                ui,
+                doc,
+                kind,
+                piano::LID,
+                tr("Lid"),
+                &[tr("Open"), tr("Half"), tr("Closed"), tr("Removed")],
+            );
+            choices(
+                ui,
+                doc,
+                kind,
+                piano::ROOM,
+                tr("Room"),
+                &[
+                    tr("Concert Hall"),
+                    tr("Studio"),
+                    tr("Small Hall"),
+                    tr("Dry"),
+                ],
+            );
+        });
+    });
+
+    // Bottom-center floating Pedals bar (clear of the centered grand piano artwork).
+    let pedal_bar_w = 300.0;
+    let pedal_bar_h = 44.0;
+    let pedal_rect = Rect::from_center_size(
+        pos2(stage_rect.center().x, stage_rect.bottom() - pad - pedal_bar_h * 0.5),
+        vec2(pedal_bar_w, pedal_bar_h),
+    );
+    ui.scope_builder(egui::UiBuilder::new().max_rect(pedal_rect), |ui| {
+        glass_frame.show(ui, |ui| {
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let soft = pedals[2] >= 64;
+                let sost = pedals[1] >= 64;
+                let sustain = pedals[0] >= 64;
+                for (lit, name, cc, tip) in [
+                    (
+                        soft,
+                        tr("Soft"),
+                        67u8,
+                        tr("Soft Pedal (CC67) — click to toggle"),
+                    ),
+                    (
+                        sost,
+                        tr("Sost."),
+                        66u8,
+                        tr("Sostenuto Pedal (CC66) — click to toggle"),
+                    ),
+                    (
+                        sustain,
+                        tr("Sustain"),
+                        64u8,
+                        tr("Sustain Pedal (CC64) — click to toggle"),
+                    ),
+                ] {
+                    let label = format!("{name} (CC{cc})");
+                    if ui
+                        .add(egui::Button::selectable(lit, label))
+                        .on_hover_text(tip)
+                        .clicked()
+                    {
+                        toggled = Some((cc, if lit { 0 } else { 127 }));
+                    }
+                }
+            });
+        });
+    });
+
     toggled
 }
 
