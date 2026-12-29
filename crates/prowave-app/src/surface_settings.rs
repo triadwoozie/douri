@@ -155,7 +155,7 @@ pub(crate) fn show(ui: &mut Ui, project: &mut Project, state: &mut UiState) {
 
 fn card(ui: &mut Ui, title: &str, f: impl FnOnce(&mut Ui)) {
     egui::Frame::new()
-        .fill(theme::CARD_BG)
+        .fill(theme::active_tokens().well_bg)
         .stroke(theme::BORDER_STROKE)
         .inner_margin(10)
         .corner_radius(6)

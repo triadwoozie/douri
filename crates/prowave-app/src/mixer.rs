@@ -301,7 +301,7 @@ pub fn elide(g: &Painter, text: &str, font: &FontId, max_w: f32) -> String {
 }
 
 fn slot(g: &Painter, r: Rect, text: &str, fill: Color32, color: Color32) {
-    let fill = if fill == SLOT_EMPTY {
+    let fill = if fill == crate::theme::active_tokens().well_bg {
         Color32::from_rgb(0x28, 0x28, 0x2b)
     } else {
         fill
@@ -911,7 +911,7 @@ fn send_slots(
             }
         } else if k == sends.len() && sends.len() < MAX_SENDS {
             let resp = ui.interact(r, uid.with(("empty", k)), Sense::click());
-            slot(g, r, "", SLOT_EMPTY, TEXT);
+            slot(g, r, "", crate::theme::active_tokens().well_bg, TEXT);
             let mut picked = None;
             egui::Popup::menu(&resp).show(|ui| {
                 ui.set_min_width(110.0);
@@ -963,7 +963,7 @@ fn send_slot(
         slot_r,
         &trf("Bus {}", &[&bus]),
         if inactive {
-            PLUGIN_OFF
+            crate::theme::active_tokens().panel_fill
         } else {
             crate::theme::accent()
         },
@@ -1127,7 +1127,7 @@ fn strip_inserts(p: &Project, i: usize) -> &[Insert] {
 /// that makes no sound is grey whether or not its plug-in is installed.
 fn insert_fill(off: bool, missing: bool) -> Color32 {
     if off {
-        PLUGIN_OFF
+        crate::theme::active_tokens().panel_fill
     } else if missing {
         PLUGIN_NOT_FOUND
     } else {
@@ -1171,7 +1171,7 @@ fn insert_slot(
     }
 
     let Some(fx) = have else {
-        g.rect_filled(r, CornerRadius::same(4), theme::CARD_BG);
+        g.rect_filled(r, CornerRadius::same(4), theme::active_tokens().well_bg);
         let font = FontId::proportional(10.0);
         let label = elide(g, tr("Audio FX"), &font, r.width() - 6.0);
         g.text(
@@ -1232,7 +1232,7 @@ fn insert_slot(
     let missing = fx.hosted != 0 && crate::hosted_plugins::missing(fx.hosted);
     let bg = insert_fill(off, missing);
     let stroke = if off {
-        Stroke::new(1.0, crate::theme::BORDER)
+        Stroke::new(1.0, crate::theme::active_tokens().border)
     } else {
         Stroke::new(1.0, crate::theme::highlight().gamma_multiply(0.75))
     };
@@ -1581,7 +1581,7 @@ fn automation_slot(
     uid: egui::Id,
 ) {
     let (mode, held) = (p.tracks[i].auto.mode, p.tracks[i].auto.held.is_some());
-    slot(g, r, tr(mode.label()), SLOT_EMPTY, mode_colour(mode, held));
+    slot(g, r, tr(mode.label()), crate::theme::active_tokens().well_bg, mode_colour(mode, held));
     let has_lane = !p.tracks[i].auto.volume.is_empty() || !p.tracks[i].auto.pan.is_empty();
     if has_lane {
         // A small dot: this strip has automation.
@@ -1651,9 +1651,9 @@ fn surround_panner(ui: &Ui, rect: Rect, id: egui::Id, p: &mut Project, track: Op
         rect,
         4.0,
         if response.hovered() {
-            theme::CARD_BG
+            theme::active_tokens().well_bg
         } else {
-            theme::CANVAS_BG
+            theme::active_tokens().canvas_bg
         },
     );
     ui.painter()
@@ -1745,7 +1745,7 @@ pub fn channel_strip(
     let inactive = matches!(key, StripKey::Track(i)
         if p.is_muted(i) || crate::tracks_area::silenced_by_solo(p, i));
     let (plug, plug_text) = if inactive {
-        (PLUGIN_OFF, TEXT_DIM)
+        (crate::theme::active_tokens().panel_fill, TEXT_DIM)
     } else {
         (crate::theme::accent(), Color32::WHITE)
     };
@@ -1761,16 +1761,16 @@ pub fn channel_strip(
     let (bg, corner_r) = if name_style == NameStyle::Plain {
         (Color32::from_rgb(0x1c, 0x1c, 0x1e), 0.0)
     } else if selected {
-        (STRIP_SEL, 0.0)
+        (crate::theme::active_tokens().well_bg, 0.0)
     } else {
-        (STRIP_BG, 0.0)
+        (crate::theme::active_tokens().panel_fill, 0.0)
     };
     g.rect_filled(strip, corner_r, bg);
     if name_style == NameStyle::Coloured {
         // Flush vertical hairline separator instead of boxed card outline.
         g.line_segment(
             [strip.right_top(), strip.right_bottom()],
-            Stroke::new(1.0, crate::theme::CANVAS_BG),
+            Stroke::new(1.0, crate::theme::active_tokens().canvas_bg),
         );
     }
     let inner_w = strip.width() - 8.0;
@@ -1891,7 +1891,7 @@ pub fn channel_strip(
             let lat_text = format!("{ms:.1}ms");
             let font_lat = FontId::proportional(8.5);
             let font_set = FontId::proportional(10.0);
-            slot(g, setting_rect, "", SLOT_GRAY, TEXT);
+            slot(g, setting_rect, "", crate::theme::active_tokens().well_bg, TEXT);
             let lat_w = g
                 .layout_no_wrap(lat_text.clone(), font_lat.clone(), Color32::WHITE)
                 .size()
@@ -1915,14 +1915,14 @@ pub fn channel_strip(
                 crate::theme::highlight(),
             );
         } else {
-            slot(g, setting_rect, tr("Setting"), SLOT_GRAY, TEXT);
+            slot(g, setting_rect, tr("Setting"), crate::theme::active_tokens().well_bg, TEXT);
         }
         setting_menu(ui, setting_rect, p, v, key, id(ns, (key, "setting")));
         let is_inst_track = matches!(kind, Some(TrackKind::Instrument | TrackKind::Drummer));
         let compact_inst_top = is_inst_track && eq_params.is_none() && reduction <= 0.05;
         if !compact_inst_top {
             let gr_bar = row(r.gain_red + 1.0, 6.0);
-            g.rect_filled(gr_bar, 1.0, SLOT_EMPTY);
+            g.rect_filled(gr_bar, 1.0, crate::theme::active_tokens().well_bg);
             if reduction > 0.05 {
                 // Gain reduction grows from the right, in orange.
                 let w = gr_bar.width() * (reduction / 24.0).min(1.0);
@@ -2010,7 +2010,7 @@ pub fn channel_strip(
                     (
                         inst,
                         if bypassed || inactive {
-                            PLUGIN_OFF
+                            crate::theme::active_tokens().panel_fill
                         } else {
                             Color32::from_rgb(0x14, 0x4d, 0x5c)
                         },
@@ -2234,7 +2234,7 @@ pub fn channel_strip(
                     input_slot(ui, g, input_r, p, &mut v.inputs, i, slot_id);
                 }
             }
-            _ => slot(g, input_r, "", SLOT_EMPTY, TEXT),
+            _ => slot(g, input_r, "", crate::theme::active_tokens().well_bg, TEXT),
         }
         for k in 0..r.fx_rows {
             let rr = row(r.fx + k as f32 * 17.0, 15.0);
@@ -2255,7 +2255,7 @@ pub fn channel_strip(
                 ),
                 _ => match inserts.get(k) {
                     Some((fx, _)) => slot(g, rr, fx, plug, plug_text),
-                    None if k == inserts.len() => slot(g, rr, "", SLOT_EMPTY, TEXT),
+                    None if k == inserts.len() => slot(g, rr, "", crate::theme::active_tokens().well_bg, TEXT),
                     None => {}
                 },
             }
@@ -2278,7 +2278,7 @@ pub fn channel_strip(
                     p.ensure_aux_for_bus(bus);
                 }
             }
-            StripKey::StereoOut => slot(g, row(r.sends, 16.0), "", SLOT_EMPTY, TEXT),
+            StripKey::StereoOut => slot(g, row(r.sends, 16.0), "", crate::theme::active_tokens().well_bg, TEXT),
             _ => {}
         }
         if captions {
@@ -2292,7 +2292,7 @@ pub fn channel_strip(
                 // Logic's output strip has a Group slot too; it stays empty here (the Stereo
                 // Out strip belongs to no group).
                 StripKey::StereoOut => {
-                    slot(g, row(r.group, 16.0), "", SLOT_EMPTY, TEXT);
+                    slot(g, row(r.group, 16.0), "", crate::theme::active_tokens().well_bg, TEXT);
                     caption(g, row(r.group, 16.0), tr("Group"));
                 }
                 _ => {}
@@ -2328,7 +2328,7 @@ pub fn channel_strip(
                 g,
                 rr,
                 tr("Read"),
-                SLOT_EMPTY,
+                crate::theme::active_tokens().well_bg,
                 Color32::from_rgb(0xa8, 0x9c, 0xf2),
             );
             g.rect_stroke(
@@ -2552,7 +2552,7 @@ pub fn channel_strip(
             }
         }
         _ => {
-            slot(g, m_r, "M", SLOT_GRAY, TEXT_DIM);
+            slot(g, m_r, "M", crate::theme::active_tokens().well_bg, TEXT_DIM);
             if key == StripKey::StereoOut {
                 if small_button(
                     ui,
@@ -2802,7 +2802,7 @@ fn output_slot(
     } else {
         trf("Bus {}", &[&current])
     };
-    slot(g, r, &text, SLOT_GRAY, TEXT);
+    slot(g, r, &text, crate::theme::active_tokens().well_bg, TEXT);
     if p.tracks[i].kind == TrackKind::Aux {
         return;
     }
@@ -2843,7 +2843,7 @@ fn input_slot(
     use crate::audio_rec::input_label;
     use prowave_engine::InputSource;
     let source = p.tracks[i].input;
-    slot(g, r, "", SLOT_GRAY, TEXT);
+    slot(g, r, "", crate::theme::active_tokens().well_bg, TEXT);
     // One ring for a mono input, two for a stereo pair; keep label strictly right of the rings.
     let stereo = matches!(source, InputSource::Stereo(_));
     let ring = pos2(r.left() + 9.0, r.center().y);
@@ -2920,9 +2920,9 @@ fn group_slot(ui: &Ui, g: &Painter, r: Rect, p: &mut Project, i: usize, id: egui
         None => p.vca_of(i).map(|v| v.name.clone()).unwrap_or_default(),
     };
     let fill = if name.is_empty() {
-        SLOT_EMPTY
+        crate::theme::active_tokens().well_bg
     } else {
-        SLOT_GRAY
+        crate::theme::active_tokens().well_bg
     };
     slot(
         g,
@@ -3014,7 +3014,7 @@ fn group_slot(ui: &Ui, g: &Painter, r: Rect, p: &mut Project, i: usize, id: egui
 fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
     const NS: &str = "mixer_toolbar";
     let g = ui.painter_at(bar);
-    g.rect_filled(bar, 0.0, TOOLBAR_BG);
+    g.rect_filled(bar, 0.0, crate::theme::active_tokens().chrome_bg);
     g.line_segment(
         [bar.left_bottom(), bar.right_bottom()],
         Stroke::new(1.0, Color32::from_gray(0x24)),
@@ -3116,22 +3116,22 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
         let r = Rect::from_min_size(pos2(rx - 26.0, cy - 10.0), vec2(26.0, 20.0));
         let resp = ui.interact(r, id(NS, key), Sense::click());
         if v.wide == wide {
-            g.rect_filled(r, 4.0, crate::theme::CARD_HOVER);
+            g.rect_filled(r, 4.0, crate::theme::active_tokens().card_hover);
         } else {
             g.rect_filled(
                 r,
                 4.0,
                 if resp.hovered() {
-                    crate::theme::CARD_HOVER
+                    crate::theme::active_tokens().card_hover
                 } else {
-                    crate::theme::CARD_BG
+                    crate::theme::active_tokens().well_bg
                 },
             );
         }
         g.rect_stroke(
             r,
             4.0,
-            Stroke::new(1.0, crate::theme::BORDER),
+            Stroke::new(1.0, crate::theme::active_tokens().border),
             StrokeKind::Inside,
         );
         let c = r.center();
@@ -3160,16 +3160,16 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
             r_slots,
             4.0,
             if resp_slots.hovered() {
-                crate::theme::CARD_HOVER
+                crate::theme::active_tokens().card_hover
             } else {
-                crate::theme::CARD_BG
+                crate::theme::active_tokens().well_bg
             },
         );
     }
     g.rect_stroke(
         r_slots,
         4.0,
-        Stroke::new(1.0, crate::theme::BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
         StrokeKind::Inside,
     );
     g.text(
@@ -3210,7 +3210,7 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
                 if active {
                     crate::theme::accent()
                 } else if resp.hovered() {
-                    crate::theme::CARD_HOVER
+                    crate::theme::active_tokens().card_hover
                 } else {
                     Color32::from_rgb(0x22, 0x23, 0x27)
                 },
@@ -3223,7 +3223,7 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
                     if active {
                         crate::theme::accent()
                     } else {
-                        crate::theme::BORDER
+                        crate::theme::active_tokens().border
                     },
                 ),
                 StrokeKind::Inside,
@@ -3290,9 +3290,9 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
             if on {
                 crate::theme::accent()
             } else if resp.hovered() {
-                crate::theme::CARD_HOVER
+                crate::theme::active_tokens().card_hover
             } else {
-                crate::theme::CARD_BG
+                crate::theme::active_tokens().well_bg
             },
         );
         g.rect_stroke(
@@ -3303,7 +3303,7 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
                 if on {
                     crate::theme::highlight()
                 } else {
-                    crate::theme::BORDER
+                    crate::theme::active_tokens().border
                 },
             ),
             StrokeKind::Inside,
@@ -3385,9 +3385,9 @@ fn draw_sends_on_faders(ui: &Ui, g: &egui::Painter, x: f32, cy: f32, bus: &mut O
         if bus.is_some() {
             Color32::from_rgb(0x28, 0xb4, 0x46)
         } else if pw_resp.hovered() {
-            crate::theme::CARD_HOVER
+            crate::theme::active_tokens().card_hover
         } else {
-            crate::theme::CARD_BG
+            crate::theme::active_tokens().well_bg
         },
     );
     crate::icons::paint_regular(
@@ -3453,7 +3453,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
     let labels = Rect::from_min_max(body.min, pos2(body.left() + LABEL_W, body.bottom()));
     let strips_area = Rect::from_min_max(pos2(labels.right(), body.top()), body.max);
     let g = ui.painter_at(body);
-    g.rect_filled(body, 0.0, MIXER_BG);
+    g.rect_filled(body, 0.0, crate::theme::active_tokens().canvas_bg);
 
     // Which strips, in order.
     let keys = strip_keys(p, v);
@@ -4049,8 +4049,8 @@ mod tests {
             ),
             (0xe0, 0x8a, 0x1c)
         );
-        assert_eq!(insert_fill(true, true), PLUGIN_OFF, "bypass wins");
-        assert_eq!(insert_fill(true, false), PLUGIN_OFF);
+        assert_eq!(insert_fill(true, true), crate::theme::active_tokens().panel_fill, "bypass wins");
+        assert_eq!(insert_fill(true, false), crate::theme::active_tokens().panel_fill);
     }
 
     #[test]
@@ -4197,7 +4197,7 @@ mod tests {
             1160.0,
             720.0,
             1.0,
-            MIXER_BG,
+            crate::theme::active_tokens().canvas_bg,
             |ui| {
                 let h = ui.available_height();
                 ui.scope_builder(

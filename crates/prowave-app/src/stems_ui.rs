@@ -616,7 +616,7 @@ pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
             ui.painter().rect_filled(
                 bar_r,
                 CornerRadius::same(4),
-                crate::theme::CARD_BG,
+                crate::theme::active_tokens().well_bg,
             );
             ui.painter().rect_stroke(
                 bar_r,
@@ -1157,7 +1157,7 @@ mod tests {
             520.0,
             520.0,
             1.0,
-            crate::theme::CHROME_BG,
+            crate::theme::active_tokens().chrome_bg,
             |ui| show(ui.ctx(), &mut p, &mut s),
             &out,
         )

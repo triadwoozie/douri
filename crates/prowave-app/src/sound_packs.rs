@@ -539,7 +539,7 @@ pub fn show_button(ui: &mut egui::Ui, panel: &mut Panel) {
     if ui
         .add(
             egui::Button::new(tr("Sample Packs…"))
-                .fill(theme::CARD_BG)
+                .fill(theme::active_tokens().well_bg)
                 .stroke(theme::BORDER_STROKE)
                 .min_size(egui::vec2(110.0, 28.0)),
         )

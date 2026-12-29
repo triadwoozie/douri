@@ -2371,14 +2371,14 @@ impl eframe::App for App {
         top_bar(ui, p, s);
         egui::Panel::top("control")
             .exact_size(58.0)
-            .frame(egui::Frame::new().fill(crate::theme::CHROME_BG))
+            .frame(egui::Frame::new().fill(crate::theme::active_tokens().chrome_bg))
             .show(ui, |ui| transport::control_bar(ui, p, s, master_peaks));
         let opaque_panel_frame = egui::Frame::side_top_panel(ui.style())
             .fill(egui::Color32::from_rgb(28, 28, 30))
             .inner_margin(egui::Margin::ZERO);
         if s.show_library {
             let library_frame = egui::Frame::new()
-                .fill(crate::theme::CHROME_BG)
+                .fill(crate::theme::active_tokens().chrome_bg)
                 .inner_margin(egui::Margin::ZERO);
             egui::Panel::left("library")
                 .resizable(true)
@@ -2423,7 +2423,7 @@ impl eframe::App for App {
                 .resizable(true)
                 .default_size(file_browser::WIDTH)
                 .size_range(318.0..=740.0)
-                .frame(egui::Frame::new().fill(theme::CHROME_BG))
+                .frame(egui::Frame::new().fill(theme::active_tokens().chrome_bg))
                 .show(ui, |ui| {
                     file_browser::show(ui, p, s, project_folder, audio_available)
                 });
@@ -2608,7 +2608,7 @@ impl eframe::App for App {
         modulation_drawer::show_drawer(ui, &mut mod_drawer, track_name);
         s.modulation_drawer = mod_drawer;
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::CANVAS_BG).corner_radius(0.0))
+            .frame(egui::Frame::new().fill(theme::active_tokens().canvas_bg).corner_radius(0.0))
             .show(ui, |ui| {
                 ui.set_min_width(420.0);
                 tracks_area::show(ui, p, s, &meters);
@@ -4140,6 +4140,9 @@ pub fn run() -> eframe::Result {
                     ui.app_settings.theme_palette = match theme.as_str() {
                         "cobalt" | "CobaltDark" | "blue" => ThemePalette::CobaltDark,
                         "warm" | "WarmAnalog" => ThemePalette::WarmAnalog,
+                        "midnight" | "MidnightSlate" | "slate" => ThemePalette::MidnightSlate,
+                        "forest" | "ForestMoss" | "moss" => ThemePalette::ForestMoss,
+                        "plum" | "PlumDusk" | "purple" => ThemePalette::PlumDusk,
                         _ => ThemePalette::Dori,
                     };
                 }

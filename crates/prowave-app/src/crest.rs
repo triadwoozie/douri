@@ -286,7 +286,7 @@ fn canvas(
     let rows = (high - low + 1) as f32;
     let (rect, _) = ui.allocate_exact_size(vec2(WIDTH, rows * ROW_H), Sense::hover());
     let g = ui.painter_at(rect);
-    g.rect_filled(rect, 2.0, crate::theme::CANVAS_BG);
+    g.rect_filled(rect, 2.0, crate::theme::active_tokens().canvas_bg);
     let y_of = |m: f32| rect.bottom() - (m - low as f32 + 0.5) * ROW_H;
     let x_of = |t: f64| rect.left() + (t / end) as f32 * rect.width();
     for m in low..=high {
@@ -301,7 +301,7 @@ fn canvas(
         }
         g.line_segment(
             [pos2(rect.left(), y), pos2(rect.right(), y)],
-            Stroke::new(1.0, crate::theme::GRID_LINE),
+            Stroke::new(1.0, crate::theme::active_tokens().grid_line),
         );
         if m.rem_euclid(12) == 0 {
             g.text(

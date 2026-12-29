@@ -120,7 +120,7 @@ pub(crate) fn show(
     snap: impl Fn(f64) -> f64,
 ) {
     let g = ui.painter_at(header);
-    g.rect_filled(header, 0, theme::CARD_BG);
+    g.rect_filled(header, 0, theme::active_tokens().well_bg);
     g.line_segment(
         [header.left_bottom(), header.right_bottom()],
         theme::BORDER_STROKE,
@@ -133,7 +133,7 @@ pub(crate) fn show(
         theme::TEXT,
     );
     let g = ui.painter_at(lane);
-    g.rect_filled(lane, 0, theme::CANVAS_BG);
+    g.rect_filled(lane, 0, theme::active_tokens().canvas_bg);
     g.line_segment(
         [lane.left_bottom(), lane.right_bottom()],
         theme::BORDER_STROKE,
@@ -156,9 +156,9 @@ pub(crate) fn show(
                 r,
                 4,
                 if hovered {
-                    theme::CARD_HOVER
+                    theme::active_tokens().card_hover
                 } else {
-                    theme::CARD_BG
+                    theme::active_tokens().well_bg
                 },
             );
             painter.rect_stroke(r, 4, theme::BORDER_STROKE, egui::StrokeKind::Inside);

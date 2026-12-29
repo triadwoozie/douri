@@ -247,7 +247,7 @@ impl Renderer<'_> {
             Node::Element(Tag::List(start), items) => self.list(ui, *start, items),
             Node::Element(Tag::BlockQuote(_), children) => {
                 let response = Frame::new()
-                    .fill(theme::CARD_BG)
+                    .fill(theme::active_tokens().well_bg)
                     .stroke(theme::BORDER_STROKE)
                     .corner_radius(5)
                     .inner_margin(Margin::symmetric(13, 10))
@@ -265,7 +265,7 @@ impl Renderer<'_> {
             }
             Node::Element(Tag::CodeBlock(_), children) => {
                 Frame::new()
-                    .fill(theme::CANVAS_BG)
+                    .fill(theme::active_tokens().canvas_bg)
                     .stroke(theme::BORDER_STROKE)
                     .inner_margin(10)
                     .corner_radius(5)
@@ -370,7 +370,7 @@ impl Renderer<'_> {
                 let head = matches!(tag, Tag::TableHead);
                 Frame::new()
                     .fill(if head {
-                        theme::CARD_BG
+                        theme::active_tokens().well_bg
                     } else {
                         Color32::TRANSPARENT
                     })
@@ -418,7 +418,7 @@ impl Renderer<'_> {
 
     fn image(&mut self, ui: &mut Ui, name: &str, alt: String) {
         Frame::new()
-            .fill(theme::CANVAS_BG)
+            .fill(theme::active_tokens().canvas_bg)
             .stroke(theme::BORDER_STROKE)
             .inner_margin(7)
             .corner_radius(6)
@@ -481,7 +481,7 @@ impl Renderer<'_> {
             for run in &layout.badges {
                 if let Some(rect) = bounds(run) {
                     let badge = rect.shrink2(vec2(0.0, 2.0));
-                    ui.painter().rect_filled(badge, 4, theme::CARD_BG);
+                    ui.painter().rect_filled(badge, 4, theme::active_tokens().well_bg);
                     ui.painter()
                         .rect_stroke(badge, 4, theme::BORDER_STROKE, StrokeKind::Inside);
                 }

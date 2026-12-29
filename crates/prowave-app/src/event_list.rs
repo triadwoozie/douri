@@ -357,7 +357,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     ];
     let tab_w = area.width() / tabs.len() as f32;
     let tab_bar_rect = Rect::from_min_size(pos2(area.left(), y), vec2(area.width(), 26.0));
-    g.rect_filled(tab_bar_rect, 0.0, TAB_BAR_BG);
+    g.rect_filled(tab_bar_rect, 0.0, crate::theme::active_tokens().chrome_bg);
     g.line_segment(
         [tab_bar_rect.left_bottom(), tab_bar_rect.right_bottom()],
         Stroke::new(1.0, BORDER_COLOR),
@@ -382,9 +382,9 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         let fill = if is_active {
             TAB_ACTIVE_BG
         } else if resp.hovered() {
-            crate::theme::MENU_BAR_BG
+            crate::theme::active_tokens().menu_bar_bg
         } else {
-            TAB_INACTIVE_BG
+            crate::theme::active_tokens().chrome_bg
         };
         g.rect_filled(r, 0.0, fill);
 
@@ -487,7 +487,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         if s.lists.follow {
             crate::theme::accent()
         } else {
-            PILL_INACTIVE_BG
+            crate::theme::active_tokens().menu_bar_bg
         },
     );
     if !s.lists.follow {
@@ -633,7 +633,7 @@ fn show_event_tab(
             } else if resp.hovered() {
                 Color32::from_rgb(0x28, 0x2b, 0x31)
             } else {
-                PILL_INACTIVE_BG
+                crate::theme::active_tokens().menu_bar_bg
             };
             g.rect_filled(pill_rect, 3.0, bg_color);
             if !*is_on {

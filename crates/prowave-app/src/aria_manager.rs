@@ -222,7 +222,7 @@ fn pick_resampler(s: &mut UiState, path: &Path) {
 
 fn card() -> Frame {
     Frame::new()
-        .fill(theme::CARD_BG)
+        .fill(theme::active_tokens().well_bg)
         .stroke(theme::BORDER_STROKE)
         .corner_radius(8)
         .inner_margin(12)
@@ -254,9 +254,9 @@ fn shelf(ui: &mut Ui, state: &AriaState, active: Option<&Path>, action: &mut Opt
                 ui.push_id(path, |ui| {
                     Frame::new()
                         .fill(if active == Some(path) {
-                            theme::CARD_HOVER
+                            theme::active_tokens().card_hover
                         } else {
-                            theme::CHROME_BG
+                            theme::active_tokens().chrome_bg
                         })
                         .stroke(theme::BORDER_STROKE)
                         .corner_radius(6)
@@ -300,7 +300,7 @@ fn bank_row(
 ) {
     ui.horizontal(|ui| {
         let (portrait, _) = ui.allocate_exact_size(vec2(56.0, 56.0), egui::Sense::hover());
-        ui.painter().rect_filled(portrait, 6, theme::CANVAS_BG);
+        ui.painter().rect_filled(portrait, 6, theme::active_tokens().canvas_bg);
         if let Some(texture) = state.portraits.get(path) {
             let size = texture.size_vec2();
             let rect =
@@ -367,7 +367,7 @@ fn dropzone(ui: &mut Ui, action: &mut Option<Action>) {
     let hovering =
         ui.input(|input| !input.raw.hovered_files.is_empty()) && ui.ui_contains_pointer();
     card()
-        .fill(theme::CANVAS_BG)
+        .fill(theme::active_tokens().canvas_bg)
         .stroke(if hovering {
             egui::Stroke::new(1.0, theme::accent())
         } else {
@@ -477,7 +477,7 @@ pub fn show(ctx: &Context, p: &mut Project, s: &mut UiState) {
         .default_height(510.0)
         .max_height(ctx.content_rect().height() * 0.88)
         .vscroll(true)
-        .frame(Frame::window(&ctx.global_style()).fill(theme::CHROME_BG).stroke(theme::BORDER_STROKE))
+        .frame(Frame::window(&ctx.global_style()).fill(theme::active_tokens().chrome_bg).stroke(theme::BORDER_STROKE))
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             dropzone(ui, &mut action);

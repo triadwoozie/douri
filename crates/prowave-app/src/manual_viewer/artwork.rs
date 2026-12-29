@@ -66,7 +66,7 @@ impl Images {
 
 #[allow(dead_code)]
 pub(super) fn thumbnail(p: &Painter, rect: Rect, page: Page) {
-    p.rect_filled(rect, 6, theme::CANVAS_BG);
+    p.rect_filled(rect, 6, theme::active_tokens().canvas_bg);
     p.rect_stroke(rect, 6, theme::BORDER_STROKE, egui::StrokeKind::Inside);
     let rect = rect.shrink(7.0);
     let at = |x: f32, y: f32| {
@@ -91,10 +91,10 @@ pub(super) fn thumbnail(p: &Painter, rect: Rect, page: Page) {
     match page {
         Page::Recording => {
             for y in [0.28, 0.62] {
-                line((0.0, y), (1.0, y), theme::GRID_LINE);
+                line((0.0, y), (1.0, y), theme::active_tokens().grid_line);
             }
             for x in [0.18, 0.43, 0.68, 0.93] {
-                line((x, 0.0), (x, 1.0), theme::GRID_LINE);
+                line((x, 0.0), (x, 1.0), theme::active_tokens().grid_line);
             }
             for (y, hue) in [
                 (0.08, theme::ACCENT_CYAN),
@@ -113,7 +113,7 @@ pub(super) fn thumbnail(p: &Painter, rect: Rect, page: Page) {
         Page::Midi => {
             for i in 0..6 {
                 let y = i as f32 / 6.0;
-                line((0.0, y), (1.0, y), theme::GRID_LINE);
+                line((0.0, y), (1.0, y), theme::active_tokens().grid_line);
                 block(
                     0.0,
                     y + 0.016,
@@ -123,7 +123,7 @@ pub(super) fn thumbnail(p: &Painter, rect: Rect, page: Page) {
                 );
             }
             for x in [0.20, 0.40, 0.60, 0.80, 1.0] {
-                line((x, 0.0), (x, 1.0), theme::GRID_LINE);
+                line((x, 0.0), (x, 1.0), theme::active_tokens().grid_line);
             }
             for (x, y, w) in [
                 (0.23, 0.69, 0.16),
@@ -138,7 +138,7 @@ pub(super) fn thumbnail(p: &Painter, rect: Rect, page: Page) {
         }
         Page::Aria => {
             for y in [0.2, 0.4, 0.6, 0.8] {
-                line((0.0, y), (1.0, y), theme::GRID_LINE);
+                line((0.0, y), (1.0, y), theme::active_tokens().grid_line);
             }
             for (x, y, w) in [(0.04, 0.64, 0.24), (0.32, 0.43, 0.30), (0.65, 0.18, 0.31)] {
                 block(x, y, w, 0.14, theme::TRACK_VIOLET);
@@ -165,12 +165,12 @@ pub(super) fn thumbnail(p: &Painter, rect: Rect, page: Page) {
         }
         Page::Mixing => {
             for (x, y, meter) in [(0.08, 0.38, 0.64), (0.20, 0.22, 0.45), (0.32, 0.58, 0.70)] {
-                block(x, 0.05, 0.025, 0.90, theme::BORDER);
+                block(x, 0.05, 0.025, 0.90, theme::active_tokens().border);
                 block(x - 0.03, y, 0.085, 0.11, theme::TEXT_MUTED);
                 block(x + 0.04, meter, 0.025, 0.95 - meter, theme::ACCENT_EMERALD);
             }
-            block(0.44, 0.08, 0.56, 0.85, theme::CHROME_BG);
-            line((0.44, 0.55), (1.0, 0.55), theme::BORDER);
+            block(0.44, 0.08, 0.56, 0.85, theme::active_tokens().chrome_bg);
+            line((0.44, 0.55), (1.0, 0.55), theme::active_tokens().border);
             curve(
                 &[
                     (0.45, 0.70),
@@ -191,7 +191,7 @@ pub(super) fn thumbnail(p: &Painter, rect: Rect, page: Page) {
                 (0.35, theme::ACCENT_VIOLET),
                 (0.68, theme::ACCENT_EMERALD),
             ] {
-                block(0.02, y, 0.96, 0.28, theme::CARD_BG);
+                block(0.02, y, 0.96, 0.28, theme::active_tokens().well_bg);
                 p.circle_filled(at(0.12, y + 0.14), 2.1, hue);
                 block(0.22, y + 0.11, 0.34, 0.06, theme::TEXT_MUTED);
                 for x in [0.72, 0.85] {
@@ -202,7 +202,7 @@ pub(super) fn thumbnail(p: &Painter, rect: Rect, page: Page) {
         Page::Files => {
             for (col, rows) in [(0.01, 3), (0.35, 4), (0.70, 3)] {
                 if col > 0.02 {
-                    line((col - 0.035, 0.0), (col - 0.035, 1.0), theme::BORDER);
+                    line((col - 0.035, 0.0), (col - 0.035, 1.0), theme::active_tokens().border);
                 }
                 for row in 0..rows {
                     let y = 0.05 + row as f32 * 0.24;

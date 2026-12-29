@@ -25,11 +25,11 @@ pub fn drag_feedback(ctx: &Context, response: &Response, text: impl FnOnce() -> 
     let size = galley.size() + vec2(2.0 * PAD_X, 2.0 * PAD_Y);
     let screen = ctx.content_rect();
     let rect = clamped_tooltip_rect(response.rect, size, screen);
-    painter.rect_filled(rect, 4.0, theme::CHROME_BG.gamma_multiply(0.92));
+    painter.rect_filled(rect, 4.0, theme::active_tokens().chrome_bg.gamma_multiply(0.92));
     painter.rect_stroke(
         rect,
         4.0,
-        Stroke::new(1.0, theme::BORDER),
+        Stroke::new(1.0, theme::active_tokens().border),
         egui::StrokeKind::Inside,
     );
     painter.galley(rect.min + vec2(PAD_X, PAD_Y), galley, theme::TEXT);

@@ -722,7 +722,7 @@ fn list_row(
     if selected {
         g.rect_filled(r, 4.0, SEL_BG);
     } else if resp.hovered() {
-        g.rect_filled(r, 4.0, crate::theme::CARD_BG);
+        g.rect_filled(r, 4.0, crate::theme::active_tokens().well_bg);
     }
     g.line_segment(
         [r.left_bottom(), r.right_bottom()],
@@ -835,11 +835,11 @@ fn column_with_drag(
 }
 
 fn draw_audition_waveform(g: &Painter, rect: Rect, playing: bool) {
-    g.rect_filled(rect, 3.0, crate::theme::CHROME_BG);
+    g.rect_filled(rect, 3.0, crate::theme::active_tokens().chrome_bg);
     g.rect_stroke(
         rect,
         3.0,
-        Stroke::new(1.0, crate::theme::GRID_LINE),
+        Stroke::new(1.0, crate::theme::active_tokens().grid_line),
         egui::StrokeKind::Inside,
     );
     let bars = [
@@ -876,15 +876,15 @@ fn footer_button(ui: &Ui, g: &Painter, r: Rect, key: &str, label: &str, enabled:
         r,
         4.0,
         if hovered {
-            crate::theme::CARD_HOVER
+            crate::theme::active_tokens().card_hover
         } else {
-            crate::theme::CARD_BG
+            crate::theme::active_tokens().well_bg
         },
     );
     g.rect_stroke(
         r,
         4.0,
-        Stroke::new(1.0, crate::theme::BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
         egui::StrokeKind::Inside,
     );
     g.text(
@@ -901,10 +901,10 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     let panel = ui.available_rect_before_wrap();
     ui.allocate_rect(panel, Sense::hover());
     let g = ui.painter_at(panel);
-    g.rect_filled(panel, 0.0, PANEL_BG);
+    g.rect_filled(panel, 0.0, crate::theme::active_tokens().chrome_bg);
     g.line_segment(
         [panel.right_top(), panel.right_bottom()],
-        Stroke::new(1.0, crate::theme::BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
     );
     s.user_loops.ensure_loaded();
     s.library_panel_rect = Some(panel);
@@ -1121,15 +1121,15 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         if v.show_filters_popover {
             crate::theme::accent()
         } else if filters_resp.hovered() {
-            crate::theme::CARD_HOVER
+            crate::theme::active_tokens().card_hover
         } else {
-            crate::theme::CARD_BG
+            crate::theme::active_tokens().well_bg
         },
     );
     g.rect_stroke(
         filters_r,
         4.0,
-        Stroke::new(1.0, crate::theme::BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
         egui::StrokeKind::Inside,
     );
     g.text(
@@ -1180,9 +1180,9 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
             if active {
                 col.gamma_multiply(0.35)
             } else if resp.hovered() {
-                crate::theme::CARD_HOVER
+                crate::theme::active_tokens().card_hover
             } else {
-                crate::theme::CARD_BG
+                crate::theme::active_tokens().well_bg
             },
         );
         g.rect_stroke(
@@ -1193,7 +1193,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                 if active {
                     col
                 } else {
-                    crate::theme::BORDER
+                    crate::theme::active_tokens().border
                 },
             ),
             egui::StrokeKind::Inside,
@@ -1384,7 +1384,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                 pos2(left_rect.right(), cols.top()),
                 pos2(left_rect.right(), cols.bottom()),
             ],
-            Stroke::new(1.0, crate::theme::GRID_LINE),
+            Stroke::new(1.0, crate::theme::active_tokens().grid_line),
         );
 
         // Left Column (Categories)
@@ -1536,7 +1536,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     let fy = panel.bottom() - footer_h - 2.0;
     g.line_segment(
         [pos2(left, fy - 4.0), pos2(right, fy - 4.0)],
-        Stroke::new(1.0, crate::theme::BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
     );
 
     let sort_w = 98.0;
@@ -1574,9 +1574,9 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         if v.audition_auto {
             crate::theme::accent()
         } else if auto_resp.hovered() {
-            crate::theme::CARD_HOVER
+            crate::theme::active_tokens().card_hover
         } else {
-            crate::theme::CARD_BG
+            crate::theme::active_tokens().well_bg
         },
     );
     g.text(
@@ -1643,9 +1643,9 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         if v.audition_playing {
             Color32::from_rgb(0x28, 0xb4, 0x46)
         } else if play_resp.hovered() {
-            crate::theme::CARD_HOVER
+            crate::theme::active_tokens().card_hover
         } else {
-            crate::theme::CARD_BG
+            crate::theme::active_tokens().well_bg
         },
     );
     crate::icons::paint_fill(

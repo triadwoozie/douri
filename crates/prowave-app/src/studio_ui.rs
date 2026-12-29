@@ -456,7 +456,7 @@ fn instrument_recordings_present() -> bool {
 fn section(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
     let compact = compact(ui);
     egui::Frame::new()
-        .fill(theme::CHROME_BG)
+        .fill(theme::active_tokens().chrome_bg)
         .stroke(theme::BORDER_STROKE)
         .corner_radius(6.0)
         .inner_margin(if compact { 6.0 } else { 10.0 })
@@ -650,7 +650,7 @@ fn capture_scopes(ui: &mut Ui) {
             } else {
                 let db = &curves[i];
                 let g = ui.painter_at(rect);
-                g.rect_filled(rect, 6, theme::CANVAS_BG);
+                g.rect_filled(rect, 6, theme::active_tokens().canvas_bg);
                 let plot = rect.shrink(4.0);
                 let y_of = |db| egui::remap_clamp(db, -30.0..=12.0, plot.bottom()..=plot.top());
                 g.hline(plot.x_range(), y_of(0.0), theme::BORDER_STROKE);
@@ -1980,7 +1980,7 @@ fn ensemble_synth(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
                     if active {
                         theme::active_tokens().accent_highlight
                     } else {
-                        theme::BORDER
+                        theme::active_tokens().border
                     },
                 ))
                 .min_size(vec2(76.0, 26.0));
@@ -2837,7 +2837,7 @@ fn piano_fader(
         pos2(rect.center().x, rect.top() + 26.0 + (height - 62.0) * 0.5),
         vec2(6.0, height - 62.0),
     );
-    painter.rect_filled(track, 3.0, theme::CANVAS_BG);
+    painter.rect_filled(track, 3.0, theme::active_tokens().canvas_bg);
     painter.rect_stroke(track, 3.0, theme::BORDER_STROKE, StrokeKind::Inside);
     let norm = ((value_now - param.min) / (param.max - param.min)).clamp(0.0, 1.0);
     let y = track.bottom() - norm * track.height();
@@ -2890,7 +2890,7 @@ fn physical_silhouette(
     let kind = Kind::PhysicalPiano;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 156.0), Sense::hover());
     let painter = ui.painter().clone();
-    painter.rect_filled(rect, 6.0, theme::CANVAS_BG);
+    painter.rect_filled(rect, 6.0, theme::active_tokens().canvas_bg);
     painter.rect_stroke(rect, 6.0, theme::BORDER_STROKE, StrokeKind::Inside);
 
     let preset = value(doc, kind, piano::PRESET).round() as usize;
@@ -2903,11 +2903,11 @@ fn physical_silhouette(
             area.top() + y * area.height(),
         )
     };
-    let wood = theme::CARD_BG;
-    let wood_edge = theme::BORDER;
+    let wood = theme::active_tokens().well_bg;
+    let wood_edge = theme::active_tokens().border;
     let key_ivory = theme::BONE2;
     let key_ink = theme::INK;
-    let lid_fill = theme::CARD_HOVER;
+    let lid_fill = theme::active_tokens().card_hover;
 
     if upright {
         // Cabinet, fallboard and keybed.
@@ -3121,9 +3121,9 @@ fn physical_silhouette(
         let color = if lit {
             theme::accent()
         } else if resp.hovered() {
-            theme::CARD_HOVER
+            theme::active_tokens().card_hover
         } else {
-            theme::BORDER
+            theme::active_tokens().border
         };
         painter.rect_filled(pedal_rect, 2.0, color);
         painter.rect_stroke(

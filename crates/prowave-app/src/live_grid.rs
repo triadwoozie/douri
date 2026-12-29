@@ -467,7 +467,7 @@ pub(crate) fn show(
     selection: Option<(usize, usize)>,
 ) {
     let g = ui.painter_at(header);
-    g.rect_filled(header, 0, theme::CHROME_BG);
+    g.rect_filled(header, 0, theme::active_tokens().chrome_bg);
     g.line_segment(
         [header.left_bottom(), header.right_bottom()],
         theme::BORDER_STROKE,
@@ -490,7 +490,7 @@ pub(crate) fn show(
             Sense::click(),
         );
         if resp.hovered() {
-            g.rect_filled(r, 0, theme::CARD_HOVER);
+            g.rect_filled(r, 0, theme::active_tokens().card_hover);
         }
 
         #[cfg(test)]
@@ -562,7 +562,7 @@ pub(crate) fn show(
     let stop = Rect::from_min_max(pos2(header.right() - 26.0, header.top()), header.max);
     let response = ui.interact(stop, ui.scope_id().with("stop_all_cells"), Sense::click());
     if response.hovered() {
-        g.rect_filled(stop, 0, theme::CARD_HOVER);
+        g.rect_filled(stop, 0, theme::active_tokens().card_hover);
     }
     g.rect_filled(
         Rect::from_center_size(stop.center(), vec2(8.0, 8.0)),
@@ -574,7 +574,7 @@ pub(crate) fn show(
     }
 
     let g = ui.painter_at(area);
-    g.rect_filled(area, 0, theme::CANVAS_BG);
+    g.rect_filled(area, 0, theme::active_tokens().canvas_bg);
     for (track, &(top, height)) in rows.iter().take(MAX_TRACKS).enumerate() {
         if height <= 0.0 || p.tracks.get(track).is_none_or(|t| !supported(t.kind)) {
             continue;
@@ -613,7 +613,7 @@ pub(crate) fn show(
             } else if active {
                 theme::ACCENT_EMERALD
             } else {
-                theme::BORDER
+                theme::active_tokens().border
             };
             let g = ui.painter_at(r);
             let tint = cell.map(|cell| cell.params.color.unwrap_or(p.tracks[track].color));
@@ -621,9 +621,9 @@ pub(crate) fn show(
                 r,
                 4,
                 if resp.hovered() {
-                    theme::CARD_HOVER
+                    theme::active_tokens().card_hover
                 } else {
-                    theme::CARD_BG
+                    theme::active_tokens().well_bg
                 },
             );
             if let Some(tint) = tint {
@@ -686,7 +686,7 @@ pub(crate) fn show(
 fn paint_progress(g: &egui::Painter, center: egui::Pos2, percent: u8) {
     const SEGMENTS: u8 = 24;
     let radius = 9.0;
-    g.circle_stroke(center, radius, egui::Stroke::new(1.5, theme::BORDER));
+    g.circle_stroke(center, radius, egui::Stroke::new(1.5, theme::active_tokens().border));
     if percent == 0 {
         return;
     }

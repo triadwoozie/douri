@@ -597,12 +597,12 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         if resize_resp.hovered() || resize_resp.dragged() {
             crate::theme::accent()
         } else {
-            BORDER
+            crate::theme::active_tokens().border
         },
     );
 
     let area = ui.available_rect_before_wrap();
-    ui.painter().rect_filled(area, 0.0, BG);
+    ui.painter().rect_filled(area, 0.0, crate::theme::active_tokens().canvas_bg);
     let Some((t, r)) = target(p, s) else {
         ui.allocate_rect(area, Sense::hover());
         ui.painter().text(
@@ -634,8 +634,8 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     let mut cleanup_cmd: Option<CleanupKind> = None;
 
     egui::Frame::new()
-        .fill(SURFACE)
-        .stroke(Stroke::new(1.0, BORDER))
+        .fill(crate::theme::active_tokens().chrome_bg)
+        .stroke(Stroke::new(1.0, crate::theme::active_tokens().border))
         .inner_margin(egui::Margin::symmetric(8, 4))
         .show(ui, |ui| {
             let v = &mut s.pitch_ed;
@@ -650,7 +650,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                     .fill(if flex_on {
                         crate::theme::accent()
                     } else {
-                        CARD
+                        crate::theme::active_tokens().well_bg
                     }),
                 );
                 if flex_btn.clicked() {
@@ -671,7 +671,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                     .on_hover_text(tr("Horizontal Zoom"));
                     let fit_btn = ui.add(
                         egui::Button::new(egui::RichText::new(tr("Fit")).size(11.0).color(TEXT))
-                            .fill(CARD),
+                            .fill(crate::theme::active_tokens().well_bg),
                     );
                     if fit_btn.clicked() {
                         v.fitted = None;
@@ -687,7 +687,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                         .fill(if v.catch_playhead {
                             crate::theme::accent()
                         } else {
-                            CARD
+                            crate::theme::active_tokens().well_bg
                         }),
                     );
                     if catch_btn.clicked() {
@@ -713,8 +713,8 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     // Left Audio Track Inspector (#252526)
     let mut insp_ui = ui.new_child(egui::UiBuilder::new().max_rect(insp_rect));
     egui::Frame::new()
-        .fill(SURFACE)
-        .stroke(Stroke::new(1.0, BORDER))
+        .fill(crate::theme::active_tokens().chrome_bg)
+        .stroke(Stroke::new(1.0, crate::theme::active_tokens().border))
         .inner_margin(egui::Margin::same(8))
         .show(&mut insp_ui, |ui| {
             egui::ScrollArea::vertical()
@@ -791,19 +791,19 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                     );
                     ui.horizontal_wrapped(|ui| {
                         if ui
-                            .add(egui::Button::new(tr("DC Offset")).fill(CARD))
+                            .add(egui::Button::new(tr("DC Offset")).fill(crate::theme::active_tokens().well_bg))
                             .clicked()
                         {
                             cleanup_cmd = Some(CleanupKind::DcOffset);
                         }
                         if ui
-                            .add(egui::Button::new(tr("De-Click")).fill(CARD))
+                            .add(egui::Button::new(tr("De-Click")).fill(crate::theme::active_tokens().well_bg))
                             .clicked()
                         {
                             cleanup_cmd = Some(CleanupKind::ClickRemoval);
                         }
                         if ui
-                            .add(egui::Button::new(tr("Denoise")).fill(CARD))
+                            .add(egui::Button::new(tr("Denoise")).fill(crate::theme::active_tokens().well_bg))
                             .clicked()
                         {
                             cleanup_cmd = Some(CleanupKind::NoiseReduction);
@@ -812,8 +812,8 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
 
                     ui.add_space(6.0);
                     egui::Frame::new()
-                        .fill(CARD)
-                        .stroke(Stroke::new(1.0, BORDER))
+                        .fill(crate::theme::active_tokens().well_bg)
+                        .stroke(Stroke::new(1.0, crate::theme::active_tokens().border))
                         .corner_radius(4)
                         .inner_margin(egui::Margin::same(8))
                         .show(ui, |ui| {
@@ -881,7 +881,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     let time_resp = ui.allocate_rect(time_ruler_rect, Sense::click_and_drag());
     let _plot_resp = ui.allocate_rect(plot, Sense::click_and_drag());
     let g = ui.painter_at(canvas);
-    g.rect_filled(canvas, 0.0, BG);
+    g.rect_filled(canvas, 0.0, crate::theme::active_tokens().canvas_bg);
 
     let region = &p.tracks[t].regions[r];
     let clock = Clock {
@@ -967,7 +967,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     let sec_of = |x: f32| scroll + f64::from((x - plot.left()) / zoom);
 
     // Time ruler + region strip
-    g.rect_filled(time_ruler_rect, 0.0, SURFACE);
+    g.rect_filled(time_ruler_rect, 0.0, crate::theme::active_tokens().chrome_bg);
     g.rect_filled(region_strip_rect, 0.0, Color32::from_rgb(0x23, 0x2b, 0x38));
     let reg_x0 = x_of(clock.offset).max(region_strip_rect.left());
     let reg_x1 = x_of(clock.offset + region_secs).min(region_strip_rect.right());
@@ -1039,7 +1039,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     }
     gp.line_segment(
         [pos2(plot.left(), mid_y), pos2(plot.right(), mid_y)],
-        Stroke::new(1.0, BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
     );
     if let Some(peaks) = audio_peaks.get() {
         if !peaks.is_empty() && duration > 0.0 {
@@ -1122,7 +1122,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
 
     // Status line
     let status = Rect::from_min_max(pos2(canvas.left(), plot.bottom()), canvas.max);
-    g.rect_filled(status, 0.0, SURFACE);
+    g.rect_filled(status, 0.0, crate::theme::active_tokens().chrome_bg);
     let busy = if s.flex.busy() {
         format!("  ·  {}", tr("rendering…"))
     } else {
@@ -1183,7 +1183,7 @@ mod tests {
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
             .join("shot_audio_editor.png");
-        crate::ui_test::render_png(1120.0, 360.0, 1.0, BG, |ui| show(ui, &mut p, &mut s), &out)
+        crate::ui_test::render_png(1120.0, 360.0, 1.0, crate::theme::active_tokens().canvas_bg, |ui| show(ui, &mut p, &mut s), &out)
             .unwrap();
         assert!(std::fs::metadata(&out).unwrap().len() > 5_000);
     }

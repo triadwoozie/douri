@@ -55,7 +55,7 @@ pub(super) fn show(
 ) {
     ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
     let loops = v.open == Some(Tab::Loops);
-    chrome(theme::CHROME_BG).show(ui, |ui| {
+    chrome(theme::active_tokens().chrome_bg).show(ui, |ui| {
         ui.set_width(ui.available_width());
         mode_bar(ui, v, project, loops);
         if !v.is_project() {
@@ -66,7 +66,7 @@ pub(super) fn show(
     });
 
     egui::Panel::bottom("file-browser-footer")
-        .frame(chrome(theme::CHROME_BG))
+        .frame(chrome(theme::active_tokens().chrome_bg))
         .default_size(44.0)
         .show(ui, |ui| footer(ui, v, events, audio_available));
 
@@ -274,7 +274,7 @@ fn breadcrumbs(ui: &mut Ui, v: &mut BrowserView, project_folder: Option<&Path>) 
     let height = 24.0;
     let mut jump = None;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    ui.painter().rect_filled(rect, 4.0, theme::CANVAS_BG);
+    ui.painter().rect_filled(rect, 4.0, theme::active_tokens().canvas_bg);
     ui.painter()
         .rect_stroke(rect, 4.0, theme::BORDER_STROKE, egui::StrokeKind::Inside);
     let count_w = (ui
@@ -715,7 +715,7 @@ fn waveform(ui: &mut Ui, v: &mut BrowserView, events: &mut Vec<Audition>, width:
         }
     }
     let painter = ui.painter();
-    painter.rect_filled(rect, 4.0, theme::CANVAS_BG);
+    painter.rect_filled(rect, 4.0, theme::active_tokens().canvas_bg);
     painter.rect_stroke(rect, 4.0, theme::BORDER_STROKE, egui::StrokeKind::Inside);
     if let Some(peaks) = v.preview.peaks() {
         let inner = rect.shrink2(vec2(4.0, 4.0));
@@ -969,7 +969,7 @@ pub(super) fn drag_badge(ctx: &egui::Context, name: &str) {
             .order(egui::Order::Tooltip)
             .fixed_pos(pos + vec2(14.0, 14.0))
             .show(ctx, |ui| {
-                chrome(theme::CARD_BG)
+                chrome(theme::active_tokens().well_bg)
                     .stroke(egui::Stroke::new(1.0, theme::highlight()))
                     .corner_radius(5)
                     .show(ui, |ui| {

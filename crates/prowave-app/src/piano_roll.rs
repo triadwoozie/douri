@@ -378,7 +378,7 @@ pub(crate) fn target_region(p: &Project, s: &UiState) -> Option<(usize, usize)> 
 /// Returns the tab clicked.
 fn tabs(ui: &Ui, g: &Painter, bar: Rect, active: usize, switch: bool) -> Option<usize> {
     let mut clicked = None;
-    g.rect_filled(bar, 0.0, PANEL_BG);
+    g.rect_filled(bar, 0.0, crate::theme::active_tokens().chrome_bg);
     let tabs = [tr("Piano Roll"), tr("Step Sequencer")];
     let font = FontId::proportional(12.5);
     let widths: Vec<f32> = tabs
@@ -447,7 +447,7 @@ fn toolbar(
     const BUTTON_GAP: f32 = 6.0;
     let (snap, grid) = grid;
     let g = ui.painter_at(bar);
-    g.rect_filled(bar, 0.0, TOOLBAR_BG);
+    g.rect_filled(bar, 0.0, crate::theme::active_tokens().menu_bar_bg);
     g.line_segment(
         [bar.left_bottom(), bar.right_bottom()],
         Stroke::new(1.0, Color32::from_gray(0x24)),
@@ -713,7 +713,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     let hovered = s.note_editor_hovered(ui, area);
     ui.allocate_rect(area, Sense::hover());
     let g = ui.painter_at(area);
-    g.rect_filled(area, 0.0, PANEL_BG);
+    g.rect_filled(area, 0.0, crate::theme::active_tokens().chrome_bg);
     let tab_bar = Rect::from_min_size(area.min, vec2(area.width(), TAB_H));
     let region = target_region(p, s);
     // A Pattern or Drummer region has its own editor.
@@ -804,15 +804,15 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
             btn_r,
             5.0,
             if hov {
-                crate::theme::CARD_HOVER
+                crate::theme::active_tokens().card_hover
             } else {
-                crate::theme::CARD_BG
+                crate::theme::active_tokens().well_bg
             },
         );
         g.rect_stroke(
             btn_r,
             5.0,
-            Stroke::new(1.0, crate::theme::BORDER),
+            Stroke::new(1.0, crate::theme::active_tokens().border),
             StrokeKind::Inside,
         );
         let trk = p.selected_track;
@@ -1168,7 +1168,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         if bars.has_subdivisions() {
             for beat in snap.visual_subdivisions(bar) {
                 let x = x_of((beat - origin) as f32);
-                gg.vline(x, grid.y_range(), Stroke::new(1.0, theme::GRID_LINE));
+                gg.vline(x, grid.y_range(), Stroke::new(1.0, theme::active_tokens().grid_line));
             }
         }
         gg.vline(
@@ -1177,7 +1177,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
             if bars.is_ruler_bar(bar.bar0) {
                 theme::BORDER_STROKE
             } else {
-                Stroke::new(1.0, theme::GRID_LINE)
+                Stroke::new(1.0, theme::active_tokens().grid_line)
             },
         );
     }
@@ -1583,7 +1583,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
 
     // ---- Inspector (left): quantize, scale quantize, velocity
     let gi = ui.painter_at(insp);
-    gi.rect_filled(insp, 0.0, PANEL_BG);
+    gi.rect_filled(insp, 0.0, crate::theme::active_tokens().chrome_bg);
     gi.line_segment(
         [insp.right_top(), insp.right_bottom()],
         Stroke::new(1.0, Color32::from_gray(0x24)),
@@ -1940,7 +1940,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
             let [pitch, slide, _] = n.expression.points();
             let rect = r.shrink2(vec2(2.0, 1.0));
             for (points, color, range) in [
-                (pitch, theme::CANVAS_BG, -135.0..=160.0),
+                (pitch, theme::active_tokens().canvas_bg, -135.0..=160.0),
                 (slide, theme::ACCENT_CYAN, 0.0..=127.0),
             ] {
                 let curve = points
@@ -1975,7 +1975,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
             gg.rect(
                 tag,
                 4,
-                theme::CHROME_BG,
+                theme::active_tokens().chrome_bg,
                 theme::BORDER_STROKE,
                 StrokeKind::Inside,
             );
@@ -1998,7 +1998,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     if let Some(axis) = v.lane.axis() {
         let panel = Rect::from_min_max(vel_label.min, vel_rect.max);
         let painter = ui.painter_at(panel);
-        painter.rect_filled(panel, 0.0, theme::CARD_BG);
+        painter.rect_filled(panel, 0.0, theme::active_tokens().well_bg);
         painter.text(
             panel.left_top() + vec2(8.0, 3.0),
             Align2::LEFT_TOP,

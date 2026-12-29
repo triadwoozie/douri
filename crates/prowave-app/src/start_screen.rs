@@ -250,9 +250,9 @@ fn tile(ui: &egui::Ui, r: Rect, t: Template, selected: bool, key: usize) -> (boo
     let resp = ui.interact(r, egui::Id::unique(("chooser_tile", key)), Sense::click());
     let g = ui.painter();
     let fill = if resp.hovered() {
-        crate::theme::CARD_HOVER
+        crate::theme::active_tokens().card_hover
     } else {
-        TILE
+        crate::theme::active_tokens().well_bg
     };
     g.rect_filled(r, 6.0, fill);
     g.rect_stroke(
@@ -263,7 +263,7 @@ fn tile(ui: &egui::Ui, r: Rect, t: Template, selected: bool, key: usize) -> (boo
             if selected {
                 Color32::from_rgba_unmultiplied(255, 255, 255, 89)
             } else {
-                BORDER
+                crate::theme::active_tokens().border
             },
         ),
         StrokeKind::Inside,
@@ -275,7 +275,7 @@ fn tile(ui: &egui::Ui, r: Rect, t: Template, selected: bool, key: usize) -> (boo
     g.rect_stroke(
         icon_box,
         6.0,
-        Stroke::new(1.0, crate::theme::BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
         StrokeKind::Inside,
     );
     draw_icon(g, icon_box.shrink(6.0), t.icon());
@@ -303,9 +303,9 @@ fn empty_project_card(ui: &egui::Ui, r: Rect, selected: bool) -> (bool, bool) {
     let resp = ui.interact(r, egui::Id::unique("empty_project_tile"), Sense::click());
     let g = ui.painter();
     let fill = if resp.hovered() {
-        crate::theme::CARD_HOVER
+        crate::theme::active_tokens().card_hover
     } else {
-        TILE
+        crate::theme::active_tokens().well_bg
     };
     g.rect_filled(r, 6.0, fill);
     g.rect_stroke(
@@ -316,7 +316,7 @@ fn empty_project_card(ui: &egui::Ui, r: Rect, selected: bool) -> (bool, bool) {
             if selected {
                 Color32::from_rgba_unmultiplied(255, 255, 255, 89)
             } else {
-                BORDER
+                crate::theme::active_tokens().border
             },
         ),
         StrokeKind::Inside,
@@ -328,7 +328,7 @@ fn empty_project_card(ui: &egui::Ui, r: Rect, selected: bool) -> (bool, bool) {
     g.rect_stroke(
         icon_box,
         6.0,
-        Stroke::new(1.0, crate::theme::BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
         StrokeKind::Inside,
     );
     crate::icons::paint_regular(
@@ -396,10 +396,10 @@ pub fn show(ui: &mut egui::Ui, s: &mut UiState) {
         sw: 10,
         se: 0,
     };
-    g.rect_filled(side, side_cr, SIDEBAR);
+    g.rect_filled(side, side_cr, crate::theme::active_tokens().chrome_bg);
     g.line_segment(
         [side.right_top(), side.right_bottom()],
-        Stroke::new(1.0, BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
     );
 
     g.text(
@@ -767,7 +767,7 @@ pub fn show(ui: &mut egui::Ui, s: &mut UiState) {
     let footer = Rect::from_min_max(pos2(side.right(), area.bottom() - footer_h), area.max);
     g.line_segment(
         [footer.left_top(), footer.right_top()],
-        Stroke::new(1.0, BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
     );
     let footer_bg = Rect::from_min_max(pos2(side.right(), area.bottom() - footer_h), area.max);
     let footer_cr = egui::CornerRadius {
@@ -776,7 +776,7 @@ pub fn show(ui: &mut egui::Ui, s: &mut UiState) {
         sw: 0,
         se: 10,
     };
-    g.rect_filled(footer_bg, footer_cr, SIDEBAR);
+    g.rect_filled(footer_bg, footer_cr, crate::theme::active_tokens().chrome_bg);
     // Ensure the 1px #38383c outer border is crisp over all edges
     g.rect_stroke(
         area,

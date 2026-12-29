@@ -50,7 +50,7 @@ fn collaborate_viewport_size(monitor: Option<Vec2>) -> (Vec2, Option<egui::Pos2>
 fn primary_btn(label: &str) -> egui::Button<'static> {
     egui::Button::new(
         RichText::new(label.to_string())
-            .color(crate::theme::CANVAS_BG)
+            .color(crate::theme::active_tokens().canvas_bg)
             .size(12.5)
             .strong(),
     )
@@ -64,8 +64,8 @@ fn secondary_btn(label: &str) -> egui::Button<'static> {
             .color(crate::theme::TEXT)
             .size(12.0),
     )
-    .fill(crate::theme::CONTROL_BAR_BG)
-    .stroke(Stroke::new(1.0, crate::theme::BORDER))
+    .fill(crate::theme::active_tokens().chrome_bg)
+    .stroke(Stroke::new(1.0, crate::theme::active_tokens().border))
     .corner_radius(CornerRadius::same(6))
 }
 
@@ -75,8 +75,8 @@ fn compact_secondary_btn(label: &str) -> egui::Button<'static> {
             .color(crate::theme::TEXT)
             .size(11.0),
     )
-    .fill(crate::theme::CONTROL_BAR_BG)
-    .stroke(Stroke::new(1.0, crate::theme::BORDER))
+    .fill(crate::theme::active_tokens().chrome_bg)
+    .stroke(Stroke::new(1.0, crate::theme::active_tokens().border))
     .corner_radius(CornerRadius::same(6))
 }
 
@@ -194,9 +194,9 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState, project_path:
             s.show_collaborate = false;
         }
 
-        let panel_bg = crate::theme::CHROME_BG;
-        let card_bg = crate::theme::CARD_BG;
-        let border_color = crate::theme::BORDER;
+        let panel_bg = crate::theme::active_tokens().chrome_bg;
+        let card_bg = crate::theme::active_tokens().well_bg;
+        let border_color = crate::theme::active_tokens().border;
         let border_stroke = Stroke::new(1.0, border_color);
 
         egui::CentralPanel::default()
@@ -269,7 +269,7 @@ fn render_window_chrome(ui: &mut Ui, s: &mut UiState) {
             .fill(if s.git_ab_audition {
                 crate::theme::ACCENT_EMERALD
             } else {
-                crate::theme::CARD_HOVER
+                crate::theme::active_tokens().card_hover
             })
             .corner_radius(CornerRadius::same(4)),
         );
@@ -503,7 +503,7 @@ fn render_active(
     } else if let Some(ref notice) = latest_state.notice_msg {
         let mut dismiss = false;
         egui::Frame::new()
-            .fill(crate::theme::CARD_BG)
+            .fill(crate::theme::active_tokens().well_bg)
             .stroke(Stroke::new(1.0, crate::theme::ACCENT_EMERALD))
             .corner_radius(CornerRadius::same(6))
             .inner_margin(egui::Margin {
@@ -1385,19 +1385,19 @@ mod tests {
                 920.0,
                 620.0,
                 1.0,
-                crate::theme::CHROME_BG,
+                crate::theme::active_tokens().chrome_bg,
                 |ui| {
                     egui::CentralPanel::default()
                         .frame(
                             egui::Frame::NONE
-                                .fill(crate::theme::CHROME_BG)
+                                .fill(crate::theme::active_tokens().chrome_bg)
                                 .inner_margin(1),
                         )
                         .show(ui, |ui| {
                             egui::Frame::new()
                                 .corner_radius(CornerRadius::same(10))
-                                .fill(crate::theme::CHROME_BG)
-                                .stroke(Stroke::new(1.0, crate::theme::BORDER))
+                                .fill(crate::theme::active_tokens().chrome_bg)
+                                .stroke(Stroke::new(1.0, crate::theme::active_tokens().border))
                                 .inner_margin(16.0)
                                 .show(ui, |ui| {
                                     render_window_chrome(ui, &mut s);
@@ -1409,8 +1409,8 @@ mod tests {
                                         &mut p,
                                         &mut s,
                                         Some(path),
-                                        crate::theme::CARD_BG,
-                                        Stroke::new(1.0, crate::theme::BORDER),
+                                        crate::theme::active_tokens().well_bg,
+                                        Stroke::new(1.0, crate::theme::active_tokens().border),
                                     );
                                 });
                         });

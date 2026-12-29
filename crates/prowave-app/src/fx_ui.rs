@@ -280,7 +280,7 @@ fn native_window(
     let mut analyze_master = false;
     let (_, family_name, accent) = family(edited.kind);
     let (fill, stroke) = if uses_obsidian(edited.kind) {
-        (theme::CHROME_BG, theme::BORDER_STROKE)
+        (theme::active_tokens().chrome_bg, theme::BORDER_STROKE)
     } else {
         (WIN_BG, Stroke::new(1.0, LINE))
     };
@@ -709,7 +709,7 @@ fn plugin_window(
                                             },
                                         ),
                                     )
-                                    .fill(theme::CARD_BG),
+                                    .fill(theme::active_tokens().well_bg),
                                 )
                                 .on_hover_text(tr("Toggle A/B plug-in state"))
                                 .clicked()
@@ -939,7 +939,7 @@ fn plugin_controls(
                                 }
                                 let _ = text;
                             } else {
-                                ui.painter().rect_filled(cell, 4.0, theme::CARD_BG);
+                                ui.painter().rect_filled(cell, 4.0, theme::active_tokens().well_bg);
                                 ui.painter().text(
                                     cell.center(),
                                     egui::Align2::CENTER_CENTER,
@@ -1045,7 +1045,7 @@ fn uses_obsidian(kind: FxKind) -> bool {
 /// The title strip: the effect's family, Bypass, Reset and any presets.
 pub(crate) fn studio_window(ctx: &egui::Context) -> egui::Frame {
     egui::Frame::window(&ctx.global_style())
-        .fill(theme::PANEL)
+        .fill(theme::active_tokens().well_bg)
         .stroke(theme::BORDER_STROKE)
 }
 
@@ -1053,8 +1053,8 @@ fn header(ui: &mut Ui, edited: &mut Insert, family_name: &str, accent: Color32) 
     let plumbline = edited.kind == FxKind::Plumbline;
     let (fill, border, ink, muted) = if uses_obsidian(edited.kind) {
         (
-            theme::SUB_TOOLBAR_BG,
-            theme::BORDER,
+            theme::active_tokens().menu_bar_bg,
+            theme::active_tokens().border,
             theme::TEXT,
             theme::TEXT_MUTED,
         )
@@ -1866,7 +1866,7 @@ impl RigFace<'_> {
 
 fn rig_card() -> egui::Frame {
     egui::Frame::new()
-        .fill(theme::CARD_BG)
+        .fill(theme::active_tokens().well_bg)
         .stroke(theme::BORDER_STROKE)
         .corner_radius(6)
         .inner_margin(egui::Margin::same(8))
@@ -1954,11 +1954,11 @@ fn cab_ir_curve(
 fn draw_cab_ir_curve(ui: &mut Ui, curve: Option<&[f32]>, width: f32, height: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 4.0, theme::CANVAS_BG);
+    painter.rect_filled(rect, 4.0, theme::active_tokens().canvas_bg);
     painter.rect_stroke(
         rect,
         4.0,
-        egui::Stroke::new(1.0, theme::BORDER),
+        egui::Stroke::new(1.0, theme::active_tokens().border),
         egui::StrokeKind::Inside,
     );
     // Horizontal dB grid lines (-24, -12, 0 dB)
@@ -1967,7 +1967,7 @@ fn draw_cab_ir_curve(ui: &mut Ui, curve: Option<&[f32]>, width: f32, height: f32
         let y = rect.top() + t * rect.height();
         painter.line_segment(
             [pos2(rect.left() + 1.0, y), pos2(rect.right() - 1.0, y)],
-            egui::Stroke::new(1.0, theme::GRID_LINE),
+            egui::Stroke::new(1.0, theme::active_tokens().grid_line),
         );
     }
     let Some(points) = curve.filter(|c| c.len() >= 2) else {
@@ -2621,7 +2621,7 @@ fn mastering_face(ui: &mut Ui, face: &mut RigFace<'_>, reduction: f32) {
     use prowave_engine::master_assist::{BANDS, BAND_START, LEVEL};
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 118.0), Sense::hover());
     let g = ui.painter_at(rect);
-    g.rect_filled(rect, 5.0, theme::CANVAS_BG);
+    g.rect_filled(rect, 5.0, theme::active_tokens().canvas_bg);
     g.rect_stroke(rect, 5.0, theme::BORDER_STROKE, StrokeKind::Inside);
     let plot = rect.shrink2(vec2(14.0, 25.0));
     let y = plot.center().y;
@@ -3402,7 +3402,7 @@ pub(crate) fn render_channel_eq_editor(
             plot_rect.max,
         );
 
-        g.rect_filled(plot_rect, CornerRadius::same(6), theme::CANVAS_BG);
+        g.rect_filled(plot_rect, CornerRadius::same(6), theme::active_tokens().canvas_bg);
         g.rect_stroke(
             plot_rect,
             CornerRadius::same(6),
@@ -3411,7 +3411,7 @@ pub(crate) fn render_channel_eq_editor(
         );
         g.line_segment(
             [plot.left_top(), plot.left_bottom()],
-            Stroke::new(1.0, theme::GRID_LINE),
+            Stroke::new(1.0, theme::active_tokens().grid_line),
         );
 
         // The dB scale axis can be dragged to offset the displayed dB range; double-click
@@ -3461,7 +3461,7 @@ pub(crate) fn render_channel_eq_editor(
             let x = x_of(f);
             g.line_segment(
                 [pos2(x, plot.top()), pos2(x, plot.bottom())],
-                Stroke::new(1.0, theme::GRID_LINE),
+                Stroke::new(1.0, theme::active_tokens().grid_line),
             );
             if sparse && !matches!(f, 20.0 | 100.0 | 1000.0 | 10000.0 | 20000.0) {
                 continue;
@@ -3491,7 +3491,7 @@ pub(crate) fn render_channel_eq_editor(
             let stroke_grid = if db.abs() < 0.01 {
                 theme::BORDER_STROKE
             } else {
-                Stroke::new(1.0, theme::GRID_LINE)
+                Stroke::new(1.0, theme::active_tokens().grid_line)
             };
             g.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], stroke_grid);
             if y > plot.top() + 5.0 && y < plot.bottom() - 5.0 {
@@ -3685,7 +3685,7 @@ pub(crate) fn render_channel_eq_editor(
             } else {
                 5.0
             };
-            let fill_color = if is_on { meta.color } else { theme::CARD_HOVER };
+            let fill_color = if is_on { meta.color } else { theme::active_tokens().card_hover };
             g.circle_filled(node_center, radius, fill_color);
             let ring_stroke = if is_sel || handle_resp.dragged() {
                 Stroke::new(1.8, theme::TEXT)
@@ -4393,7 +4393,7 @@ fn multicomp(
             pos2(rect.right() - 16.0, plot.top()),
             pos2(rect.right() - 6.0, plot.bottom()),
         );
-        g.rect_filled(meter, CornerRadius::same(2), theme::CANVAS_BG);
+        g.rect_filled(meter, CornerRadius::same(2), theme::active_tokens().canvas_bg);
         let amount = reduction.clamp(0.0, 24.0) / 24.0;
         g.rect_filled(
             Rect::from_min_max(
@@ -4534,7 +4534,7 @@ fn tape_delay_panel(ui: &mut Ui, params: &[f32; prowave_engine::MAX_FX_PARAMS], 
     g.rect(
         rect,
         8,
-        theme::CANVAS_BG,
+        theme::active_tokens().canvas_bg,
         theme::BORDER_STROKE,
         StrokeKind::Inside,
     );
@@ -4544,7 +4544,7 @@ fn tape_delay_panel(ui: &mut Ui, params: &[f32; prowave_engine::MAX_FX_PARAMS], 
     let mix = params[4].clamp(0.0, 1.0);
     let span = 1500.0_f32.max(2.0 * time);
     let baseline = plot.bottom() - 14.0;
-    g.hline(plot.x_range(), baseline, Stroke::new(1.0, theme::BORDER));
+    g.hline(plot.x_range(), baseline, Stroke::new(1.0, theme::active_tokens().border));
     let mut last_label = None;
     for n in 0..=64 {
         let ms = time * n as f32;
@@ -4903,7 +4903,7 @@ fn mode_button(ui: &mut Ui, face: &mut RigFace<'_>, mode: usize, label: &str, cu
     let fill = if active {
         FILTER_TEAL.gamma_multiply(0.55)
     } else {
-        theme::CARD_BG
+        theme::active_tokens().well_bg
     };
     g.rect_filled(rect, CornerRadius::same(3), fill);
     g.rect_stroke(
@@ -4932,7 +4932,7 @@ fn face_power(ui: &mut Ui, face: &mut RigFace<'_>, param: usize) {
     g.rect_filled(
         rect,
         CornerRadius::same(3),
-        if on { FILTER_TEAL } else { theme::CARD_BG },
+        if on { FILTER_TEAL } else { theme::active_tokens().well_bg },
     );
     g.rect_stroke(
         rect,
@@ -4964,7 +4964,7 @@ fn sync_button(ui: &mut Ui, face: &mut RigFace<'_>, param: usize) {
     g.rect_filled(
         rect,
         CornerRadius::same(2),
-        if on { FILTER_TEAL } else { theme::CARD_BG },
+        if on { FILTER_TEAL } else { theme::active_tokens().well_bg },
     );
     g.rect_stroke(
         rect,
@@ -5182,7 +5182,7 @@ fn frequency_dial(ui: &mut Ui, face: &mut RigFace<'_>) {
             if active {
                 FILTER_TEAL.gamma_multiply(0.55)
             } else {
-                theme::CARD_BG
+                theme::active_tokens().well_bg
             },
         );
         ui.painter().rect_stroke(
@@ -5209,7 +5209,7 @@ fn lfo_display(ui: &mut Ui, face: &mut RigFace<'_>) {
     use prowave_engine::freq_shifter_idx as fs;
     let (rect, _) = ui.allocate_exact_size(vec2(116.0, 66.0), Sense::hover());
     let g = ui.painter_at(rect);
-    g.rect_filled(rect, 3.0, theme::CANVAS_BG);
+    g.rect_filled(rect, 3.0, theme::active_tokens().canvas_bg);
     g.rect_stroke(rect, 3.0, theme::BORDER_STROKE, StrokeKind::Inside);
     let symmetry = face.value(fs::LFO_SYMMETRY);
     let smooth = face.value(fs::LFO_SMOOTH);
@@ -5237,7 +5237,7 @@ fn lfo_display(ui: &mut Ui, face: &mut RigFace<'_>) {
             pos2(rect.left(), rect.center().y),
             pos2(rect.right(), rect.center().y),
         ],
-        Stroke::new(1.0, theme::GRID_LINE),
+        Stroke::new(1.0, theme::active_tokens().grid_line),
     );
     g.add(Shape::line(pts, Stroke::new(1.6, theme::ACCENT_CYAN)));
 }

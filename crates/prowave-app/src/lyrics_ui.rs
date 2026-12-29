@@ -455,7 +455,7 @@ mod tests {
             }
             let lane = lane.intersect(grid);
             let black = matches!(pitch % 12, 1 | 3 | 6 | 8 | 10);
-            g.rect_filled(lane, 0.0, if black { theme::GRID_BG } else { theme::BONE });
+            g.rect_filled(lane, 0.0, if black { theme::active_tokens().canvas_bg } else { theme::BONE });
             let key = Rect::from_min_max(
                 pos2(full.left(), lane.top()),
                 pos2(full.left() + keys_w, lane.bottom()),

@@ -644,16 +644,19 @@ struct Look {
     separator: Color32,
 }
 
-const DARK: Look = Look {
-    bar: crate::theme::CHROME_BG,
-    bar_text: Color32::from_rgb(0xdc, 0xdc, 0xdc),
-    menu: Color32::from_rgb(0x1a, 0x1b, 0x1e),
-    text: Color32::from_rgb(0xe6, 0xe6, 0xe6),
-    dim: Color32::from_rgb(0x8a, 0x8a, 0x8c),
-    hover: Color32::from_rgb(0x28, 0x29, 0x2d),
-    hover_text: Color32::WHITE,
-    separator: Color32::from_rgb(0x2e, 0x31, 0x38),
-};
+fn dark_look() -> Look {
+    let t = crate::theme::active_tokens();
+    Look {
+        bar: t.chrome_bg,
+        bar_text: t.text_primary,
+        menu: t.panel_fill,
+        text: t.text_primary,
+        dim: t.text_muted,
+        hover: t.card_hover,
+        hover_text: t.text_primary,
+        separator: t.border,
+    }
+}
 
 /// macOS light menu bar and menus, as in Logic with the system in light mode.
 const LIGHT: Look = Look {
@@ -667,11 +670,11 @@ const LIGHT: Look = Look {
     separator: Color32::from_rgb(0xd2, 0xd2, 0xd4),
 };
 
-fn look(light: bool) -> &'static Look {
+fn look(light: bool) -> Look {
     if light {
-        &LIGHT
+        LIGHT
     } else {
-        &DARK
+        dark_look()
     }
 }
 
@@ -2287,12 +2290,12 @@ fn entries(ui: &mut egui::Ui, items: &[&str], p: &mut Project, s: &mut crate::Ui
     ui.spacing_mut().item_spacing.y = 0.0;
     for &it in items {
         if it == "-" {
-            separator(ui, look);
+            separator(ui, &look);
             continue;
         }
         if it == "Open Recent" {
-            let resp = row(ui, tr(it), true, false, None, true, look);
-            egui::containers::menu::SubMenu::new().show(ui, &resp, |ui| recent_items(ui, s, look));
+            let resp = row(ui, tr(it), true, false, None, true, &look);
+            egui::containers::menu::SubMenu::new().show(ui, &resp, |ui| recent_items(ui, s, &look));
             continue;
         }
         if it == "Alloy Sync" {
@@ -2303,7 +2306,7 @@ fn entries(ui: &mut egui::Ui, items: &[&str], p: &mut Project, s: &mut crate::Ui
                 false,
                 None,
                 false,
-                look,
+                &look,
             )
             .clicked()
             {
@@ -2314,7 +2317,7 @@ fn entries(ui: &mut egui::Ui, items: &[&str], p: &mut Project, s: &mut crate::Ui
         }
         if let Some(children) = submenu(it) {
             let on = children.iter().any(|c| enabled(c, p, s));
-            let resp = row(ui, tr(it), on, false, None, true, look);
+            let resp = row(ui, tr(it), on, false, None, true, &look);
             if on {
                 egui::containers::menu::SubMenu::new()
                     .show(ui, &resp, |ui| entries(ui, children, p, s));
@@ -2325,7 +2328,7 @@ fn entries(ui: &mut egui::Ui, items: &[&str], p: &mut Project, s: &mut crate::Ui
             crate::key_commands::format_shortcut(&k, crate::key_commands::is_mac_keyboard())
         });
         let (on, check) = (enabled(it, p, s), checked(it, p, s));
-        if row(ui, tr(it), on, check, key, false, look).clicked() {
+        if row(ui, tr(it), on, check, key, false, &look).clicked() {
             apply(it, p, s);
             ui.close();
         }

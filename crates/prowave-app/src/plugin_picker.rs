@@ -120,8 +120,8 @@ fn list_height(ui: &Ui) -> f32 {
 /// the usual 6-point margin its first row sat 7 points lower than the name it belongs to.
 pub fn popup_style(style: &mut egui::Style) {
     egui::containers::menu::menu_style(style);
-    style.visuals.window_fill = theme::CARD_BG;
-    style.visuals.panel_fill = theme::CARD_BG;
+    style.visuals.window_fill = theme::active_tokens().well_bg;
+    style.visuals.panel_fill = theme::active_tokens().well_bg;
     style.visuals.window_stroke = theme::BORDER_STROKE;
     style.visuals.window_corner_radius = egui::CornerRadius::same(6);
     style.visuals.selection.bg_fill = theme::selection();
@@ -555,7 +555,7 @@ mod tests {
             420.0,
             520.0,
             1.0,
-            theme::CANVAS_BG,
+            theme::active_tokens().canvas_bg,
             |ui| {
                 let slot = ui.interact(
                     egui::Rect::from_min_size(egui::pos2(16.0, 16.0), egui::vec2(120.0, 22.0)),

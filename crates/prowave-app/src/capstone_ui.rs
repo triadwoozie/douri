@@ -636,11 +636,11 @@ fn curve(ui: &mut egui::Ui, m: &Matched) {
     let (resp, painter) =
         ui.allocate_painter(vec2(ui.available_width().max(200.0), 120.0), Sense::hover());
     let r = resp.rect;
-    painter.rect_filled(r, 3.0, theme::CANVAS_BG);
+    painter.rect_filled(r, 3.0, theme::active_tokens().canvas_bg);
     let zero = r.center().y;
     painter.line_segment(
         [pos2(r.left(), zero), pos2(r.right(), zero)],
-        Stroke::new(1.0, theme::BORDER),
+        Stroke::new(1.0, theme::active_tokens().border),
     );
     let rate = f64::from(Config::default().internal_sample_rate);
     let n = Config::default().fft_size as f64;

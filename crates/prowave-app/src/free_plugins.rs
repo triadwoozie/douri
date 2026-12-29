@@ -1063,7 +1063,7 @@ fn plugin_row(
             pos2(r.left() + 8.0, r.bottom() - 1.0),
             pos2(r.right() - 8.0, r.bottom() - 1.0),
         ],
-        Stroke::new(1.0, crate::theme::CARD_BG),
+        Stroke::new(1.0, crate::theme::active_tokens().well_bg),
     );
     clicked
 }

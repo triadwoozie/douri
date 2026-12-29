@@ -94,7 +94,7 @@ impl Ratings {
 pub fn color(rating: f32) -> Color32 {
     let t = (((rating.clamp(1.0, 5.0) - 1.0) * 2.0).round() / 8.0).clamp(0.0, 1.0);
     let (a, b) = (
-        oklab(crate::theme::CARD_BG),
+        oklab(crate::theme::active_tokens().well_bg),
         oklab(crate::theme::ACCENT_AMBER),
     );
     from_oklab([0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t))

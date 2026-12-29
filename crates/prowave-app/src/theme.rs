@@ -109,6 +109,11 @@ impl Preset {
                 panel_fill: Color32::from_rgb(28, 28, 30),
                 chrome_bg: CHROME_BG,
                 well_bg: CARD_BG,
+                card_hover: CARD_HOVER,
+                border: BORDER,
+                grid_line: GRID_LINE,
+                menu_bar_bg: MENU_BAR_BG,
+                divider: TOP_DIVIDER,
                 accent_active: ACCENT_ACTIVE,
                 accent_hover: ACCENT_HOVER,
                 accent_pressed: ACCENT_PRESSED,
@@ -118,70 +123,75 @@ impl Preset {
                 text_muted: TEXT_MUTED,
             },
             Self::CobaltDark => ThemeTokens {
-                canvas_bg: CANVAS_BG,
-                panel_fill: Color32::from_rgb(28, 28, 30),
-                chrome_bg: CHROME_BG,
-                well_bg: CARD_BG,
+                canvas_bg: Color32::from_rgb(0x12, 0x15, 0x1c),
+                panel_fill: Color32::from_rgb(0x1b, 0x20, 0x2b),
+                chrome_bg: Color32::from_rgb(0x16, 0x1a, 0x23),
+                well_bg: Color32::from_rgb(0x23, 0x29, 0x36),
+                card_hover: Color32::from_rgb(0x2d, 0x35, 0x45),
+                border: Color32::from_rgb(0x32, 0x3b, 0x4d),
+                grid_line: Color32::from_rgb(0x23, 0x2a, 0x38),
+                menu_bar_bg: Color32::from_rgb(0x1e, 0x23, 0x30),
+                divider: Color32::from_rgb(0x0c, 0x0f, 0x15),
                 accent_active: Color32::from_rgb(0x3a, 0x7b, 0xd5),
                 accent_hover: Color32::from_rgb(0x4a, 0x8b, 0xe5),
                 accent_pressed: Color32::from_rgb(0x2c, 0x5e, 0xa8),
                 accent_highlight: Color32::from_rgb(0x5b, 0x9c, 0xd6),
                 accent_tint: Color32::from_rgb(0x1c, 0x30, 0x50),
-                text_primary: TEXT,
-                text_muted: TEXT_MUTED,
+                text_primary: Color32::from_rgb(0xe8, 0xee, 0xf6),
+                text_muted: Color32::from_rgb(0x8f, 0x9b, 0xae),
             },
-            Self::WarmAnalog => ThemeTokens {
-                canvas_bg: Color32::from_rgb(0x15, 0x12, 0x10),
-                panel_fill: Color32::from_rgb(0x20, 0x1b, 0x17),
-                chrome_bg: Color32::from_rgb(0x1a, 0x16, 0x13),
-                well_bg: Color32::from_rgb(0x2b, 0x24, 0x1e),
-                accent_active: Color32::from_rgb(0xc8, 0x8a, 0x36),
-                accent_hover: Color32::from_rgb(0xdc, 0x9d, 0x46),
-                accent_pressed: Color32::from_rgb(0xa4, 0x6f, 0x26),
-                accent_highlight: Color32::from_rgb(0xe6, 0xb0, 0x5c),
-                accent_tint: Color32::from_rgb(0x3d, 0x2b, 0x14),
-                text_primary: Color32::from_rgb(0xef, 0xe8, 0xdc),
-                text_muted: Color32::from_rgb(0xa2, 0x96, 0x88),
-            },
-            Self::MidnightSlate => ThemeTokens {
-                canvas_bg: Color32::from_rgb(0x0e, 0x13, 0x20),
-                panel_fill: Color32::from_rgb(0x18, 0x20, 0x32),
-                chrome_bg: Color32::from_rgb(0x13, 0x19, 0x28),
-                well_bg: Color32::from_rgb(0x21, 0x2b, 0x42),
-                accent_active: Color32::from_rgb(0x38, 0x98, 0xc8),
-                accent_hover: Color32::from_rgb(0x4e, 0xad, 0xdc),
-                accent_pressed: Color32::from_rgb(0x2a, 0x77, 0xa0),
-                accent_highlight: Color32::from_rgb(0x6c, 0xc4, 0xf0),
-                accent_tint: Color32::from_rgb(0x16, 0x2c, 0x44),
-                text_primary: Color32::from_rgb(0xe6, 0xed, 0xf5),
-                text_muted: Color32::from_rgb(0x8e, 0x9d, 0xb5),
-            },
-            Self::ForestMoss => ThemeTokens {
-                canvas_bg: Color32::from_rgb(0x0e, 0x16, 0x12),
-                panel_fill: Color32::from_rgb(0x17, 0x24, 0x1d),
-                chrome_bg: Color32::from_rgb(0x12, 0x1c, 0x17),
-                well_bg: Color32::from_rgb(0x20, 0x30, 0x27),
-                accent_active: Color32::from_rgb(0x3a, 0x9e, 0x6c),
-                accent_hover: Color32::from_rgb(0x4c, 0xb6, 0x80),
-                accent_pressed: Color32::from_rgb(0x2c, 0x7d, 0x54),
-                accent_highlight: Color32::from_rgb(0x6a, 0xcf, 0x9b),
-                accent_tint: Color32::from_rgb(0x16, 0x35, 0x25),
-                text_primary: Color32::from_rgb(0xe4, 0xf0, 0xe8),
-                text_muted: Color32::from_rgb(0x8d, 0xa3, 0x95),
-            },
-            Self::PlumDusk => ThemeTokens {
-                canvas_bg: Color32::from_rgb(0x16, 0x10, 0x1b),
-                panel_fill: Color32::from_rgb(0x22, 0x19, 0x2a),
-                chrome_bg: Color32::from_rgb(0x1c, 0x14, 0x23),
-                well_bg: Color32::from_rgb(0x2e, 0x23, 0x38),
-                accent_active: Color32::from_rgb(0x9b, 0x59, 0xb6),
-                accent_hover: Color32::from_rgb(0xb0, 0x6e, 0xcc),
-                accent_pressed: Color32::from_rgb(0x7c, 0x44, 0x93),
-                accent_highlight: Color32::from_rgb(0xc6, 0x8b, 0xe0),
-                accent_tint: Color32::from_rgb(0x34, 0x1f, 0x42),
-                text_primary: Color32::from_rgb(0xef, 0xe6, 0xf4),
-                text_muted: Color32::from_rgb(0xa4, 0x93, 0xb0),
-            },
+            Self::WarmAnalog => ThemeTokens::from_core(
+                Color32::from_rgb(0x15, 0x11, 0x0e),
+                Color32::from_rgb(0x22, 0x1c, 0x17),
+                Color32::from_rgb(0x1b, 0x16, 0x12),
+                Color32::from_rgb(0x2e, 0x25, 0x1e),
+                Color32::from_rgb(0xc8, 0x8a, 0x36),
+                Color32::from_rgb(0xdc, 0x9d, 0x46),
+                Color32::from_rgb(0xa4, 0x6f, 0x26),
+                Color32::from_rgb(0xe6, 0xb0, 0x5c),
+                Color32::from_rgb(0x3d, 0x2b, 0x14),
+                Color32::from_rgb(0xf0, 0xe8, 0xdb),
+                Color32::from_rgb(0xa8, 0x98, 0x86),
+            ),
+            Self::MidnightSlate => ThemeTokens::from_core(
+                Color32::from_rgb(0x0c, 0x12, 0x20),
+                Color32::from_rgb(0x17, 0x21, 0x35),
+                Color32::from_rgb(0x11, 0x18, 0x29),
+                Color32::from_rgb(0x20, 0x2c, 0x46),
+                Color32::from_rgb(0x38, 0x98, 0xc8),
+                Color32::from_rgb(0x4e, 0xad, 0xdc),
+                Color32::from_rgb(0x2a, 0x77, 0xa0),
+                Color32::from_rgb(0x6c, 0xc4, 0xf0),
+                Color32::from_rgb(0x16, 0x2c, 0x44),
+                Color32::from_rgb(0xe6, 0xee, 0xf8),
+                Color32::from_rgb(0x8e, 0x9f, 0xba),
+            ),
+            Self::ForestMoss => ThemeTokens::from_core(
+                Color32::from_rgb(0x0c, 0x15, 0x10),
+                Color32::from_rgb(0x16, 0x25, 0x1d),
+                Color32::from_rgb(0x10, 0x1b, 0x15),
+                Color32::from_rgb(0x1f, 0x32, 0x27),
+                Color32::from_rgb(0x3a, 0x9e, 0x6c),
+                Color32::from_rgb(0x4c, 0xb6, 0x80),
+                Color32::from_rgb(0x2c, 0x7d, 0x54),
+                Color32::from_rgb(0x6a, 0xcf, 0x9b),
+                Color32::from_rgb(0x16, 0x35, 0x25),
+                Color32::from_rgb(0xe4, 0xf1, 0xe9),
+                Color32::from_rgb(0x8c, 0xa6, 0x95),
+            ),
+            Self::PlumDusk => ThemeTokens::from_core(
+                Color32::from_rgb(0x15, 0x0f, 0x1b),
+                Color32::from_rgb(0x23, 0x19, 0x2d),
+                Color32::from_rgb(0x1b, 0x13, 0x23),
+                Color32::from_rgb(0x30, 0x22, 0x3c),
+                Color32::from_rgb(0x9b, 0x59, 0xb6),
+                Color32::from_rgb(0xb0, 0x6e, 0xcc),
+                Color32::from_rgb(0x7c, 0x44, 0x93),
+                Color32::from_rgb(0xc6, 0x8b, 0xe0),
+                Color32::from_rgb(0x34, 0x1f, 0x42),
+                Color32::from_rgb(0xf0, 0xe7, 0xf6),
+                Color32::from_rgb(0xa7, 0x94, 0xb6),
+            ),
         }
     }
 
@@ -223,6 +233,12 @@ impl Preset {
     }
 }
 
+fn blend_rgb(a: Color32, b: Color32, t: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    let mix = |x: u8, y: u8| ((x as f32 * (1.0 - t) + y as f32 * t).round().clamp(0.0, 255.0)) as u8;
+    Color32::from_rgb(mix(a.r(), b.r()), mix(a.g(), b.g()), mix(a.b(), b.b()))
+}
+
 /// Complete surface and accent colour tokens for a theme (built-in or user TOML).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ThemeTokens {
@@ -230,6 +246,11 @@ pub struct ThemeTokens {
     pub panel_fill: Color32,
     pub chrome_bg: Color32,
     pub well_bg: Color32,
+    pub card_hover: Color32,
+    pub border: Color32,
+    pub grid_line: Color32,
+    pub menu_bar_bg: Color32,
+    pub divider: Color32,
     pub accent_active: Color32,
     pub accent_hover: Color32,
     pub accent_pressed: Color32,
@@ -237,6 +258,53 @@ pub struct ThemeTokens {
     pub accent_tint: Color32,
     pub text_primary: Color32,
     pub text_muted: Color32,
+}
+
+impl ThemeTokens {
+    /// Constructs a full token set with harmonious derived surfaces from the core colors.
+    pub fn from_core(
+        canvas_bg: Color32,
+        panel_fill: Color32,
+        chrome_bg: Color32,
+        well_bg: Color32,
+        accent_active: Color32,
+        accent_hover: Color32,
+        accent_pressed: Color32,
+        accent_highlight: Color32,
+        accent_tint: Color32,
+        text_primary: Color32,
+        text_muted: Color32,
+    ) -> Self {
+        Self {
+            canvas_bg,
+            panel_fill,
+            chrome_bg,
+            well_bg,
+            card_hover: blend_rgb(well_bg, text_primary, 0.08),
+            border: blend_rgb(well_bg, text_primary, 0.14),
+            grid_line: blend_rgb(canvas_bg, text_primary, 0.11),
+            menu_bar_bg: blend_rgb(chrome_bg, well_bg, 0.55),
+            divider: blend_rgb(canvas_bg, Color32::BLACK, 0.35),
+            accent_active,
+            accent_hover,
+            accent_pressed,
+            accent_highlight,
+            accent_tint,
+            text_primary,
+            text_muted,
+        }
+    }
+
+    /// Recomputes derived secondary accents/surfaces when core colors are edited live.
+    pub fn recompute_derived(&mut self) {
+        self.card_hover = blend_rgb(self.well_bg, self.text_primary, 0.08);
+        self.grid_line = blend_rgb(self.canvas_bg, self.text_primary, 0.11);
+        self.menu_bar_bg = blend_rgb(self.chrome_bg, self.well_bg, 0.55);
+        self.divider = blend_rgb(self.canvas_bg, Color32::BLACK, 0.35);
+        self.accent_hover = blend_rgb(self.accent_active, Color32::WHITE, 0.16);
+        self.accent_pressed = blend_rgb(self.accent_active, Color32::BLACK, 0.18);
+        self.accent_tint = blend_rgb(self.canvas_bg, self.accent_active, 0.24);
+    }
 }
 
 /// A user-defined `.toml` theme loaded from `~/.config/douri/themes/`.
@@ -255,6 +323,11 @@ struct CustomThemeToml {
     panel_fill: Option<String>,
     chrome_bg: Option<String>,
     well_bg: Option<String>,
+    card_hover: Option<String>,
+    border: Option<String>,
+    grid_line: Option<String>,
+    menu_bar_bg: Option<String>,
+    divider: Option<String>,
     accent_active: Option<String>,
     accent_hover: Option<String>,
     accent_pressed: Option<String>,
@@ -262,6 +335,11 @@ struct CustomThemeToml {
     accent_tint: Option<String>,
     text_primary: Option<String>,
     text_muted: Option<String>,
+}
+
+/// Formats a [`Color32`] as `#RRGGBB`.
+pub fn format_hex_color(c: Color32) -> String {
+    format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b())
 }
 
 /// Parses a `#RRGGBB`, `RRGGBB`, `#RRGGBBAA`, or `RRGGBBAA` hex string into a [`Color32`].
@@ -297,23 +375,107 @@ pub fn parse_custom_theme_toml(id: &str, content: &str) -> Result<CustomTheme, t
         .map(|n| n.trim().to_string())
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| id.to_string());
+    let canvas_bg = pick(parsed.canvas_bg, defaults.canvas_bg);
+    let panel_fill = pick(parsed.panel_fill, defaults.panel_fill);
+    let chrome_bg = pick(parsed.chrome_bg, defaults.chrome_bg);
+    let well_bg = pick(parsed.well_bg, defaults.well_bg);
+    let accent_active = pick(parsed.accent_active, defaults.accent_active);
+    let accent_hover = pick(parsed.accent_hover, blend_rgb(accent_active, Color32::WHITE, 0.16));
+    let accent_pressed = pick(parsed.accent_pressed, blend_rgb(accent_active, Color32::BLACK, 0.18));
+    let accent_highlight = pick(parsed.accent_highlight, defaults.accent_highlight);
+    let accent_tint = pick(parsed.accent_tint, blend_rgb(canvas_bg, accent_active, 0.24));
+    let text_primary = pick(parsed.text_primary, defaults.text_primary);
+    let text_muted = pick(parsed.text_muted, defaults.text_muted);
+    let mut tokens = ThemeTokens::from_core(
+        canvas_bg,
+        panel_fill,
+        chrome_bg,
+        well_bg,
+        accent_active,
+        accent_hover,
+        accent_pressed,
+        accent_highlight,
+        accent_tint,
+        text_primary,
+        text_muted,
+    );
+    if let Some(c) = parsed.card_hover.as_deref().and_then(parse_hex_color) {
+        tokens.card_hover = c;
+    }
+    if let Some(c) = parsed.border.as_deref().and_then(parse_hex_color) {
+        tokens.border = c;
+    }
+    if let Some(c) = parsed.grid_line.as_deref().and_then(parse_hex_color) {
+        tokens.grid_line = c;
+    }
+    if let Some(c) = parsed.menu_bar_bg.as_deref().and_then(parse_hex_color) {
+        tokens.menu_bar_bg = c;
+    }
+    if let Some(c) = parsed.divider.as_deref().and_then(parse_hex_color) {
+        tokens.divider = c;
+    }
     Ok(CustomTheme {
         id: id.to_string(),
         name,
-        tokens: ThemeTokens {
-            canvas_bg: pick(parsed.canvas_bg, defaults.canvas_bg),
-            panel_fill: pick(parsed.panel_fill, defaults.panel_fill),
-            chrome_bg: pick(parsed.chrome_bg, defaults.chrome_bg),
-            well_bg: pick(parsed.well_bg, defaults.well_bg),
-            accent_active: pick(parsed.accent_active, defaults.accent_active),
-            accent_hover: pick(parsed.accent_hover, defaults.accent_hover),
-            accent_pressed: pick(parsed.accent_pressed, defaults.accent_pressed),
-            accent_highlight: pick(parsed.accent_highlight, defaults.accent_highlight),
-            accent_tint: pick(parsed.accent_tint, defaults.accent_tint),
-            text_primary: pick(parsed.text_primary, defaults.text_primary),
-            text_muted: pick(parsed.text_muted, defaults.text_muted),
-        },
+        tokens,
     })
+}
+
+/// Applies live edited custom theme tokens immediately without writing to disk yet.
+pub fn apply_live_custom_tokens(ctx: &egui::Context, id: String, name: String, tokens: ThemeTokens) {
+    if let Ok(mut guard) = active_custom_store().write() {
+        *guard = Some(CustomTheme { id, name, tokens });
+    }
+    HAS_CUSTOM_THEME.store(true, Ordering::Release);
+    apply(ctx);
+}
+
+/// Serializes and saves a custom theme to `~/.config/douri/themes/<id>.toml`.
+pub fn save_custom_theme_toml(id: &str, name: &str, tokens: ThemeTokens) -> std::io::Result<PathBuf> {
+    let dir = themes_dir().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::NotFound, "no config directory available")
+    })?;
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join(format!("{id}.toml"));
+    let escaped_name = name.replace('\\', "\\\\").replace('"', "\\\"");
+    let body = format!(
+        "name = \"{escaped_name}\"\n\
+canvas_bg = \"{}\"\n\
+panel_fill = \"{}\"\n\
+chrome_bg = \"{}\"\n\
+well_bg = \"{}\"\n\
+card_hover = \"{}\"\n\
+border = \"{}\"\n\
+grid_line = \"{}\"\n\
+menu_bar_bg = \"{}\"\n\
+divider = \"{}\"\n\
+accent_active = \"{}\"\n\
+accent_hover = \"{}\"\n\
+accent_pressed = \"{}\"\n\
+accent_highlight = \"{}\"\n\
+accent_tint = \"{}\"\n\
+text_primary = \"{}\"\n\
+text_muted = \"{}\"\n",
+        format_hex_color(tokens.canvas_bg),
+        format_hex_color(tokens.panel_fill),
+        format_hex_color(tokens.chrome_bg),
+        format_hex_color(tokens.well_bg),
+        format_hex_color(tokens.card_hover),
+        format_hex_color(tokens.border),
+        format_hex_color(tokens.grid_line),
+        format_hex_color(tokens.menu_bar_bg),
+        format_hex_color(tokens.divider),
+        format_hex_color(tokens.accent_active),
+        format_hex_color(tokens.accent_hover),
+        format_hex_color(tokens.accent_pressed),
+        format_hex_color(tokens.accent_highlight),
+        format_hex_color(tokens.accent_tint),
+        format_hex_color(tokens.text_primary),
+        format_hex_color(tokens.text_muted),
+    );
+    std::fs::write(&path, body)?;
+    reload_custom_themes();
+    Ok(path)
 }
 
 /// Returns the user custom themes directory (`~/.config/douri/themes/`).
@@ -466,7 +628,7 @@ pub fn apply(ctx: &egui::Context) {
     let mut v = egui::Visuals::dark();
     v.panel_fill = tokens.panel_fill;
     v.window_fill = tokens.panel_fill;
-    v.window_stroke = Stroke::new(1.0, Color32::from_rgb(0x2e, 0x31, 0x38));
+    v.window_stroke = Stroke::new(1.0, tokens.border);
     v.popup_shadow = egui::epaint::Shadow {
         offset: [0, 8],
         blur: 24,
@@ -479,20 +641,20 @@ pub fn apply(ctx: &egui::Context) {
 
     // Non-interactive widgets
     v.widgets.noninteractive.bg_fill = tokens.well_bg;
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, tokens.border);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, tokens.text_primary);
 
     // Inactive buttons / pills / checkboxes / radios
     v.widgets.inactive.bg_fill = tokens.well_bg;
     v.widgets.inactive.weak_bg_fill = tokens.well_bg;
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0, BORDER);
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0, tokens.border);
     v.widgets.inactive.fg_stroke = Stroke::new(1.0, tokens.text_primary);
 
-    // Hovered states with clean neutral brightening
-    v.widgets.hovered.bg_fill = CARD_HOVER;
-    v.widgets.hovered.weak_bg_fill = CARD_HOVER;
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0, Color32::from_rgb(0x42, 0x42, 0x48));
-    v.widgets.hovered.fg_stroke = Stroke::new(1.0, Color32::WHITE);
+    // Hovered states with theme-derived brightening
+    v.widgets.hovered.bg_fill = tokens.card_hover;
+    v.widgets.hovered.weak_bg_fill = tokens.card_hover;
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0, blend_rgb(tokens.border, tokens.text_primary, 0.2));
+    v.widgets.hovered.fg_stroke = Stroke::new(1.0, tokens.text_primary);
 
     // Active states: a translucent wash of the preset accent, so active keys read as "on"
     // without shouting the full fill colour.
@@ -616,23 +778,24 @@ pub struct RegionLook {
 }
 
 pub fn region_look(track: Color32, _audio: bool, selected: bool, muted: bool) -> RegionLook {
-    let sel = accent();
+    let tokens = active_tokens();
+    let sel = tokens.accent_active;
     if muted {
         return RegionLook {
-            header: Color32::from_rgb(0x2a, 0x2a, 0x2e),
-            header_ink: TEXT_MUTED,
-            body: Color32::from_rgb(0x1e, 0x1e, 0x21),
-            print: TEXT_MUTED,
-            outline: if selected { sel } else { BORDER },
+            header: blend_rgb(tokens.canvas_bg, tokens.text_muted, 0.22),
+            header_ink: tokens.text_muted,
+            body: blend_rgb(tokens.canvas_bg, tokens.well_bg, 0.45),
+            print: tokens.text_muted,
+            outline: if selected { sel } else { tokens.border },
         };
     }
     let header = if selected { sel } else { track };
     RegionLook {
         header,
         header_ink: Color32::WHITE,
-        body: CARD_BG,
-        print: TEXT,
-        outline: if selected { sel } else { BORDER },
+        body: tokens.well_bg,
+        print: tokens.text_primary,
+        outline: if selected { sel } else { tokens.border },
     }
 }
 

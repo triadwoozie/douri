@@ -112,7 +112,7 @@ pub(crate) fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
     let mut run = None;
     if !escape {
         let frame = egui::Frame::window(&ctx.global_style())
-            .fill(theme::CHROME_BG)
+            .fill(theme::active_tokens().chrome_bg)
             .stroke(theme::BORDER_STROKE);
         egui::Window::new(tr("Command Finder"))
             .id(egui::Id::unique("command_finder"))

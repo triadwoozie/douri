@@ -313,7 +313,7 @@ pub fn show(
     body: Rect,
 ) {
     let g = ui.painter_at(body);
-    g.rect_filled(body, 0.0, BG);
+    g.rect_filled(body, 0.0, crate::theme::active_tokens().canvas_bg);
     let frame = ui.ctx().cumulative_frame_nr();
     let now = ui.input(|i| i.time);
 
@@ -373,18 +373,18 @@ pub fn show(
 
 fn show_empty_state(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, body: Rect) {
     let g = ui.painter_at(body);
-    g.rect_filled(body, 0.0, BG);
+    g.rect_filled(body, 0.0, crate::theme::active_tokens().canvas_bg);
 
     let card_w = 360.0;
     let card_h = 180.0;
     let card_rect = Rect::from_center_size(body.center(), vec2(card_w, card_h));
 
     // Liquid glass card background
-    g.rect_filled(card_rect, 8.0, STRIP_BG);
+    g.rect_filled(card_rect, 8.0, crate::theme::active_tokens().well_bg);
     g.rect_stroke(
         card_rect,
         8.0,
-        Stroke::new(1.0, crate::theme::BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
         StrokeKind::Inside,
     );
 
@@ -457,7 +457,7 @@ fn show_empty_state(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, bo
 fn strip(ui: &Ui, body: Rect) -> Rect {
     let strip = Rect::from_min_size(body.min, vec2(body.width(), STRIP_H));
     let g = ui.painter_at(strip);
-    g.rect_filled(strip, 0.0, STRIP_BG);
+    g.rect_filled(strip, 0.0, crate::theme::active_tokens().well_bg);
     g.line_segment(
         [strip.left_bottom(), strip.right_bottom()],
         Stroke::new(1.0, Color32::from_gray(0x24)),
@@ -1046,10 +1046,10 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
         pos2(grid.left(), area.top()),
         pos2(grid.right(), area.top() + ruler_h),
     );
-    g.rect_filled(ruler_rect, 0.0, crate::theme::CARD_BG);
+    g.rect_filled(ruler_rect, 0.0, crate::theme::active_tokens().well_bg);
     g.line_segment(
         [ruler_rect.left_bottom(), ruler_rect.right_bottom()],
-        Stroke::new(1.0, crate::theme::BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
     );
 
     for k in 0..steps {
@@ -1748,7 +1748,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
         gi.rect_filled(insp_rect, 0.0, Color32::from_rgb(0x1b, 0x1c, 0x20));
         gi.line_segment(
             [insp_rect.left_top(), insp_rect.left_bottom()],
-            Stroke::new(1.0, crate::theme::BORDER),
+            Stroke::new(1.0, crate::theme::active_tokens().border),
         );
 
         ui.scope_builder(
@@ -1974,10 +1974,10 @@ fn show_drummer(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
 
     // ---- the controls on the left
     let panel = Rect::from_min_size(body.min, vec2(PANEL_W, body.height()));
-    g.rect_filled(panel, 0.0, STRIP_BG);
+    g.rect_filled(panel, 0.0, crate::theme::active_tokens().well_bg);
     g.line_segment(
         [panel.right_top(), panel.right_bottom()],
-        Stroke::new(1.0, crate::theme::BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
     );
     let pad = Rect::from_min_size(
         pos2(panel.left() + 14.0, panel.top() + 12.0),
@@ -2075,7 +2075,7 @@ fn show_drummer(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
             pos2(lanes.left(), lanes.top() + i as f32 * lane_h),
             vec2(lanes.width() - 8.0, lane_h - 2.0),
         );
-        lg.rect_filled(lane, 3.0, crate::theme::CARD_BG);
+        lg.rect_filled(lane, 3.0, crate::theme::active_tokens().well_bg);
         let on = d.parts & part != 0;
         lg.text(
             lane.left_center() + vec2(8.0, 0.0),
@@ -2090,7 +2090,7 @@ fn show_drummer(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
         let x = grid.left() + ((bar.start - origin) as f32) * beat_px;
         lg.line_segment(
             [pos2(x, lanes.top()), pos2(x, lanes.top() + lane_h * 6.0)],
-            Stroke::new(1.0, crate::theme::BORDER),
+            Stroke::new(1.0, crate::theme::active_tokens().border),
         );
         let bar_num = (p.beats_to_bar(bar.start) + 1.0).round() as usize;
         lg.text(
@@ -2152,10 +2152,10 @@ fn xy_pad(
     d: &mut DrummerParams,
     (ti, ri): (usize, usize),
 ) -> bool {
-    g.rect_filled(pad, 4.0, crate::theme::CANVAS_BG);
+    g.rect_filled(pad, 4.0, crate::theme::active_tokens().canvas_bg);
     for k in 1..4 {
         let t = k as f32 / 4.0;
-        let line = Stroke::new(1.0, crate::theme::BORDER);
+        let line = Stroke::new(1.0, crate::theme::active_tokens().border);
         g.line_segment(
             [
                 pos2(pad.left() + pad.width() * t, pad.top()),
@@ -2174,7 +2174,7 @@ fn xy_pad(
     g.rect_stroke(
         pad,
         4.0,
-        Stroke::new(1.0, crate::theme::BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
         StrokeKind::Inside,
     );
     let small = FontId::proportional(10.5);

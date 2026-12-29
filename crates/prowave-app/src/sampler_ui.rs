@@ -87,7 +87,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
     .resizable(false)
     .frame(
         egui::Frame::NONE
-            .fill(theme::CHROME_BG)
+            .fill(theme::active_tokens().chrome_bg)
             .stroke(theme::BORDER_STROKE)
             .corner_radius(CornerRadius::same(8)),
     );
@@ -160,7 +160,7 @@ fn pick_sample() -> Option<std::path::PathBuf> {
 /// plays a recording.
 fn mode_bar(ui: &mut Ui, sampler: &mut SamplerUse) {
     egui::Frame::NONE
-        .fill(theme::SUB_TOOLBAR_BG)
+        .fill(theme::active_tokens().menu_bar_bg)
         .inner_margin(egui::Margin::symmetric(8, 5))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -174,9 +174,9 @@ fn mode_bar(ui: &mut Ui, sampler: &mut SamplerUse) {
                             )
                             .min_size(vec2(72.0, 20.0))
                             .fill(if active {
-                                theme::CARD_HOVER
+                                theme::active_tokens().card_hover
                             } else {
-                                theme::CARD_BG
+                                theme::active_tokens().well_bg
                             })
                             .stroke(if active {
                                 Stroke::new(1.0, theme::TEXT_MUTED)
@@ -303,7 +303,7 @@ fn waveform(ui: &mut Ui, sampler: &mut SamplerUse, s: &mut UiState, play: &mut b
         Sense::hover(),
     );
     let g = ui.painter_at(rect);
-    g.rect_filled(rect, CornerRadius::same(4), theme::CANVAS_BG);
+    g.rect_filled(rect, CornerRadius::same(4), theme::active_tokens().canvas_bg);
     g.rect_stroke(
         rect,
         CornerRadius::same(4),
@@ -330,7 +330,7 @@ fn waveform(ui: &mut Ui, sampler: &mut SamplerUse, s: &mut UiState, play: &mut b
     // The peaks, one bar per two pixels, tall with Zoom.
     let mid = wave.center().y;
     let tall = 0.5 + 0.46 * view.zoom;
-    g.hline(wave.x_range(), mid, Stroke::new(1.0, theme::GRID_LINE));
+    g.hline(wave.x_range(), mid, Stroke::new(1.0, theme::active_tokens().grid_line));
     if let Some(preview) = &preview {
         let bars = (wave.width() as usize / 2).clamp(16, 1024);
         let count = preview.peaks.len().max(1);
@@ -777,7 +777,7 @@ fn slice_detail(ui: &mut Ui, sampler: &mut SamplerUse, s: &mut UiState) {
 /// The strip under the wave: the root key, cents, playback direction, Follow Tempo and Speed.
 fn bottom_strip(ui: &mut Ui, sampler: &mut SamplerUse, tempo: f32) {
     egui::Frame::NONE
-        .fill(theme::SUB_TOOLBAR_BG)
+        .fill(theme::active_tokens().menu_bar_bg)
         .inner_margin(egui::Margin::symmetric(8, 6))
         .corner_radius(CornerRadius::same(4))
         .show(ui, |ui| {
@@ -945,7 +945,7 @@ pub(crate) fn show_website(ctx: &egui::Context) {
             let frames = capture.zone.sample.frames.len() as f32;
             let x_of = |frame: usize| egui::lerp(rect.x_range(), frame as f32 / frames);
             let g = ui.painter_at(rect);
-            g.rect_filled(rect, CornerRadius::same(4), theme::CANVAS_BG);
+            g.rect_filled(rect, CornerRadius::same(4), theme::active_tokens().canvas_bg);
             let loop_range = Rect::from_min_max(
                 pos2(x_of(capture.zone.loop_start), rect.top() + 14.0),
                 pos2(x_of(capture.zone.loop_end), rect.bottom()),
@@ -1066,7 +1066,7 @@ pub(crate) fn show_website(ctx: &egui::Context) {
                     .slices
                     .iter()
                     .position(|z| (z.key_low..=z.key_high).contains(&key));
-                let fill = zone.map_or(theme::CARD_BG, |i| {
+                let fill = zone.map_or(theme::active_tokens().well_bg, |i| {
                     colors[i % colors.len()].gamma_multiply(0.28)
                 });
                 g.rect_filled(rect, CornerRadius::same(3), fill);

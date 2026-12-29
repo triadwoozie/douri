@@ -24,7 +24,7 @@ pub fn close_x_button(ui: &mut Ui, side: f32) -> Response {
         };
         if resp.hovered() {
             ui.painter()
-                .rect_filled(rect, 3.0, crate::theme::CARD_HOVER);
+                .rect_filled(rect, 3.0, crate::theme::active_tokens().card_hover);
         }
         let c = rect.center();
         let r = (side * 0.24).max(2.5);
@@ -161,11 +161,11 @@ pub fn menu_title(
     let resp = ui.interact(r, id, Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     if resp.hovered() {
-        g.rect_filled(r, 4.0, crate::theme::CARD_HOVER);
+        g.rect_filled(r, 4.0, crate::theme::active_tokens().card_hover);
         g.rect_stroke(
             r,
             4.0,
-            Stroke::new(1.0, crate::theme::BORDER),
+            Stroke::new(1.0, crate::theme::active_tokens().border),
             egui::StrokeKind::Inside,
         );
     }
@@ -195,15 +195,15 @@ pub fn popup_button(ui: &Ui, g: &Painter, rect: Rect, id: Id, text: &str) -> Res
         rect,
         5.0,
         if resp.hovered() {
-            crate::theme::CARD_HOVER
+            crate::theme::active_tokens().card_hover
         } else {
-            BTN_BG
+            crate::theme::active_tokens().well_bg
         },
     );
     g.rect_stroke(
         rect,
         5.0,
-        Stroke::new(1.0, crate::theme::BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
         egui::StrokeKind::Inside,
     );
     // Long values (some languages) end in "…" instead of running under the arrows.
@@ -302,7 +302,7 @@ pub fn slider_h(
     let cy = rect.center().y;
     let v = value.clamp(0.0, 1.0);
     let groove = Rect::from_min_max(pos2(rect.left(), cy - 2.5), pos2(rect.right(), cy + 2.5));
-    g.rect_filled(groove, 2.5, crate::theme::CANVAS_BG);
+    g.rect_filled(groove, 2.5, crate::theme::active_tokens().canvas_bg);
     g.rect_stroke(
         groove,
         2.5,
@@ -576,7 +576,7 @@ pub fn daw_led_button(
         if resp.hovered() {
             Color32::from_rgb(0x32, 0x32, 0x38)
         } else {
-            crate::theme::CARD_BG
+            crate::theme::active_tokens().well_bg
         },
     );
     g.circle_stroke(
@@ -702,7 +702,7 @@ pub fn daw_radial_selector(
         }
     }
 
-    g.circle_filled(center, dial_r, crate::theme::CARD_BG);
+    g.circle_filled(center, dial_r, crate::theme::active_tokens().well_bg);
     g.circle_stroke(
         center,
         dial_r,
@@ -772,7 +772,7 @@ pub fn daw_xyz_sliders(
             }
             changed = true;
         }
-        g.rect_filled(track, 2.0, crate::theme::CHROME_BG);
+        g.rect_filled(track, 2.0, crate::theme::active_tokens().chrome_bg);
         let fill_h = track.height() * *v;
         let fill = Rect::from_min_max(pos2(track.left(), track.bottom() - fill_h), track.max);
         g.rect_filled(fill, 2.0, crate::theme::accent());
@@ -805,7 +805,7 @@ pub fn daw_xy_pad(
     accent: Color32,
 ) -> bool {
     let g = ui.painter();
-    g.rect_filled(rect, 4.0, crate::theme::CANVAS_BG);
+    g.rect_filled(rect, 4.0, crate::theme::active_tokens().canvas_bg);
     g.rect_stroke(
         rect,
         4.0,

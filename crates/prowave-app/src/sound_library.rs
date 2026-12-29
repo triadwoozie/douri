@@ -2035,11 +2035,11 @@ fn draw_audition_canvas(
     play_pos: f32,
     sel_range: (f32, f32),
 ) {
-    painter.rect_filled(rect, CornerRadius::same(8), theme::CANVAS_BG);
+    painter.rect_filled(rect, CornerRadius::same(8), theme::active_tokens().canvas_bg);
     painter.rect_stroke(
         rect,
         CornerRadius::same(8),
-        Stroke::new(1.0, theme::BORDER),
+        Stroke::new(1.0, theme::active_tokens().border),
         StrokeKind::Inside,
     );
 
@@ -2058,7 +2058,7 @@ fn draw_audition_canvas(
     let mid_y = rect.center().y;
     painter.line_segment(
         [pos2(rect.left(), mid_y), pos2(rect.right(), mid_y)],
-        Stroke::new(1.0, theme::GRID_LINE),
+        Stroke::new(1.0, theme::active_tokens().grid_line),
     );
 
     let bars = 64;
@@ -2099,17 +2099,17 @@ fn draw_audition_canvas(
 }
 
 fn draw_inspector_waveform(painter: &Painter, rect: Rect, peaks: &[f32; 32]) {
-    painter.rect_filled(rect, CornerRadius::same(8), theme::CANVAS_BG);
+    painter.rect_filled(rect, CornerRadius::same(8), theme::active_tokens().canvas_bg);
     painter.rect_stroke(
         rect,
         CornerRadius::same(8),
-        Stroke::new(1.0, theme::BORDER),
+        Stroke::new(1.0, theme::active_tokens().border),
         StrokeKind::Inside,
     );
     let mid_y = rect.center().y;
     painter.line_segment(
         [pos2(rect.left(), mid_y), pos2(rect.right(), mid_y)],
-        Stroke::new(1.0, theme::GRID_LINE),
+        Stroke::new(1.0, theme::active_tokens().grid_line),
     );
     let bars = 48;
     let step = rect.width() / bars as f32;
@@ -2204,7 +2204,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
 
     // 10px rounded background fill
     ui.painter()
-        .rect_filled(win_rect, CornerRadius::same(10), theme::CHROME_BG);
+        .rect_filled(win_rect, CornerRadius::same(10), theme::active_tokens().chrome_bg);
 
     let top_h = 44.0f32;
     let bottom_h = 116.0f32;
@@ -2240,11 +2240,11 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
             sw: 0,
             se: 0,
         },
-        theme::CARD_BG,
+        theme::active_tokens().well_bg,
     );
     ui.painter().line_segment(
         [top_bar_rect.left_bottom(), top_bar_rect.right_bottom()],
-        Stroke::new(1.0, theme::BORDER),
+        Stroke::new(1.0, theme::active_tokens().border),
     );
 
     let reg = get_cached_registry();
@@ -2378,7 +2378,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                         pos2(ui.cursor().left(), top_bar_rect.center().y - 10.0),
                         pos2(ui.cursor().left(), top_bar_rect.center().y + 10.0),
                     ],
-                    Stroke::new(1.0, theme::BORDER),
+                    Stroke::new(1.0, theme::active_tokens().border),
                 );
                 ui.add_space(14.0);
 
@@ -2422,11 +2422,11 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                 // Wider search field with magnifying glass in recessed box
                 let (s_box_rect, _) = ui.allocate_exact_size(vec2(180.0, 28.0), Sense::hover());
                 ui.painter()
-                    .rect_filled(s_box_rect, CornerRadius::same(6), theme::CHROME_BG);
+                    .rect_filled(s_box_rect, CornerRadius::same(6), theme::active_tokens().chrome_bg);
                 ui.painter().rect_stroke(
                     s_box_rect,
                     CornerRadius::same(6),
-                    Stroke::new(1.0, theme::BORDER),
+                    Stroke::new(1.0, theme::active_tokens().border),
                     StrokeKind::Inside,
                 );
                 ui.scope_builder(
@@ -2480,7 +2480,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                             pos2(ui.cursor().left(), top_bar_rect.center().y - 10.0),
                             pos2(ui.cursor().left(), top_bar_rect.center().y + 10.0),
                         ],
-                        Stroke::new(1.0, theme::BORDER),
+                        Stroke::new(1.0, theme::active_tokens().border),
                     );
                     ui.add_space(8.0);
 
@@ -2495,8 +2495,8 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                             .size(11.5)
                             .color(theme::ON_DARK),
                         )
-                        .fill(theme::CARD_BG)
-                        .stroke(Stroke::new(1.0, theme::BORDER))
+                        .fill(theme::active_tokens().well_bg)
+                        .stroke(Stroke::new(1.0, theme::active_tokens().border))
                         .corner_radius(CornerRadius::same(6))
                         .min_size(vec2(144.0, 28.0)),
                     );
@@ -2525,22 +2525,22 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
 
     // Left Sidebar background & border
     ui.painter()
-        .rect_filled(sidebar_rect, CornerRadius::ZERO, theme::CHROME_BG);
+        .rect_filled(sidebar_rect, CornerRadius::ZERO, theme::active_tokens().chrome_bg);
     ui.painter().line_segment(
         [sidebar_rect.right_top(), sidebar_rect.right_bottom()],
-        Stroke::new(1.0, theme::BORDER),
+        Stroke::new(1.0, theme::active_tokens().border),
     );
 
     // Center Table background
     ui.painter()
-        .rect_filled(center_rect, CornerRadius::ZERO, theme::CARD_BG);
+        .rect_filled(center_rect, CornerRadius::ZERO, theme::active_tokens().well_bg);
 
     // Right Inspector background & border
     ui.painter()
-        .rect_filled(inspector_rect, CornerRadius::ZERO, theme::CHROME_BG);
+        .rect_filled(inspector_rect, CornerRadius::ZERO, theme::active_tokens().chrome_bg);
     ui.painter().line_segment(
         [inspector_rect.left_top(), inspector_rect.left_bottom()],
-        Stroke::new(1.0, theme::BORDER),
+        Stroke::new(1.0, theme::active_tokens().border),
     );
 
     // Left Tree Sidebar UI
@@ -2590,7 +2590,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                             let bg = if is_sel {
                                 theme::ALLOY_BLUE
                             } else if resp.hovered() {
-                                theme::CARD_BG
+                                theme::active_tokens().well_bg
                             } else {
                                 Color32::TRANSPARENT
                             };
@@ -2674,7 +2674,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                             let bg = if is_sel {
                                 theme::ALLOY_BLUE
                             } else if resp.hovered() {
-                                theme::CARD_BG
+                                theme::active_tokens().well_bg
                             } else {
                                 Color32::TRANSPARENT
                             };
@@ -2750,10 +2750,10 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
     let col_h = 30.0;
     let table_hdr_rect = Rect::from_min_size(center_rect.min, vec2(center_rect.width(), col_h));
     ui.painter()
-        .rect_filled(table_hdr_rect, CornerRadius::ZERO, theme::CHROME_BG);
+        .rect_filled(table_hdr_rect, CornerRadius::ZERO, theme::active_tokens().chrome_bg);
     ui.painter().line_segment(
         [table_hdr_rect.left_bottom(), table_hdr_rect.right_bottom()],
-        Stroke::new(1.0, theme::BORDER),
+        Stroke::new(1.0, theme::active_tokens().border),
     );
 
     let usable_w = (center_rect.width() - 12.0).max(100.0);
@@ -2844,11 +2844,11 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                     let bg = if is_sel {
                         theme::ALLOY_BLUE
                     } else if resp.hovered() {
-                        theme::CARD_HOVER
+                        theme::active_tokens().card_hover
                     } else if row_idx % 2 == 1 {
-                        theme::CARD_BG
+                        theme::active_tokens().well_bg
                     } else {
-                        theme::CANVAS_BG
+                        theme::active_tokens().canvas_bg
                     };
 
                     let row_clip = row_box.intersect(table_body_rect).intersect(center_rect);
@@ -2861,7 +2861,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                     // Subtle bottom row divider
                     ui.painter().with_clip_rect(row_clip).line_segment(
                         [row_box.left_bottom(), row_box.right_bottom()],
-                        Stroke::new(1.0, theme::BORDER),
+                        Stroke::new(1.0, theme::active_tokens().border),
                     );
 
                     let text_color = if is_sel { theme::ON_DARK } else { theme::TEXT };
@@ -3109,7 +3109,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                 );
                                 ui.painter().line_segment(
                                     [cell_r.left_bottom(), cell_r.right_bottom()],
-                                    Stroke::new(1.0, theme::BORDER),
+                                    Stroke::new(1.0, theme::active_tokens().border),
                                 );
                                 ui.horizontal(|ui| {
                                     ui.allocate_ui_with_layout(
@@ -3166,7 +3166,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                     ui.painter().rect_filled(
                                         pb_r,
                                         CornerRadius::same(3),
-                                        theme::CANVAS_BG,
+                                        theme::active_tokens().canvas_bg,
                                     );
                                     let fill_w = pb_w * dl.percent.clamp(0.0, 1.0);
                                     ui.painter().rect_filled(
@@ -3195,7 +3195,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                             ))
                                             .size(11.5)
                                             .strong()
-                                            .color(theme::CHROME_BG),
+                                            .color(theme::active_tokens().chrome_bg),
                                         )
                                         .fill(theme::ON_DARK)
                                         .corner_radius(CornerRadius::same(6))
@@ -3241,8 +3241,8 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                         .size(11.0)
                                         .color(theme::TEXT),
                                     )
-                                    .fill(theme::CARD_BG)
-                                    .stroke(Stroke::new(1.0, theme::BORDER))
+                                    .fill(theme::active_tokens().well_bg)
+                                    .stroke(Stroke::new(1.0, theme::active_tokens().border))
                                     .corner_radius(CornerRadius::same(6))
                                     .min_size(vec2(inspector_w - 28.0, 26.0)),
                                 );
@@ -3286,11 +3286,11 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
             sw: 10,
             se: 10,
         },
-        theme::CHROME_BG,
+        theme::active_tokens().chrome_bg,
     );
     ui.painter().line_segment(
         [bottom_bar_rect.left_top(), bottom_bar_rect.right_top()],
-        Stroke::new(1.0, theme::BORDER),
+        Stroke::new(1.0, theme::active_tokens().border),
     );
 
     let cur_asset = sel_asset.unwrap_or(&SOUND_ASSETS[0]);
@@ -3333,12 +3333,12 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                     let (play_bg, play_fg) = if ui_st.is_playing {
                         (theme::ALLOY_BLUE, theme::ON_DARK)
                     } else {
-                        (theme::CARD_BG, theme::ON_DARK)
+                        (theme::active_tokens().well_bg, theme::ON_DARK)
                     };
                     let play_btn = ui.add(
                         egui::Button::new(egui::RichText::new(play_icon).size(14.0).color(play_fg))
                             .fill(play_bg)
-                            .stroke(Stroke::new(1.0, theme::BORDER))
+                            .stroke(Stroke::new(1.0, theme::active_tokens().border))
                             .corner_radius(CornerRadius::same(6))
                             .min_size(vec2(30.0, 30.0)),
                     );
@@ -3374,8 +3374,8 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                 .size(13.0)
                                 .color(theme::ON_DARK),
                         )
-                        .fill(theme::CARD_BG)
-                        .stroke(Stroke::new(1.0, theme::BORDER))
+                        .fill(theme::active_tokens().well_bg)
+                        .stroke(Stroke::new(1.0, theme::active_tokens().border))
                         .corner_radius(CornerRadius::same(6))
                         .min_size(vec2(30.0, 30.0)),
                     );
@@ -3397,8 +3397,8 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                     theme::TEXT_MUTED
                                 }),
                         )
-                        .fill(theme::CARD_BG)
-                        .stroke(Stroke::new(1.0, theme::BORDER))
+                        .fill(theme::active_tokens().well_bg)
+                        .stroke(Stroke::new(1.0, theme::active_tokens().border))
                         .corner_radius(CornerRadius::same(6))
                         .min_size(vec2(30.0, 30.0)),
                     );
@@ -3433,11 +3433,11 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
 
                     let (time_rect, _) = ui.allocate_exact_size(vec2(92.0, 30.0), Sense::hover());
                     ui.painter()
-                        .rect_filled(time_rect, CornerRadius::same(6), theme::CANVAS_BG);
+                        .rect_filled(time_rect, CornerRadius::same(6), theme::active_tokens().canvas_bg);
                     ui.painter().rect_stroke(
                         time_rect,
                         CornerRadius::same(6),
-                        Stroke::new(1.0, theme::BORDER),
+                        Stroke::new(1.0, theme::active_tokens().border),
                         StrokeKind::Inside,
                     );
                     ui.painter().text(
@@ -3456,8 +3456,8 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
                                 .size(10.5)
                                 .color(theme::MIDI_IN_ARROW),
                         )
-                        .fill(theme::CARD_BG)
-                        .stroke(Stroke::new(1.0, theme::BORDER))
+                        .fill(theme::active_tokens().well_bg)
+                        .stroke(Stroke::new(1.0, theme::active_tokens().border))
                         .corner_radius(CornerRadius::same(6))
                         .min_size(vec2(54.0, 30.0)),
                     );
@@ -3576,7 +3576,7 @@ fn render_sound_library_body(ui: &mut egui::Ui, s: &mut UiState, close: &mut boo
     ui.painter().rect_stroke(
         win_rect,
         CornerRadius::same(10),
-        Stroke::new(1.0, theme::BORDER),
+        Stroke::new(1.0, theme::active_tokens().border),
         StrokeKind::Inside,
     );
 

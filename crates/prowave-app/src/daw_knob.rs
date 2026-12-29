@@ -77,7 +77,7 @@ pub(crate) fn draw_curve(
         let level = ((inner.bottom() - pt.y) / inner.height()).clamp(0.0, 1.0);
         points[column as usize] = (lo + level * (hi - lo)).round() as i16;
     }
-    g.rect_filled(rect, 4.0, theme::CANVAS_BG);
+    g.rect_filled(rect, 4.0, theme::active_tokens().canvas_bg);
     g.hline(inner.x_range(), y(neutral), theme::BORDER_STROKE);
     for (i, &value) in points.iter().enumerate() {
         let center = pos2(x(i), y(value));
@@ -595,7 +595,7 @@ fn paint_daw_knob(
 
     match finish {
         DawKnobFinish::StudioMatte => {
-            g.circle_filled(c, cap_r, crate::theme::CARD_BG);
+            g.circle_filled(c, cap_r, crate::theme::active_tokens().well_bg);
             g.circle_stroke(c, cap_r, Stroke::new(1.0, rim_stroke));
             g.line_segment(
                 [c + dir * (cap_r * 0.28), c + dir * (cap_r - 2.0)],

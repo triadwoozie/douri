@@ -163,7 +163,7 @@ pub(crate) fn flex_panel(ui: &mut egui::Ui, p: &mut Project, s: &mut UiState) {
     if let Some((track, region)) = composition(ui.ctx()).and_then(|c| c.flex) {
         egui::Panel::top("website-flex")
             .exact_size(270.0)
-            .frame(egui::Frame::new().fill(theme::CHROME_BG))
+            .frame(egui::Frame::new().fill(theme::active_tokens().chrome_bg))
             .show(ui, |ui| {
                 s.pitch_ed.region = Some((track, region));
                 crate::pitch_editor::show(ui, p, s);

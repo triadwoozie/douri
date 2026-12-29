@@ -196,7 +196,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
         ))
         .frame(
             egui::Frame::new()
-                .fill(theme::CHROME_BG)
+                .fill(theme::active_tokens().chrome_bg)
                 .corner_radius(CornerRadius::same(2))
                 .stroke(theme::BORDER_STROKE)
                 .shadow(egui::Shadow::NONE)
@@ -256,14 +256,14 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
                         // Background and hover stroke
                         let is_hovered = card_resp.hovered();
                         let bg_color = if is_hovered {
-                            theme::CARD_HOVER
+                            theme::active_tokens().card_hover
                         } else {
-                            theme::CARD_BG
+                            theme::active_tokens().well_bg
                         };
                         let border_color = if is_hovered {
-                            theme::BORDER
+                            theme::active_tokens().border
                         } else {
-                            theme::BORDER
+                            theme::active_tokens().border
                         };
                         painter.rect(
                             rect,
@@ -332,9 +332,9 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
                                 Sense::click(),
                             );
                             let pill_bg = if pill_resp.hovered() {
-                                theme::CARD_HOVER
+                                theme::active_tokens().card_hover
                             } else {
-                                theme::CHROME_BG
+                                theme::active_tokens().chrome_bg
                             };
                             painter.rect(
                                 pill_rect,
@@ -425,9 +425,9 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
                             Sense::click(),
                         );
                         let dots_bg = if dots_resp.hovered() {
-                            theme::CARD_HOVER
+                            theme::active_tokens().card_hover
                         } else {
-                            theme::CHROME_BG
+                            theme::active_tokens().chrome_bg
                         };
                         painter.circle_filled(dots_r.center(), 11.0, dots_bg);
                         painter.circle_stroke(dots_r.center(), 11.0, theme::BORDER_STROKE);
@@ -454,7 +454,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
             if s.new_track.details_open {
                 ui.add_space(2.0);
                 egui::Frame::new()
-                    .fill(theme::CHROME_BG)
+                    .fill(theme::active_tokens().chrome_bg)
                     .corner_radius(8.0)
                     .stroke(theme::BORDER_STROKE)
                     .inner_margin(10.0)
@@ -695,7 +695,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
                     painter.rect(
                         count_rect,
                         4.0,
-                        theme::CARD_BG,
+                        theme::active_tokens().well_bg,
                         theme::BORDER_STROKE,
                         StrokeKind::Inside,
                     );
@@ -718,14 +718,14 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
             let b_painter = ui.painter();
 
             let b_bg = if b_resp.hovered() {
-                theme::CARD_HOVER
+                theme::active_tokens().card_hover
             } else {
-                theme::CARD_BG
+                theme::active_tokens().well_bg
             };
             let b_border = if b_resp.hovered() {
-                theme::BORDER
+                theme::active_tokens().border
             } else {
-                theme::BORDER
+                theme::active_tokens().border
             };
             b_painter.rect(
                 b_rect,
@@ -737,7 +737,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
 
             // Folder badge
             let folder_center = pos2(b_rect.left() + 24.0, b_rect.center().y);
-            b_painter.circle_filled(folder_center, 13.0, theme::CARD_HOVER);
+            b_painter.circle_filled(folder_center, 13.0, theme::active_tokens().card_hover);
             b_painter.text(
                 folder_center,
                 Align2::CENTER_CENTER,

@@ -519,7 +519,7 @@ fn target(p: &Project, s: &UiState) -> Option<(usize, usize)> {
 
 pub(crate) fn dock(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     let tabs = egui::Frame::new()
-        .fill(theme::CHROME_BG)
+        .fill(theme::active_tokens().chrome_bg)
         .inner_margin(egui::Margin::symmetric(8, 3));
     tabs.show(ui, |ui| {
         ui.horizontal(|ui| {

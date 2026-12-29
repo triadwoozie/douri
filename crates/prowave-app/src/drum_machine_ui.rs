@@ -235,7 +235,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
     .resizable(false)
     .frame(
         egui::Frame::NONE
-            .fill(theme::CHROME_BG)
+            .fill(theme::active_tokens().chrome_bg)
             .stroke(theme::BORDER_STROKE)
             .corner_radius(CornerRadius::same(8)),
     )
@@ -270,7 +270,7 @@ fn release(s: &mut UiState) {
 /// The kit bar above the grid: the kit's name and icon, and the Kit Controls button.
 fn kit_bar(ui: &mut Ui, kit: &mut DrumsUse, s: &mut UiState) {
     egui::Frame::NONE
-        .fill(theme::SUB_TOOLBAR_BG)
+        .fill(theme::active_tokens().menu_bar_bg)
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -292,7 +292,7 @@ fn kit_bar(ui: &mut Ui, kit: &mut DrumsUse, s: &mut UiState) {
                     if ui
                         .add(
                             egui::Button::new(tr("Kit Controls"))
-                                .fill(theme::CARD_BG)
+                                .fill(theme::active_tokens().well_bg)
                                 .stroke(theme::BORDER_STROKE),
                         )
                         .clicked()
@@ -303,7 +303,7 @@ fn kit_bar(ui: &mut Ui, kit: &mut DrumsUse, s: &mut UiState) {
                     if ui
                         .add(
                             egui::Button::new(tr("Reset Kit"))
-                                .fill(theme::CARD_BG)
+                                .fill(theme::active_tokens().well_bg)
                                 .stroke(theme::BORDER_STROKE),
                         )
                         .clicked()
@@ -405,9 +405,9 @@ fn draw_pad(
         rect,
         6.0,
         if down {
-            theme::CARD_HOVER
+            theme::active_tokens().card_hover
         } else {
-            theme::CARD_BG
+            theme::active_tokens().well_bg
         },
     );
     if level > 0.005 && !silent {
@@ -479,7 +479,7 @@ fn draw_pad(
             if on {
                 hot.gamma_multiply(0.7)
             } else {
-                theme::CANVAS_BG
+                theme::active_tokens().canvas_bg
             },
         );
         g.rect_stroke(
@@ -531,7 +531,7 @@ fn drum_icon(g: &egui::Painter, rect: Rect, color: Color32) {
 /// The pad controls bar: page dots, the page arrows and the three pane buttons.
 fn pad_bar(ui: &mut Ui, s: &mut UiState) {
     egui::Frame::NONE
-        .fill(theme::SUB_TOOLBAR_BG)
+        .fill(theme::active_tokens().menu_bar_bg)
         .inner_margin(egui::Margin::symmetric(10, 4))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -567,9 +567,9 @@ fn pad_bar(ui: &mut Ui, s: &mut UiState) {
                             .add(
                                 egui::Button::new(tr(label))
                                     .fill(if active {
-                                        theme::CARD_HOVER
+                                        theme::active_tokens().card_hover
                                     } else {
-                                        theme::CARD_BG
+                                        theme::active_tokens().well_bg
                                     })
                                     .stroke(if active {
                                         Stroke::new(1.0, theme::TEXT_MUTED)
@@ -618,7 +618,7 @@ fn pad_bar(ui: &mut Ui, s: &mut UiState) {
 /// The pane under the pads: Quick Sampler pages for the selected pad, or its pad controls.
 fn detail_pane(ui: &mut Ui, kit: &mut DrumsUse, s: &mut UiState) -> Option<PathBuf> {
     egui::Frame::NONE
-        .fill(theme::CANVAS_BG)
+        .fill(theme::active_tokens().canvas_bg)
         .stroke(theme::BORDER_STROKE)
         .corner_radius(6)
         .inner_margin(egui::Margin::same(10))
@@ -650,9 +650,9 @@ fn q_sampler_main(ui: &mut Ui, kit: &mut DrumsUse, s: &mut UiState) -> Option<Pa
                 r,
                 CornerRadius::same(2),
                 if active {
-                    theme::CARD_HOVER
+                    theme::active_tokens().card_hover
                 } else {
-                    theme::CARD_BG
+                    theme::active_tokens().well_bg
                 },
             );
             ui.painter().rect_stroke(
@@ -718,7 +718,7 @@ fn q_sampler_main(ui: &mut Ui, kit: &mut DrumsUse, s: &mut UiState) -> Option<Pa
     // The wave: a sample pad draws its loaded sample, a synthesized pad its drum's shape.
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 110.0), Sense::hover());
     let g = ui.painter_at(rect);
-    g.rect_filled(rect, 3.0, theme::CHROME_BG);
+    g.rect_filled(rect, 3.0, theme::active_tokens().chrome_bg);
     g.rect_stroke(rect, 3.0, theme::BORDER_STROKE, StrokeKind::Inside);
     let wave = Rect::from_min_max(
         pos2(rect.left() + 6.0, rect.top() + 14.0),
@@ -1193,7 +1193,7 @@ mod tests {
             760.0,
             900.0,
             1.5,
-            theme::CHROME_BG,
+            theme::active_tokens().chrome_bg,
             |ui| show(ui.ctx(), &mut p, &mut s),
             &out,
         )

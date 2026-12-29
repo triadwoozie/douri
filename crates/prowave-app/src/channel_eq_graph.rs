@@ -39,8 +39,8 @@ impl Analyzer {
 pub(crate) fn analyzer_toggle(ui: &mut Ui, analyzer: &mut Analyzer) -> bool {
     let mut changed = false;
     egui::Frame::NONE
-        .fill(theme::CANVAS_BG)
-        .stroke(Stroke::new(1.0, theme::BORDER))
+        .fill(theme::active_tokens().canvas_bg)
+        .stroke(Stroke::new(1.0, theme::active_tokens().border))
         .corner_radius(CornerRadius::same(4))
         .inner_margin(2.0)
         .show(ui, |ui| {
@@ -56,7 +56,7 @@ pub(crate) fn analyzer_toggle(ui: &mut Ui, analyzer: &mut Analyzer) -> bool {
                     let fill = if selected {
                         theme::ACCENT_TINT
                     } else {
-                        theme::CANVAS_BG
+                        theme::active_tokens().canvas_bg
                     };
                     let btn = egui::Button::new(
                         egui::RichText::new(mode.label()).small().color(text_col),

@@ -202,7 +202,7 @@ fn tab(ui: &Ui, label: &str, rect: Rect, selected: bool) -> bool {
             if selected {
                 theme::accent()
             } else {
-                theme::CARD_HOVER
+                theme::active_tokens().card_hover
             },
         );
     }
@@ -322,7 +322,7 @@ fn inspector(
                 theme::ACCENT_EMERALD
             };
             let badge = egui::Frame::new()
-                .fill(theme::CHROME_BG)
+                .fill(theme::active_tokens().chrome_bg)
                 .stroke(Stroke::new(1.0, badge_color))
                 .corner_radius(4)
                 .inner_margin(egui::Margin::symmetric(6, 1))
@@ -523,7 +523,7 @@ fn toolbar(
         .bank(active_bank)
         .map_or_else(|| tr("No Voicebank"), |bank| bank.name.as_str());
     egui::Frame::new()
-        .fill(theme::SUB_TOOLBAR_BG)
+        .fill(theme::active_tokens().menu_bar_bg)
         .inner_margin(egui::Margin::symmetric(8, 4))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -598,7 +598,7 @@ fn toolbar(
                             if dock.tool == tool {
                                 theme::accent()
                             } else {
-                                theme::CARD_HOVER
+                                theme::active_tokens().card_hover
                             },
                         );
                     }
@@ -627,7 +627,7 @@ fn toolbar(
                         if dock.linked {
                             theme::accent()
                         } else {
-                            theme::CARD_HOVER
+                            theme::active_tokens().card_hover
                         },
                     );
                 }
@@ -732,7 +732,7 @@ fn note_property(ui: &mut Ui, label: &str, width: f32, control: Option<impl egui
     ui.painter().vline(
         rect.right(),
         rect.y_range(),
-        Stroke::new(1.0, theme::GRID_LINE),
+        Stroke::new(1.0, theme::active_tokens().grid_line),
     );
     changed
 }
@@ -790,7 +790,7 @@ fn note_strip(
     let mut cons_changed = false;
     let mut tune_changed = false;
     egui::Frame::new()
-        .fill(theme::CARD_BG)
+        .fill(theme::active_tokens().well_bg)
         .inner_margin(egui::Margin::symmetric(8, 5))
         .show(ui, |ui| {
             let text_width = ((ui.available_width() - 602.0) * 0.5).clamp(64.0, 128.0);
@@ -1257,7 +1257,7 @@ fn inline_text(ui: &mut Ui, grid: &Grid<'_>, dock: &mut AriaDock, region: &mut R
     let mut child = ui.new_child(egui::UiBuilder::new().id_salt("inline_aria").max_rect(area));
     child.set_clip_rect(ui.clip_rect().intersect(grid.rect));
     egui::Frame::new()
-        .fill(theme::CHROME_BG)
+        .fill(theme::active_tokens().chrome_bg)
         .stroke(theme::BORDER_STROKE)
         .corner_radius(4)
         .inner_margin(5)
@@ -1369,7 +1369,7 @@ fn paint_ghost_track(
     };
     let g = ui.painter_at(grid.rect);
     let fill = theme::TEXT_MUTED.gamma_multiply(0.14);
-    let stroke = Stroke::new(1.0, theme::BORDER);
+    let stroke = Stroke::new(1.0, theme::active_tokens().border);
     for region in &track.regions {
         let reg_start = p.region_start_beats(region) as f32;
         for &note in &region.notes {
@@ -1413,11 +1413,11 @@ fn paint_notes(
         let selected = dock.selected.contains(&i);
         let is_focused = dock.focus == Some(i);
         let fill = if note.mute {
-            theme::CARD_BG
+            theme::active_tokens().well_bg
         } else if selected {
-            theme::accent().lerp_to_gamma(theme::CANVAS_BG, 0.26)
+            theme::accent().lerp_to_gamma(theme::active_tokens().canvas_bg, 0.26)
         } else {
-            theme::ACCENT_VIOLET.lerp_to_gamma(theme::CANVAS_BG, 0.42)
+            theme::ACCENT_VIOLET.lerp_to_gamma(theme::active_tokens().canvas_bg, 0.42)
         };
         g.rect_filled(rect, 3, fill);
         if selected {
@@ -1672,7 +1672,7 @@ fn expression_lane(
     region: &mut Region,
 ) -> bool {
     let g = ui.painter_at(rect);
-    g.rect_filled(rect, 0, theme::CHROME_BG);
+    g.rect_filled(rect, 0, theme::active_tokens().chrome_bg);
     let (min, max) = dock.parameter.range();
     let y = |value: f32| rect.bottom() - ((value - min) / (max - min)) * rect.height();
     let response = ui.interact(
@@ -1728,7 +1728,7 @@ fn expression_lane(
     g.hline(
         rect.x_range(),
         y(dock.parameter.default_value()),
-        Stroke::new(1.0, theme::GRID_LINE),
+        Stroke::new(1.0, theme::active_tokens().grid_line),
     );
     let Some(part) = &region.aria else {
         return changed;
@@ -1796,10 +1796,10 @@ fn paint_grid(
     let g = ui.painter_at(grid.rect);
     let k = ui.painter_at(keys);
     let r = ui.painter_at(ruler);
-    let hairline = Stroke::new(1.0, theme::GRID_LINE);
-    g.rect_filled(grid.rect, 0, theme::CANVAS_BG);
-    k.rect_filled(keys, 0, theme::CHROME_BG);
-    r.rect_filled(ruler, 0, theme::CARD_BG);
+    let hairline = Stroke::new(1.0, theme::active_tokens().grid_line);
+    g.rect_filled(grid.rect, 0, theme::active_tokens().canvas_bg);
+    k.rect_filled(keys, 0, theme::active_tokens().chrome_bg);
+    r.rect_filled(ruler, 0, theme::active_tokens().well_bg);
     for pitch in 0..=127 {
         let y = grid.y(pitch as f32);
         if y < grid.rect.top() - grid.key_h || y > grid.rect.bottom() + grid.key_h {
@@ -1813,7 +1813,7 @@ fn paint_grid(
             g.rect_filled(
                 Rect::from_x_y_ranges(grid.rect.x_range(), top..=bottom),
                 0,
-                theme::CHROME_BG,
+                theme::active_tokens().chrome_bg,
             );
         }
         g.hline(grid.rect.x_range(), bottom, hairline);
@@ -1828,7 +1828,7 @@ fn paint_grid(
             if is_focused {
                 theme::accent()
             } else if black {
-                theme::CARD_BG
+                theme::active_tokens().well_bg
             } else {
                 theme::BONE2
             },
@@ -2214,13 +2214,13 @@ fn canvas(ui: &mut Ui, p: &mut Project, s: &mut UiState, target: Target, length:
         pos2(area.right(), lane.top()),
     );
     ui.painter_at(header)
-        .rect_filled(header, 0, theme::SUB_TOOLBAR_BG);
+        .rect_filled(header, 0, theme::active_tokens().menu_bar_bg);
     let lane_keys = Rect::from_min_max(
         pos2(keys.left(), grid_bottom),
         pos2(keys.right(), lane.bottom()),
     );
     let lane_chrome = ui.painter_at(lane_keys);
-    lane_chrome.rect_filled(lane_keys, 0, theme::CHROME_BG);
+    lane_chrome.rect_filled(lane_keys, 0, theme::active_tokens().chrome_bg);
     lane_chrome.vline(
         lane_keys.right() - 1.0,
         lane_keys.y_range(),
@@ -2231,7 +2231,7 @@ fn canvas(ui: &mut Ui, p: &mut Project, s: &mut UiState, target: Target, length:
         pos2(keys.right() - 1.0, lane.top()),
     );
     ui.painter_at(param_box)
-        .rect_filled(param_box, 0, theme::SUB_TOOLBAR_BG);
+        .rect_filled(param_box, 0, theme::active_tokens().menu_bar_bg);
     let mut param_ui = ui.new_child(
         egui::UiBuilder::new()
             .id_salt("expression_param_box")
@@ -2334,7 +2334,7 @@ fn canvas(ui: &mut Ui, p: &mut Project, s: &mut UiState, target: Target, length:
 pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     let area = ui.available_rect_before_wrap();
     let (tab_bar, _) = ui.allocate_exact_size(vec2(area.width(), TAB_HEIGHT), Sense::hover());
-    ui.painter().rect_filled(tab_bar, 0, theme::CHROME_BG);
+    ui.painter().rect_filled(tab_bar, 0, theme::active_tokens().chrome_bg);
     for (i, (label, rect)) in tab_rects(ui, tab_bar).into_iter().enumerate() {
         if tab(ui, label, rect, i == 2) && i != 2 {
             s.score_tab = i == 1;
@@ -2469,7 +2469,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
             .fixed_pos(body.min + vec2(60.0, 44.0))
             .show(ui.ctx(), |ui| {
                 egui::Frame::new()
-                    .fill(theme::CARD_BG)
+                    .fill(theme::active_tokens().well_bg)
                     .stroke(theme::BORDER_STROKE)
                     .corner_radius(8)
                     .inner_margin(egui::Margin::same(10))

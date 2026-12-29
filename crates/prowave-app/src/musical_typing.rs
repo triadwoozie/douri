@@ -1105,7 +1105,7 @@ fn draw_pads(ui: &mut Ui, typing: &mut MusicalTyping) {
         let fill = if lit || resp.is_pointer_button_down_on() {
             crate::theme::accent()
         } else {
-            crate::theme::CARD_BG
+            crate::theme::active_tokens().well_bg
         };
         let fill = if in_range {
             fill
@@ -1116,7 +1116,7 @@ fn draw_pads(ui: &mut Ui, typing: &mut MusicalTyping) {
         g.rect_stroke(
             rect,
             6.0,
-            Stroke::new(1.0, crate::theme::BORDER),
+            Stroke::new(1.0, crate::theme::active_tokens().border),
             StrokeKind::Inside,
         );
         let text = if in_range {

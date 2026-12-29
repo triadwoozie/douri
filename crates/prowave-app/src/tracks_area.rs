@@ -842,7 +842,7 @@ fn icon_button(
         g.rect_stroke(
             rect,
             5.0,
-            Stroke::new(1.0, crate::theme::TOP_DIVIDER),
+            Stroke::new(1.0, crate::theme::active_tokens().divider),
             StrokeKind::Inside,
         );
         if resp.hovered() {
@@ -866,7 +866,7 @@ fn mini_slider(ui: &Ui, g: &Painter, rect: Rect, key: &str, value: f32) -> f32 {
     }
     let cy = rect.center().y;
     let trough = Rect::from_center_size(pos2(rect.center().x, cy), vec2(rect.width(), 4.0));
-    g.rect_filled(trough, 2.0, crate::theme::CANVAS_BG);
+    g.rect_filled(trough, 2.0, crate::theme::active_tokens().canvas_bg);
     g.rect_stroke(
         trough,
         2.0,
@@ -892,7 +892,7 @@ fn mini_slider(ui: &Ui, g: &Painter, rect: Rect, key: &str, value: f32) -> f32 {
 
 fn header_button_bg(selected_row: bool) -> Color32 {
     if selected_row {
-        crate::theme::CARD_HOVER
+        crate::theme::active_tokens().card_hover
     } else {
         Color32::from_rgb(0x1e, 0x1e, 0x21)
     }
@@ -941,7 +941,7 @@ fn header_button(
         g.rect_stroke(
             rect,
             pill_r,
-            Stroke::new(1.0, crate::theme::BORDER),
+            Stroke::new(1.0, crate::theme::active_tokens().border),
             egui::StrokeKind::Inside,
         );
     }
@@ -1097,10 +1097,10 @@ fn shortcut(_ui: &Ui, mods: Modifiers, key: Key) -> String {
 
 fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect, lanes_w: f32) {
     let g = ui.painter_at(bar);
-    g.rect_filled(bar, 0.0, TOOLBAR_BG);
+    g.rect_filled(bar, 0.0, theme::active_tokens().menu_bar_bg);
     g.line_segment(
         [bar.left_bottom(), bar.right_bottom()],
-        Stroke::new(1.0, crate::theme::TOP_DIVIDER),
+        Stroke::new(1.0, crate::theme::active_tokens().divider),
     );
     let cy = bar.center().y;
     let (can_undo, can_redo) = (s.can_undo, s.can_redo);
@@ -1486,11 +1486,11 @@ fn tool_menus(ui: &Ui, g: &Painter, v: &mut TracksView, rx: f32, cy: f32) {
             vec2(40.0, 20.0),
         );
         let resp = ui.interact(r, id(*key), Sense::click());
-        g.rect_filled(r, 5.0, crate::theme::CARD_BG);
+        g.rect_filled(r, 5.0, crate::theme::active_tokens().well_bg);
         g.rect_stroke(
             r,
             5.0,
-            Stroke::new(1.0, crate::theme::TOP_DIVIDER),
+            Stroke::new(1.0, crate::theme::active_tokens().divider),
             StrokeKind::Inside,
         );
         if resp.hovered() {
@@ -3109,11 +3109,11 @@ fn volume_slider(
             crate::automation::released(t, target, clock.0, clock.1);
         }
     }
-    g.rect_filled(sl, SLIDER_H / 2.0, crate::theme::CANVAS_BG);
+    g.rect_filled(sl, SLIDER_H / 2.0, crate::theme::active_tokens().canvas_bg);
     g.rect_stroke(
         sl,
         SLIDER_H / 2.0,
-        Stroke::new(1.0, crate::theme::BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
         egui::StrokeKind::Inside,
     );
     // Level meter inside the pill, as in Logic: two thin bars (L over R) that follow the
@@ -3298,10 +3298,10 @@ fn header(
         !p.header_hidden.contains(&HeaderPart::Volume),
         !p.header_hidden.contains(&HeaderPart::Pan),
     );
-    g.rect_filled(hdr, 0.0, if selected { HEADER_SEL } else { HEADER_BG });
+    g.rect_filled(hdr, 0.0, if selected { theme::active_tokens().card_hover } else { theme::active_tokens().well_bg });
     g.line_segment(
         [hdr.left_bottom(), hdr.right_bottom()],
-        Stroke::new(1.0, crate::theme::BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
     );
     // 4px flush left vertical track color bar
     let color_bar = Rect::from_min_size(hdr.min, vec2(4.0, hdr.height()));
@@ -3356,11 +3356,11 @@ fn header(
         vec2(badge_size, badge_size),
     );
     if show_icon {
-        g.rect_filled(badge_r, 5.0, crate::theme::CHROME_BG);
+        g.rect_filled(badge_r, 5.0, crate::theme::active_tokens().chrome_bg);
         g.rect_stroke(
             badge_r,
             5.0,
-            Stroke::new(1.0, crate::theme::BORDER),
+            Stroke::new(1.0, crate::theme::active_tokens().border),
             egui::StrokeKind::Inside,
         );
         draw_icon_tinted(
@@ -3546,7 +3546,7 @@ fn master_strip(
     quality: crate::liquid_glass::GlassQuality,
 ) {
     let g = ui.painter_at(rect);
-    g.rect_filled(rect, 0.0, HEADER_BG);
+    g.rect_filled(rect, 0.0, theme::active_tokens().well_bg);
     g.line_segment(
         [rect.left_top(), rect.right_top()],
         Stroke::new(1.0, Color32::from_gray(0x2a)),
@@ -3745,7 +3745,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
 
     // ---- lanes background + grid
     let g = ui.painter_at(lanes);
-    g.rect_filled(lanes, 0.0, LANE_BG);
+    g.rect_filled(lanes, 0.0, theme::active_tokens().canvas_bg);
     let measure = |text: &str, size: f32| {
         g.layout_no_wrap(text.to_owned(), FontId::proportional(size), TEXT)
             .size()
@@ -3816,10 +3816,10 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
             g.vline(x, tracks_end_y..=lanes.bottom(), dim);
         }
     };
-    let hairline = Stroke::new(1.0, theme::GRID_LINE.gamma_multiply(0.8));
-    let hairline_dim = Stroke::new(1.0, theme::GRID_LINE.gamma_multiply(0.28));
-    let bar_stroke = Stroke::new(1.0, theme::BORDER.gamma_multiply(0.85));
-    let bar_stroke_dim = Stroke::new(1.0, theme::BORDER.gamma_multiply(0.30));
+    let hairline = Stroke::new(1.0, theme::active_tokens().grid_line.gamma_multiply(0.8));
+    let hairline_dim = Stroke::new(1.0, theme::active_tokens().grid_line.gamma_multiply(0.28));
+    let bar_stroke = Stroke::new(1.0, theme::active_tokens().border.gamma_multiply(0.85));
+    let bar_stroke_dim = Stroke::new(1.0, theme::active_tokens().border.gamma_multiply(0.30));
     for bar in &bars.grid_bars {
         let (main, dim) = if bars.is_ruler_bar(bar.bar0) {
             (bar_stroke, bar_stroke_dim)
@@ -3833,8 +3833,8 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
             }
         }
     }
-    let div_main = Stroke::new(1.0, theme::GRID_LINE.gamma_multiply(0.55));
-    let div_dim = Stroke::new(1.0, theme::GRID_LINE.gamma_multiply(0.18));
+    let div_main = Stroke::new(1.0, theme::active_tokens().grid_line.gamma_multiply(0.55));
+    let div_dim = Stroke::new(1.0, theme::active_tokens().grid_line.gamma_multiply(0.18));
     for mark in marks.iter().filter(|m| m.level == MarkLevel::Division) {
         draw_vline_split(x_of(mark.beat), div_main, div_dim);
     }
@@ -4861,7 +4861,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
             v.live_loops_split = (v.live_loops_split + s_resp.drag_delta().x).max(150.0);
         }
         let gp = ui.painter_at(split_r);
-        gp.rect_filled(split_r, 0.0, crate::theme::CHROME_BG);
+        gp.rect_filled(split_r, 0.0, crate::theme::active_tokens().chrome_bg);
         gp.line_segment(
             [
                 pos2(split_r.center().x, split_r.top()),
@@ -5016,10 +5016,10 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
 
     // ---- corner above the headers: "+" (new track), duplicate track, global tracks
     let gc = ui.painter_at(corner);
-    gc.rect_filled(corner, 0.0, crate::theme::CARD_BG);
+    gc.rect_filled(corner, 0.0, crate::theme::active_tokens().well_bg);
     gc.line_segment(
         [corner.left_bottom(), corner.right_bottom()],
-        Stroke::new(1.0, crate::theme::BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
     );
     let plus = Rect::from_center_size(
         pos2(corner.left() + 18.0, corner.center().y),
@@ -5030,7 +5030,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
         plus,
         4.0,
         if pr.hovered() {
-            crate::theme::CARD_HOVER
+            crate::theme::active_tokens().card_hover
         } else {
             BTN_BG
         },
@@ -5045,7 +5045,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
     );
     let dr = ui.interact(dup, id(("icon", "dup")), Sense::click());
     let dup_bg = if dr.hovered() {
-        crate::theme::CARD_HOVER
+        crate::theme::active_tokens().card_hover
     } else {
         BTN_BG
     };
@@ -5077,7 +5077,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
 
     // ---- ruler
     let gr = ui.painter_at(ruler);
-    gr.rect_filled(ruler, 0.0, RULER_BG);
+    gr.rect_filled(ruler, 0.0, theme::active_tokens().chrome_bg);
     gr.line_segment(
         [ruler.left_bottom(), ruler.right_bottom()],
         Stroke::new(1.0, Color32::from_gray(0x24)),
@@ -5093,10 +5093,10 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
             pos2(x_of(end).min(ruler.right()), ruler.bottom()),
         );
         if band.width() > 0.0 {
-            gr.rect_filled(band, 0.0, RULER_SELECTION);
+            gr.rect_filled(band, 0.0, theme::active_tokens().card_hover);
             gr.line_segment(
                 [band.left_bottom(), band.right_bottom()],
-                Stroke::new(1.0, RULER_SELECTION_EDGE),
+                Stroke::new(1.0, theme::active_tokens().border),
             );
         }
     }
@@ -5999,7 +5999,7 @@ mod waveform_scale_tests {
             720.0,
             260.0,
             1.0,
-            crate::theme::CANVAS_BG,
+            crate::theme::active_tokens().canvas_bg,
             |ui| super::show(ui, &mut p, &mut s, &crate::mixer::Meters::default()),
             &out,
         )
@@ -6119,7 +6119,7 @@ mod truncation_tests {
             1400.0,
             300.0,
             1.0,
-            crate::theme::CANVAS_BG,
+            crate::theme::active_tokens().canvas_bg,
             |ui| show(ui, &mut p, &mut s, &meters),
             &out,
         )

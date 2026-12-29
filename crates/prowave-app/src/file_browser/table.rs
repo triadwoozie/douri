@@ -127,12 +127,12 @@ pub(super) fn list(
             ui.set_width(width);
             ui.spacing_mut().item_spacing.y = 0.0;
             let (header, _) = ui.allocate_exact_size(vec2(width, HEADER_H), Sense::hover());
-            ui.painter().rect_filled(header, 0.0, theme::SUB_TOOLBAR_BG);
+            ui.painter().rect_filled(header, 0.0, theme::active_tokens().menu_bar_bg);
             let body = Rect::from_min_size(
                 header.left_bottom(),
                 vec2(width, (height - HEADER_H).max(0.0)),
             );
-            ui.painter().rect_filled(body, 0.0, theme::CANVAS_BG);
+            ui.painter().rect_filled(body, 0.0, theme::active_tokens().canvas_bg);
 
             for (i, (cell, &col)) in cells(header, &widths).zip(columns).enumerate() {
                 let label = column_label(col);
@@ -146,7 +146,7 @@ pub(super) fn list(
                     egui::WidgetInfo::selected(egui::Role::Button, true, active, label)
                 });
                 if button.hovered() {
-                    ui.painter().rect_filled(cell, 0.0, theme::CARD_HOVER);
+                    ui.painter().rect_filled(cell, 0.0, theme::active_tokens().card_hover);
                 }
                 let mut label_rect = cell.shrink2(vec2(7.0, 0.0));
                 if active {
@@ -254,7 +254,7 @@ pub(super) fn columns(
                     let Some(path) = path else { continue };
                     let next = panes.get(i + 1).and_then(|(path, _)| path.as_deref());
                     let frame = Rect::from_min_size(ui.next_widget_position(), vec2(width, height));
-                    ui.painter().rect_filled(frame, 0.0, theme::CANVAS_BG);
+                    ui.painter().rect_filled(frame, 0.0, theme::active_tokens().canvas_bg);
                     let response = ui
                         .push_id(path, |ui| {
                             ui.allocate_ui_with_layout(
@@ -264,7 +264,7 @@ pub(super) fn columns(
                                     ui.set_width(width);
                                     let (head, _) = ui
                                         .allocate_exact_size(vec2(width, HEADER_H), Sense::hover());
-                                    ui.painter().rect_filled(head, 0.0, theme::SUB_TOOLBAR_BG);
+                                    ui.painter().rect_filled(head, 0.0, theme::active_tokens().menu_bar_bg);
                                     ui.painter().hline(
                                         head.x_range(),
                                         head.bottom(),
@@ -422,11 +422,11 @@ fn row_widget(ui: &Ui, rect: Rect, i: usize, row: &Row, selected: bool) -> Respo
     let fill = if selected {
         theme::accent().gamma_multiply(0.28)
     } else if response.hovered() {
-        theme::CARD_HOVER
+        theme::active_tokens().card_hover
     } else if i % 2 == 0 {
-        theme::CANVAS_BG
+        theme::active_tokens().canvas_bg
     } else {
-        theme::CHROME_BG
+        theme::active_tokens().chrome_bg
     };
     let g = ui.painter();
     g.rect_filled(rect, 0.0, fill);
@@ -591,7 +591,7 @@ fn paint_cell(ui: &Ui, rect: Rect, row: &Row, col: Column, loops: bool, selected
     if let Some(text) = text {
         if !text.is_empty() && matches!(col, Column::Bpm | Column::Key | Column::Beats) {
             let chip = rect.shrink2(vec2((rect.width() * 0.13).min(6.0), 4.0));
-            ui.painter().rect_filled(chip, 4.0, theme::CARD_HOVER);
+            ui.painter().rect_filled(chip, 4.0, theme::active_tokens().card_hover);
             draw_text(ui, chip, &text, 11.0, theme::TEXT, Align::Center, false);
             return;
         }
@@ -684,7 +684,7 @@ fn middle_elide(text: &str, max: f32, width: impl Fn(&str) -> f32) -> String {
 pub(super) fn empty(ui: &mut Ui, message: &str) {
     let rect = ui.available_rect_before_wrap();
     let (_, _) = ui.allocate_exact_size(rect.size(), Sense::hover());
-    ui.painter().rect_filled(rect, 0.0, theme::CANVAS_BG);
+    ui.painter().rect_filled(rect, 0.0, theme::active_tokens().canvas_bg);
     let font = FontId::proportional(12.0);
     let job = egui::text::LayoutJob::simple(
         message.to_owned(),

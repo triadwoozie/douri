@@ -51,7 +51,7 @@ impl State {
             .collapsible(false)
             .show(ctx, |ui| {
                 egui::Frame::NONE
-                    .fill(theme::CARD_BG)
+                    .fill(theme::active_tokens().well_bg)
                     .stroke(theme::BORDER_STROKE)
                     .inner_margin(8.0)
                     .corner_radius(4.0)

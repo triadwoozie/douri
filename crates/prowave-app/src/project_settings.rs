@@ -681,7 +681,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut crate::UiState) {
                 .fill(egui::Color32::from_rgb(0x1c, 0x1c, 0x1e))
                 .stroke(egui::Stroke::new(
                     1.0,
-                    crate::theme::BORDER,
+                    crate::theme::active_tokens().border,
                 ))
                 .corner_radius(egui::CornerRadius::same(12))
                 .inner_margin(egui::Margin::ZERO)
@@ -2074,6 +2074,26 @@ fn midi(ui: &mut egui::Ui, p: &mut Project, s: &mut UiState) {
 // 5. Appearance / View Settings
 // ---------------------------------------------------------------------------
 
+fn slugify_theme_name(raw: &str) -> String {
+    let mut out = String::new();
+    let mut prev_sep = false;
+    for ch in raw.trim().chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_lowercase());
+            prev_sep = false;
+        } else if !prev_sep && !out.is_empty() {
+            out.push('_');
+            prev_sep = true;
+        }
+    }
+    let trimmed = out.trim_matches('_').to_owned();
+    if trimmed.is_empty() {
+        "custom_theme".to_owned()
+    } else {
+        trimmed
+    }
+}
+
 fn appearance(ui: &mut egui::Ui, s: &mut UiState, subtab: usize) {
     let split_x = ui.max_rect().left() + 210.0;
     let mut changed = false;
@@ -2149,6 +2169,134 @@ fn appearance(ui: &mut egui::Ui, s: &mut UiState, subtab: usize) {
                         let _ = std::process::Command::new("explorer").arg(&dir).spawn();
                     }
                 }
+            });
+
+            // Live swatch preview bar of the active theme.
+            ui.add_space(6.0);
+            let active_tokens = crate::theme::active_tokens();
+            ui.horizontal(|ui| {
+                ui.add_space((split_x - ui.min_rect().left()).max(0.0));
+                let swatches = [
+                    active_tokens.canvas_bg,
+                    active_tokens.chrome_bg,
+                    active_tokens.panel_fill,
+                    active_tokens.well_bg,
+                    active_tokens.border,
+                    active_tokens.accent_active,
+                    active_tokens.accent_highlight,
+                    active_tokens.text_primary,
+                ];
+                let (bar, _) = ui.allocate_exact_size(egui::vec2(224.0, 14.0), egui::Sense::hover());
+                let sw = bar.width() / swatches.len() as f32;
+                let p = ui.painter();
+                for (i, col) in swatches.iter().enumerate() {
+                    let r = egui::Rect::from_min_size(
+                        egui::pos2(bar.left() + i as f32 * sw, bar.top()),
+                        egui::vec2(sw, bar.height()),
+                    );
+                    p.rect_filled(r, 0.0, *col);
+                }
+                p.rect_stroke(
+                    bar,
+                    3.0,
+                    egui::Stroke::new(1.0, active_tokens.border),
+                    egui::StrokeKind::Inside,
+                );
+            });
+
+            // Interactive live Custom Theme Editor (saves directly to ~/.config/douri/themes/*.toml).
+            let name_id = egui::Id::unique("custom-theme-editor-name");
+            let msg_id = egui::Id::unique("custom-theme-editor-msg");
+            let mut edit_name = ui
+                .ctx()
+                .data_mut(|d| {
+                    d.get_temp_mut_or_insert_with(name_id, || "My Custom Theme".to_owned())
+                        .clone()
+                });
+            let mut status_msg = ui
+                .ctx()
+                .data_mut(|d| d.get_temp_mut_or_insert_with(msg_id, String::new).clone());
+
+            ui.add_space(6.0);
+            egui::CollapsingHeader::new(tr("Customize Theme"))
+                .id_salt("appearance_custom_theme_editor")
+                .default_open(false)
+                .show(ui, |ui| {
+                    let mut edited = active_tokens;
+                    let mut touched = false;
+                    egui::Grid::new("custom_theme_color_grid")
+                        .num_columns(4)
+                        .spacing([14.0, 6.0])
+                        .show(ui, |ui| {
+                            let mut row = |ui: &mut egui::Ui,
+                                           l1: &str,
+                                           c1: &mut egui::Color32,
+                                           l2: &str,
+                                           c2: &mut egui::Color32| {
+                                ui.label(tr(l1));
+                                touched |= ui.color_edit_button_srgba(c1).changed();
+                                ui.label(tr(l2));
+                                touched |= ui.color_edit_button_srgba(c2).changed();
+                                ui.end_row();
+                            };
+                            row(ui, "Background", &mut edited.canvas_bg, "Chrome", &mut edited.chrome_bg);
+                            row(ui, "Panels", &mut edited.panel_fill, "Cards", &mut edited.well_bg);
+                            row(ui, "Borders", &mut edited.border, "Menu Bar", &mut edited.menu_bar_bg);
+                            row(ui, "Accent", &mut edited.accent_active, "Highlight", &mut edited.accent_highlight);
+                            row(ui, "Text", &mut edited.text_primary, "Muted Text", &mut edited.text_muted);
+                        });
+                    if touched {
+                        edited.recompute_derived();
+                        let slug = slugify_theme_name(&edit_name);
+                        crate::theme::apply_live_custom_tokens(
+                            ui.ctx(),
+                            slug.clone(),
+                            edit_name.trim().to_owned(),
+                            edited,
+                        );
+                        status_msg.clear();
+                    }
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.label(tr("Theme Name"));
+                        ui.add(egui::TextEdit::singleline(&mut edit_name).desired_width(160.0));
+                        if ui.button(tr("Save Theme")).clicked() {
+                            let slug = slugify_theme_name(&edit_name);
+                            let label = edit_name.trim();
+                            let display = if label.is_empty() { "Custom Theme" } else { label };
+                            match crate::theme::save_custom_theme_toml(&slug, display, edited) {
+                                Ok(_) => {
+                                    s.app_settings.custom_theme = Some(slug.clone());
+                                    crate::theme::apply_custom_theme(ui.ctx(), &slug);
+                                    changed = true;
+                                    status_msg = tr("Theme saved").to_owned();
+                                }
+                                Err(e) => {
+                                    status_msg = format!("{e}");
+                                }
+                            }
+                        }
+                        if ui.button(tr("Reset to Preset")).clicked() {
+                            s.app_settings.custom_theme = None;
+                            crate::theme::apply_preset(
+                                ui.ctx(),
+                                s.app_settings.theme_palette.preset(),
+                            );
+                            changed = true;
+                            status_msg.clear();
+                        }
+                    });
+                    if !status_msg.is_empty() {
+                        ui.label(
+                            egui::RichText::new(&status_msg)
+                                .small()
+                                .color(crate::theme::active_tokens().text_muted),
+                        );
+                    }
+                });
+            ui.ctx().data_mut(|d| {
+                d.insert_temp(name_id, edit_name);
+                d.insert_temp(msg_id, status_msg);
             });
 
             section_divider(ui);

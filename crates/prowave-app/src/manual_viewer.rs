@@ -175,7 +175,7 @@ impl ManualViewer {
         let bounds = ctx.content_rect().shrink(8.0);
         let size = bounds.size();
         let frame = Frame::new()
-            .fill(theme::CHROME_BG)
+            .fill(theme::active_tokens().chrome_bg)
             .stroke(theme::BORDER_STROKE)
             .corner_radius(9);
         let mut open = self.open;
@@ -256,11 +256,11 @@ impl ManualViewer {
             Rect::from_min_max(pos2(rect.left(), body_top), pos2(split, rect.bottom()));
         let canvas_rect = Rect::from_min_max(pos2(split + 1.0, body_top), rect.max);
 
-        ui.painter().rect_filled(navbar_rect, 0, theme::MENU_BAR_BG);
+        ui.painter().rect_filled(navbar_rect, 0, theme::active_tokens().menu_bar_bg);
         ui.painter()
             .hline(rect.x_range(), navbar_rect.bottom(), theme::BORDER_STROKE);
-        ui.painter().rect_filled(sidebar_rect, 0, theme::CANVAS_BG);
-        ui.painter().rect_filled(canvas_rect, 0, theme::CHROME_BG);
+        ui.painter().rect_filled(sidebar_rect, 0, theme::active_tokens().canvas_bg);
+        ui.painter().rect_filled(canvas_rect, 0, theme::active_tokens().chrome_bg);
         ui.painter()
             .vline(split, body_top..=rect.bottom(), theme::BORDER_STROKE);
 
@@ -337,7 +337,7 @@ impl ManualViewer {
                 }
 
                 let pill_frame = Frame::new()
-                    .fill(theme::CANVAS_BG)
+                    .fill(theme::active_tokens().canvas_bg)
                     .stroke(theme::BORDER_STROKE)
                     .corner_radius(15)
                     .inner_margin(Margin::symmetric(10, 4))
@@ -409,7 +409,7 @@ impl ManualViewer {
                 .fixed_pos(pos)
                 .show(ui.ctx(), |ui| {
                     Frame::new()
-                        .fill(theme::CARD_BG)
+                        .fill(theme::active_tokens().well_bg)
                         .stroke(theme::BORDER_STROKE)
                         .corner_radius(8)
                         .inner_margin(Margin::same(8))
@@ -529,9 +529,9 @@ impl ManualViewer {
                 )
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             frame.frame.fill = if response.hovered() || response.has_focus() {
-                theme::CARD_HOVER
+                theme::active_tokens().card_hover
             } else {
-                theme::CHROME_BG
+                theme::active_tokens().chrome_bg
             };
             frame.paint(ui);
             if response.clicked() {
@@ -730,16 +730,16 @@ fn apply_style(ui: &mut Ui) {
     style.spacing.item_spacing = vec2(6.0, 5.0);
     let v = &mut style.visuals;
     v.override_text_color = None;
-    v.extreme_bg_color = theme::CHROME_BG;
+    v.extreme_bg_color = theme::active_tokens().chrome_bg;
     v.hyperlink_color = ACCENT;
     v.selection.bg_fill = theme::ALLOY_BLUE;
     v.selection.stroke = Stroke::new(1.0, ACCENT);
     for (widget, fill, text) in [
-        (&mut v.widgets.noninteractive, theme::CHROME_BG, theme::TEXT),
-        (&mut v.widgets.inactive, theme::CARD_BG, theme::TEXT),
-        (&mut v.widgets.hovered, theme::CARD_HOVER, theme::TEXT),
+        (&mut v.widgets.noninteractive, theme::active_tokens().chrome_bg, theme::TEXT),
+        (&mut v.widgets.inactive, theme::active_tokens().well_bg, theme::TEXT),
+        (&mut v.widgets.hovered, theme::active_tokens().card_hover, theme::TEXT),
         (&mut v.widgets.active, theme::TRACK_COBALT, theme::TEXT),
-        (&mut v.widgets.open, theme::CARD_HOVER, theme::TEXT),
+        (&mut v.widgets.open, theme::active_tokens().card_hover, theme::TEXT),
     ] {
         widget.bg_fill = fill;
         widget.weak_bg_fill = fill;

@@ -573,7 +573,7 @@ fn section_header(
     g.rect_filled(r, 0.0, HEADER_BG);
     g.line_segment(
         [r.left_bottom(), r.right_bottom()],
-        Stroke::new(1.0, crate::theme::BORDER),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
     );
     let t = g.text(
         pos2(r.left() + 12.0, r.center().y),
@@ -2016,7 +2016,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                         g_upper.rect_stroke(
                             icon_r,
                             5.0,
-                            Stroke::new(1.0, crate::theme::BORDER),
+                            Stroke::new(1.0, crate::theme::active_tokens().border),
                             egui::StrokeKind::Inside,
                         );
                         draw_icon_tinted(

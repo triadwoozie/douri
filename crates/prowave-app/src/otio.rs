@@ -221,7 +221,7 @@ fn marker_colors() -> [(&'static str, Color32); 11] {
         ("MAGENTA", crate::model::MARKER_COLORS[5]),
         ("PINK", crate::model::MARKER_COLORS[6]),
         ("WHITE", theme::TEXT),
-        ("BLACK", theme::CANVAS_BG),
+        ("BLACK", theme::active_tokens().canvas_bg),
     ]
 }
 

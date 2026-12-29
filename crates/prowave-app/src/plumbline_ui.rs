@@ -194,7 +194,7 @@ pub(crate) fn face(
 
 fn card(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
     egui::Frame::NONE
-        .fill(theme::CARD_BG)
+        .fill(theme::active_tokens().well_bg)
         .stroke(theme::BORDER_STROKE)
         .corner_radius(6)
         .inner_margin(egui::Margin::same(CARD_PAD))
@@ -345,7 +345,7 @@ fn graph(ui: &mut Ui, params: &[f32; MAX_FX_PARAMS], hist: &PitchHistory) {
 
     let (well, _) = ui.allocate_exact_size(vec2(ui.available_width(), 166.0), Sense::hover());
     let g = ui.painter_at(well);
-    g.rect_filled(well, 4.0, theme::CANVAS_BG);
+    g.rect_filled(well, 4.0, theme::active_tokens().canvas_bg);
     g.rect_stroke(well, 4.0, theme::BORDER_STROKE, StrokeKind::Inside);
     let inner = well.shrink2(vec2(4.0, 6.0));
     let x_of = |slot: usize| inner.left() + inner.width() * (slot as f32 + 0.5) / HISTORY as f32;
@@ -375,7 +375,7 @@ fn graph(ui: &mut Ui, params: &[f32; MAX_FX_PARAMS], hist: &PitchHistory) {
                 vec2(bar_w - 1.0, height),
             ),
             0.0,
-            theme::GRID_LINE,
+            theme::active_tokens().grid_line,
         );
     }
     g.line_segment(
@@ -458,7 +458,7 @@ fn keyboard(ui: &mut Ui, params: &[f32; MAX_FX_PARAMS], edits: &mut Vec<Edit>) {
     );
     let (well, _) = ui.allocate_exact_size(vec2(ui.available_width(), 82.0), Sense::hover());
     let g = ui.painter_at(well);
-    g.rect_filled(well, 4.0, theme::CANVAS_BG);
+    g.rect_filled(well, 4.0, theme::active_tokens().canvas_bg);
     g.rect_stroke(well, 4.0, theme::BORDER_STROKE, StrokeKind::Inside);
     let inner = well.shrink(4.0);
     let w = inner.width() / 7.0;
@@ -473,16 +473,16 @@ fn keyboard(ui: &mut Ui, params: &[f32; MAX_FX_PARAMS], edits: &mut Vec<Edit>) {
         );
         let on = mask & (1 << pc) != 0;
         let (fill, ink) = match (black, on) {
-            (false, true) => (theme::TEXT, theme::CANVAS_BG),
+            (false, true) => (theme::TEXT, theme::active_tokens().canvas_bg),
             (false, false) => (
-                theme::TEXT_MUTED.lerp_to_gamma(theme::CARD_BG, 0.44),
+                theme::TEXT_MUTED.lerp_to_gamma(theme::active_tokens().well_bg, 0.44),
                 theme::TEXT,
             ),
             (true, true) => (
-                theme::CARD_HOVER.lerp_to_gamma(theme::TEXT_MUTED, 0.28),
+                theme::active_tokens().card_hover.lerp_to_gamma(theme::TEXT_MUTED, 0.28),
                 theme::TEXT,
             ),
-            (true, false) => (theme::CHROME_BG, theme::TEXT_MUTED),
+            (true, false) => (theme::active_tokens().chrome_bg, theme::TEXT_MUTED),
         };
         let fill = if response.hovered() {
             fill.lerp_to_gamma(theme::accent(), 0.2)

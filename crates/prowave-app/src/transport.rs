@@ -89,7 +89,7 @@ impl LcdColors {
             }
         } else {
             Self {
-                bg: LCD_BG,
+                bg: crate::theme::active_tokens().divider,
                 text: LCD_TEXT,
                 mid: LCD_MID,
                 dim: LCD_DIM,
@@ -1544,10 +1544,10 @@ pub fn control_bar(
 ) {
     let bar = ui.max_rect();
     let g = ui.painter_at(bar);
-    g.rect_filled(bar, 0.0, BAR_BG);
+    g.rect_filled(bar, 0.0, crate::theme::active_tokens().chrome_bg);
     g.line_segment(
         [bar.left_bottom(), bar.right_bottom()],
-        Stroke::new(1.0, crate::theme::TOP_DIVIDER),
+        Stroke::new(1.0, crate::theme::active_tokens().divider),
     );
     let cy = bar.center().y;
 
@@ -1877,7 +1877,7 @@ pub fn control_bar(
                         Stroke::new(1.0, Color32::from_rgb(0xff, 0xe6, 0x3a)),
                         StrokeKind::Inside,
                     );
-                    icon_cycle(&g, r, crate::theme::TOP_DIVIDER, true);
+                    icon_cycle(&g, r, crate::theme::active_tokens().divider, true);
                 } else {
                     if resp.hovered() {
                         g.rect_filled(
