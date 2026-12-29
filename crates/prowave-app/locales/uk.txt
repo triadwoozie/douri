@@ -2012,3 +2012,5 @@ Theme Name = Назва теми
 Save Theme = Зберегти тему
 Theme saved = Тему збережено
 Reset to Preset = Скинути до пресету
+Color Background = Фарбувати фон
+Tint canvases, panels, headers, and menus with the active theme's background palette. Uncheck to keep Obsidian dark surfaces with only the theme accent. = Фарбує полотна, панелі, заголовки та меню палітрою активної теми. Зніміть прапорець, щоб залишити темні поверхні Obsidian.

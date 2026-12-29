@@ -458,7 +458,7 @@ fn lcd(
         quality,
         true,
         Some(pal.bg),
-        Some(Color32::from_rgb(0x28, 0x28, 0x2c)),
+        Some(crate::theme::active_tokens().border),
     );
     let cy = rect.center().y;
     let num_y = cy - 6.0;
@@ -535,7 +535,7 @@ fn lcd(
                     pos2(x0 + 196.0, rect.top() + 7.0),
                     pos2(x0 + 196.0, rect.bottom() - 7.0),
                 ],
-                Stroke::new(1.0, Color32::from_rgb(0x28, 0x28, 0x2c)),
+                Stroke::new(1.0, crate::theme::active_tokens().border),
             );
 
             // Column 2: Tempo (drag vertically to adjust)
@@ -574,7 +574,7 @@ fn lcd(
                     pos2(x0 + 304.0, rect.top() + 7.0),
                     pos2(x0 + 304.0, rect.bottom() - 7.0),
                 ],
-                Stroke::new(1.0, Color32::from_rgb(0x28, 0x28, 0x2c)),
+                Stroke::new(1.0, crate::theme::active_tokens().border),
             );
 
             // Column 3: Time Signature (drag numerator or denominator to adjust)
@@ -690,7 +690,7 @@ fn lcd(
                     pos2(x0 + 198.0, rect.top() + 7.0),
                     pos2(x0 + 198.0, rect.bottom() - 7.0),
                 ],
-                Stroke::new(1.0, Color32::from_rgb(0x28, 0x28, 0x2c)),
+                Stroke::new(1.0, crate::theme::active_tokens().border),
             );
 
             // Right: Timecode
@@ -794,7 +794,7 @@ fn lcd(
                         pos2(cur_x, rect.top() + 7.0),
                         pos2(cur_x, rect.bottom() - 7.0),
                     ],
-                    Stroke::new(1.0, Color32::from_rgb(0x28, 0x28, 0x2c)),
+                    Stroke::new(1.0, crate::theme::active_tokens().border),
                 );
                 cur_x += 6.0;
                 let tempo_w = 60.0;
@@ -834,7 +834,7 @@ fn lcd(
                         pos2(cur_x, rect.top() + 7.0),
                         pos2(cur_x, rect.bottom() - 7.0),
                     ],
-                    Stroke::new(1.0, Color32::from_rgb(0x28, 0x28, 0x2c)),
+                    Stroke::new(1.0, crate::theme::active_tokens().border),
                 );
                 cur_x += 6.0;
                 let sig_w = 46.0;
@@ -893,7 +893,7 @@ fn lcd(
                         pos2(cur_x, rect.top() + 7.0),
                         pos2(cur_x, rect.bottom() - 7.0),
                     ],
-                    Stroke::new(1.0, Color32::from_rgb(0x28, 0x28, 0x2c)),
+                    Stroke::new(1.0, crate::theme::active_tokens().border),
                 );
                 cur_x += 6.0;
                 let meter_w = 42.0;
@@ -955,7 +955,7 @@ fn lcd(
                         pos2(cur_x, rect.top() + 7.0),
                         pos2(cur_x, rect.bottom() - 7.0),
                     ],
-                    Stroke::new(1.0, Color32::from_rgb(0x28, 0x28, 0x2c)),
+                    Stroke::new(1.0, crate::theme::active_tokens().border),
                 );
                 cur_x += 6.0;
                 // MIDI In
@@ -967,7 +967,7 @@ fn lcd(
                     if in_active {
                         crate::theme::ACCENT_EMERALD
                     } else {
-                        Color32::from_rgb(0x28, 0x28, 0x2c)
+                        crate::theme::active_tokens().border
                     },
                 );
                 g.text(
@@ -987,7 +987,7 @@ fn lcd(
                     if out_active {
                         crate::theme::ACCENT_EMERALD
                     } else {
-                        Color32::from_rgb(0x28, 0x28, 0x2c)
+                        crate::theme::active_tokens().border
                     },
                 );
                 g.text(
@@ -1007,7 +1007,7 @@ fn lcd(
             pos2(x0 + 400.0, rect.top() + 7.0),
             pos2(x0 + 400.0, rect.bottom() - 7.0),
         ],
-        Stroke::new(1.0, Color32::from_rgb(0x28, 0x28, 0x2c)),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
     );
 
     // Column 4: Docked mode buttons (Count-in, Metronome, Tuner / Display Mode)

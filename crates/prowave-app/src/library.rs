@@ -994,13 +994,13 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         if resp.hovered() {
             Color32::from_rgb(0x32, 0x32, 0x36)
         } else {
-            Color32::from_rgb(0x25, 0x25, 0x27)
+            crate::theme::active_tokens().well_bg
         },
     );
     g.rect_stroke(
         drop_r,
         4.0,
-        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
         egui::StrokeKind::Inside,
     );
 
@@ -1029,8 +1029,8 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     egui::Popup::menu(&resp).show(|ui| {
         ui.set_min_width(230.0);
         let mut visuals = ui.visuals().clone();
-        visuals.panel_fill = Color32::from_rgb(0x25, 0x25, 0x27);
-        visuals.window_fill = Color32::from_rgb(0x25, 0x25, 0x27);
+        visuals.panel_fill = crate::theme::active_tokens().panel_fill;
+        visuals.window_fill = crate::theme::active_tokens().panel_fill;
         visuals.window_stroke = Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c));
         visuals.selection.bg_fill = crate::theme::selection();
         visuals.selection.stroke = Stroke::NONE;
@@ -1061,7 +1061,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                 .size(11.5)
                 .color(Color32::WHITE),
             )
-            .fill(Color32::from_rgb(0x2b, 0x2b, 0x2e))
+            .fill(crate::theme::active_tokens().well_bg)
             .stroke(Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)))
             .corner_radius(egui::CornerRadius::same(4))
             .min_size(vec2(ui.available_width(), 26.0)),
@@ -1074,7 +1074,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
 
     // Modern Tag-Driven Search Field (vertically centered magnifying glass & text)
     let search_r = Rect::from_min_size(pos2(left + 8.0, panel.top() + 32.0), vec2(w - 16.0, 28.0));
-    g.rect_filled(search_r, 6.0, Color32::from_rgb(0x21, 0x21, 0x23));
+    g.rect_filled(search_r, 6.0, crate::theme::active_tokens().panel_fill);
     g.rect_stroke(
         search_r,
         6.0,

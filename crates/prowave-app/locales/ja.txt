@@ -2012,3 +2012,5 @@ Theme Name = テーマ名
 Save Theme = テーマを保存
 Theme saved = テーマを保存しました
 Reset to Preset = プリセットにリセット
+Color Background = 背景に着色
+Tint canvases, panels, headers, and menus with the active theme's background palette. Uncheck to keep Obsidian dark surfaces with only the theme accent. = 現在のテーマの背景パレットでキャンバス、パネル、ヘッダー、メニューを着色します。チェックを外すとアクセント色のみ適用します。

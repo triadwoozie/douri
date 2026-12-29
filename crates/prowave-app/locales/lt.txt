@@ -2012,3 +2012,5 @@ Theme Name = Temos pavadinimas
 Save Theme = Išsaugoti temą
 Theme saved = Tema išsaugota
 Reset to Preset = Atkurti numatytąjį rinkinį
+Color Background = Spalvinti foną
+Tint canvases, panels, headers, and menus with the active theme's background palette. Uncheck to keep Obsidian dark surfaces with only the theme accent. = Nuspalvina drobes, skydelius, antraštes ir meniu aktyvios temos fono palete. Atžymėkite, kad liktų Obsidian paviršiai.

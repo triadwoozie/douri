@@ -2012,3 +2012,5 @@ Theme Name = Teeman nimi
 Save Theme = Tallenna teema
 Theme saved = Teema tallennettu
 Reset to Preset = Palauta esiasetukseen
+Color Background = Väritä tausta
+Tint canvases, panels, headers, and menus with the active theme's background palette. Uncheck to keep Obsidian dark surfaces with only the theme accent. = Värittää työalueet, paneelit, otsikot ja valikot aktiivisen teeman taustapalettilla. Poista valinta säilyttääksesi Obsidian-pinnat.

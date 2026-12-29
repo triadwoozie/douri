@@ -2012,3 +2012,5 @@ Theme Name = Temanavn
 Save Theme = Lagre tema
 Theme saved = Tema lagret
 Reset to Preset = Tilbakestill til forhåndsinnstilling
+Color Background = Farg bakgrunn
+Tint canvases, panels, headers, and menus with the active theme's background palette. Uncheck to keep Obsidian dark surfaces with only the theme accent. = Farger arbeidsflater, paneler, overskrifter og menyer med det aktive temaets bakgrunnspalett. Fjern avmerking for Obsidian-flater.

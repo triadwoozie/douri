@@ -2012,3 +2012,5 @@ Theme Name = Pangalan ng Tema
 Save Theme = I-save ang Tema
 Theme saved = Na-save ang tema
 Reset to Preset = I-reset sa Preset
+Color Background = Kulayan ang Background
+Tint canvases, panels, headers, and menus with the active theme's background palette. Uncheck to keep Obsidian dark surfaces with only the theme accent. = Kulayan ang mga canvas, panel, header, at menu gamit ang palette ng aktibong tema. I-uncheck para panatilihin ang Obsidian na ibabaw.

@@ -2012,3 +2012,5 @@ Theme Name = Nom du thème
 Save Theme = Enregistrer le thème
 Theme saved = Thème enregistré
 Reset to Preset = Réinitialiser au préréglage
+Color Background = Colorer l'arrière-plan
+Tint canvases, panels, headers, and menus with the active theme's background palette. Uncheck to keep Obsidian dark surfaces with only the theme accent. = Teinte les zones, panneaux, en-têtes et menus avec la palette du thème actif. Décochez pour conserver les surfaces Obsidian.

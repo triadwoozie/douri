@@ -540,6 +540,8 @@ pub struct AppSettings {
     pub theme_palette: ThemePalette,
     #[serde(default)]
     pub custom_theme: Option<String>,
+    #[serde(default = "default_true")]
+    pub tint_background: bool,
     pub track_colors_palette: TrackColorsPalette,
     pub waveform_display: WaveformDisplay,
     pub grid_lines_on_top: bool,
@@ -606,6 +608,7 @@ impl Default for AppSettings {
 
             theme_palette: ThemePalette::Dori,
             custom_theme: None,
+            tint_background: true,
             track_colors_palette: TrackColorsPalette::Logic24Colors,
             waveform_display: WaveformDisplay::BipolarStereo,
             grid_lines_on_top: false,
@@ -678,7 +681,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut crate::UiState) {
         .id(egui::Id::unique("project_settings_window_v3"))
         .frame(
             egui::Frame::window(&egui::Style::default())
-                .fill(egui::Color32::from_rgb(0x1c, 0x1c, 0x1e))
+                .fill(crate::theme::active_tokens().panel_fill)
                 .stroke(egui::Stroke::new(
                     1.0,
                     crate::theme::active_tokens().border,
@@ -718,7 +721,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut crate::UiState) {
             ui.painter().rect_filled(
                 group_rect,
                 egui::CornerRadius::same(8),
-                egui::Color32::from_rgb(0x23, 0x23, 0x26),
+                crate::theme::active_tokens().well_bg,
             );
             ui.painter().rect_stroke(
                 group_rect,
@@ -789,7 +792,7 @@ fn render_top_toolbar(ui: &mut egui::Ui, current_tab: &mut SettingsTab) {
     ui.painter().rect_filled(
         strip_rect,
         egui::CornerRadius::ZERO,
-        egui::Color32::from_rgb(0x26, 0x26, 0x29),
+        crate::theme::active_tokens().well_bg,
     );
     ui.painter().line_segment(
         [
@@ -835,7 +838,7 @@ fn render_top_toolbar(ui: &mut egui::Ui, current_tab: &mut SettingsTab) {
             ui.painter().rect_filled(
                 tile_rect,
                 egui::CornerRadius::same(6),
-                egui::Color32::from_rgb(0x2e, 0x2e, 0x32),
+                crate::theme::active_tokens().card_hover,
             );
         }
 
@@ -894,7 +897,7 @@ fn straddling_subtabs(
     painter.rect_filled(
         bar_rect,
         egui::CornerRadius::same(6),
-        egui::Color32::from_rgb(0x2d, 0x2d, 0x31),
+        crate::theme::active_tokens().card_hover,
     );
     painter.rect_stroke(
         bar_rect,
@@ -1016,7 +1019,7 @@ fn logic_checkbox(
         ui.painter().rect_filled(
             box_rect,
             egui::CornerRadius::same(4),
-            egui::Color32::from_rgb(0x2f, 0x2f, 0x34),
+            crate::theme::active_tokens().card_hover,
         );
         ui.painter().rect_stroke(
             box_rect,
@@ -2142,6 +2145,23 @@ fn appearance(ui: &mut egui::Ui, s: &mut UiState, subtab: usize) {
                 },
             );
 
+            let mut tint_bg = s.app_settings.tint_background;
+            ui.horizontal(|ui| {
+                ui.add_space((split_x - ui.min_rect().left()).max(0.0));
+                if ui
+                    .checkbox(&mut tint_bg, tr("Color Background"))
+                    .on_hover_text(tr(
+                        "Tint canvases, panels, headers, and menus with the active theme's background palette. Uncheck to keep Obsidian dark surfaces with only the theme accent.",
+                    ))
+                    .changed()
+                {
+                    s.app_settings.tint_background = tint_bg;
+                    crate::theme::set_tint_background(ui.ctx(), tint_bg);
+                    changed = true;
+                }
+            });
+            ui.add_space(4.0);
+
             ui.horizontal(|ui| {
                 ui.add_space((split_x - ui.min_rect().left()).max(0.0));
                 if ui.button(tr("Reload Themes")).clicked() {
@@ -2173,7 +2193,7 @@ fn appearance(ui: &mut egui::Ui, s: &mut UiState, subtab: usize) {
 
             // Live swatch preview bar of the active theme.
             ui.add_space(6.0);
-            let active_tokens = crate::theme::active_tokens();
+            let active_tokens = crate::theme::active_raw_tokens();
             ui.horizontal(|ui| {
                 ui.add_space((split_x - ui.min_rect().left()).max(0.0));
                 let swatches = [

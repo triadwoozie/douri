@@ -838,7 +838,7 @@ fn icon_button(
             StrokeKind::Inside,
         );
     } else {
-        g.rect_filled(rect, 5.0, Color32::from_rgb(0x1a, 0x1e, 0x29));
+        g.rect_filled(rect, 5.0, theme::active_tokens().panel_fill);
         g.rect_stroke(
             rect,
             5.0,
@@ -870,7 +870,7 @@ fn mini_slider(ui: &Ui, g: &Painter, rect: Rect, key: &str, value: f32) -> f32 {
     g.rect_stroke(
         trough,
         2.0,
-        Stroke::new(1.0, Color32::from_rgb(0x2e, 0x31, 0x38)),
+        Stroke::new(1.0, theme::active_tokens().border),
         StrokeKind::Inside,
     );
     if v > 0.0 {
@@ -894,7 +894,7 @@ fn header_button_bg(selected_row: bool) -> Color32 {
     if selected_row {
         crate::theme::active_tokens().card_hover
     } else {
-        Color32::from_rgb(0x1e, 0x1e, 0x21)
+        theme::active_tokens().panel_fill
     }
 }
 
@@ -4916,7 +4916,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
 
     // ---- headers
     let gh = ui.painter_at(headers);
-    gh.rect_filled(headers, 0.0, Color32::from_rgb(0x18, 0x19, 0x1b));
+    gh.rect_filled(headers, 0.0, theme::active_tokens().chrome_bg);
     for (i, &(top, row_h)) in rows.iter().enumerate() {
         if row_h <= 0.0 {
             continue;
@@ -4971,7 +4971,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
             pos2(headers.right(), headers.top()),
             pos2(headers.right(), headers.bottom()),
         ],
-        Stroke::new(1.5, Color32::from_rgb(0x10, 0x11, 0x13)),
+        Stroke::new(1.5, theme::active_tokens().divider),
     );
     if let Some(action) = picked {
         apply_ctx(action, p, s, lanes.width());

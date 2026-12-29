@@ -2012,3 +2012,5 @@ Theme Name = Designname
 Save Theme = Design speichern
 Theme saved = Design gespeichert
 Reset to Preset = Auf Voreinstellung zurücksetzen
+Color Background = Hintergrund einfärben
+Tint canvases, panels, headers, and menus with the active theme's background palette. Uncheck to keep Obsidian dark surfaces with only the theme accent. = Färbt Arbeitsflächen, Bedienfelder, Kopfzeilen und Menüs mit der Hintergrundpalette des aktiven Designs. Deaktivieren für Obsidian-Flächen.

@@ -302,7 +302,7 @@ pub fn elide(g: &Painter, text: &str, font: &FontId, max_w: f32) -> String {
 
 fn slot(g: &Painter, r: Rect, text: &str, fill: Color32, color: Color32) {
     let fill = if fill == crate::theme::active_tokens().well_bg {
-        Color32::from_rgb(0x28, 0x28, 0x2b)
+        crate::theme::active_tokens().well_bg
     } else {
         fill
     };
@@ -387,7 +387,7 @@ fn eq_thumb(
     let bg = if hovered {
         Color32::from_rgb(0x32, 0x32, 0x36)
     } else {
-        Color32::from_rgb(0x28, 0x28, 0x2b)
+        crate::theme::active_tokens().well_bg
     };
     g.rect_filled(r, 4.0, bg);
     if let Some((kind, params)) = eq {
@@ -1759,7 +1759,7 @@ pub fn channel_strip(
         }
     }
     let (bg, corner_r) = if name_style == NameStyle::Plain {
-        (Color32::from_rgb(0x1c, 0x1c, 0x1e), 0.0)
+        (crate::theme::active_tokens().panel_fill, 0.0)
     } else if selected {
         (crate::theme::active_tokens().well_bg, 0.0)
     } else {
@@ -1996,7 +1996,7 @@ pub fn channel_strip(
             let div_y = (r.fx - 4.0).max(input_r.bottom() + 4.0);
             g.line_segment(
                 [pos2(input_r.left(), div_y), pos2(input_r.right(), div_y)],
-                Stroke::new(1.0, Color32::from_rgb(0x2b, 0x2b, 0x2f)),
+                Stroke::new(1.0, crate::theme::active_tokens().border),
             );
         }
         match (kind, instrument) {

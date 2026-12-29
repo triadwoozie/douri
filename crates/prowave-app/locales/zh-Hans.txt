@@ -2012,3 +2012,5 @@ Theme Name = 主题名称
 Save Theme = 保存主题
 Theme saved = 主题已保存
 Reset to Preset = 重置为预设
+Color Background = 为背景着色
+Tint canvases, panels, headers, and menus with the active theme's background palette. Uncheck to keep Obsidian dark surfaces with only the theme accent. = 使用当前主题的背景色板为画布、面板、标题栏和菜单着色。取消勾选以保留深色表面并仅使用主题强调色。

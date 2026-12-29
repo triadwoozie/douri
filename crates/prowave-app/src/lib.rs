@@ -4148,6 +4148,7 @@ pub fn run() -> eframe::Result {
                 }
             }
             crate::theme::reload_custom_themes();
+            crate::theme::set_tint_background(&cc.egui_ctx, ui.app_settings.tint_background);
             let applied_custom = ui
                 .app_settings
                 .custom_theme

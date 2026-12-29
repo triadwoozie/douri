@@ -2012,3 +2012,5 @@ Theme Name = Nazwa motywu
 Save Theme = Zapisz motyw
 Theme saved = Motyw zapisany
 Reset to Preset = Przywróć ustawienie wstępne
+Color Background = Koloruj tło
+Tint canvases, panels, headers, and menus with the active theme's background palette. Uncheck to keep Obsidian dark surfaces with only the theme accent. = Barwi obszary robocze, panele, nagłówki i menu paletą tła aktywnego motywu. Odznacz, aby zachować powierzchnie Obsidian.

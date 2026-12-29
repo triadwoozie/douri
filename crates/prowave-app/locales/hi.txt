@@ -2012,3 +2012,5 @@ Theme Name = थीम का नाम
 Save Theme = थीम सहेजें
 Theme saved = थीम सहेजी गई
 Reset to Preset = प्रीसेट पर रीसेट करें
+Color Background = पृष्ठभूमि रंगें
+Tint canvases, panels, headers, and menus with the active theme's background palette. Uncheck to keep Obsidian dark surfaces with only the theme accent. = सक्रिय थीम की पृष्ठभूमि पैलेट से कैनवास, पैनल, हेडर और मेनू रंगें। केवल एक्सेंट रखने के लिए अनचेक करें।

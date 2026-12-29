@@ -104,24 +104,19 @@ impl Preset {
     /// Surface and accent colour tokens for this built-in preset.
     pub fn tokens(self) -> ThemeTokens {
         match self {
-            Self::Dori => ThemeTokens {
-                canvas_bg: CANVAS_BG,
-                panel_fill: Color32::from_rgb(28, 28, 30),
-                chrome_bg: CHROME_BG,
-                well_bg: CARD_BG,
-                card_hover: CARD_HOVER,
-                border: BORDER,
-                grid_line: GRID_LINE,
-                menu_bar_bg: MENU_BAR_BG,
-                divider: TOP_DIVIDER,
-                accent_active: ACCENT_ACTIVE,
-                accent_hover: ACCENT_HOVER,
-                accent_pressed: ACCENT_PRESSED,
-                accent_highlight: ACCENT_HIGHLIGHT,
-                accent_tint: ACCENT_TINT,
-                text_primary: TEXT,
-                text_muted: TEXT_MUTED,
-            },
+            Self::Dori => ThemeTokens::from_core(
+                Color32::from_rgb(0x15, 0x0e, 0x11),
+                Color32::from_rgb(0x22, 0x16, 0x1a),
+                Color32::from_rgb(0x1b, 0x12, 0x15),
+                Color32::from_rgb(0x2e, 0x1d, 0x23),
+                ACCENT_ACTIVE,
+                ACCENT_HOVER,
+                ACCENT_PRESSED,
+                ACCENT_HIGHLIGHT,
+                ACCENT_TINT,
+                Color32::from_rgb(0xf2, 0xe8, 0xea),
+                Color32::from_rgb(0xa8, 0x90, 0x95),
+            ),
             Self::CobaltDark => ThemeTokens {
                 canvas_bg: Color32::from_rgb(0x12, 0x15, 0x1c),
                 panel_fill: Color32::from_rgb(0x1b, 0x20, 0x2b),
@@ -540,6 +535,32 @@ pub fn custom_themes() -> Vec<CustomTheme> {
 }
 
 static HAS_CUSTOM_THEME: AtomicBool = AtomicBool::new(false);
+static TINT_BACKGROUND: AtomicBool = AtomicBool::new(true);
+
+/// Whether the active theme tints window/canvas/panel backgrounds (`true`) or keeps
+/// neutral Obsidian graphite surfaces with only the theme's accents (`false`).
+pub fn tint_background() -> bool {
+    TINT_BACKGROUND.load(Ordering::Acquire)
+}
+
+/// Toggles background tinting and restyles egui visuals immediately.
+pub fn set_tint_background(ctx: &egui::Context, tint: bool) {
+    TINT_BACKGROUND.store(tint, Ordering::Release);
+    apply(ctx);
+}
+
+/// Returns the active theme's raw tokens (always including its tinted surfaces, even when
+/// `tint_background()` is disabled).
+pub fn active_raw_tokens() -> ThemeTokens {
+    if HAS_CUSTOM_THEME.load(Ordering::Acquire) {
+        if let Ok(guard) = active_custom_store().read() {
+            if let Some(custom) = guard.as_ref() {
+                return custom.tokens;
+            }
+        }
+    }
+    preset().tokens()
+}
 
 /// Applies a loaded custom user theme by its ID (file stem). Returns `true` if found.
 pub fn apply_custom_theme(ctx: &egui::Context, id: &str) -> bool {
@@ -591,15 +612,28 @@ pub fn apply_preset(ctx: &egui::Context, preset: Preset) {
 }
 
 /// Returns the active [`ThemeTokens`] (custom theme if active, otherwise the active built-in preset).
+/// When [`tint_background()`] is `false`, neutral Obsidian graphite surfaces are kept while the
+/// active theme's accent colours remain applied.
 pub fn active_tokens() -> ThemeTokens {
-    if HAS_CUSTOM_THEME.load(Ordering::Acquire) {
-        if let Ok(guard) = active_custom_store().read() {
-            if let Some(custom) = guard.as_ref() {
-                return custom.tokens;
-            }
+    let raw = active_raw_tokens();
+    if TINT_BACKGROUND.load(Ordering::Acquire) {
+        raw
+    } else {
+        ThemeTokens {
+            canvas_bg: CANVAS_BG,
+            panel_fill: Color32::from_rgb(0x1c, 0x1c, 0x1e),
+            chrome_bg: CHROME_BG,
+            well_bg: CARD_BG,
+            card_hover: CARD_HOVER,
+            border: BORDER,
+            grid_line: GRID_LINE,
+            menu_bar_bg: MENU_BAR_BG,
+            divider: TOP_DIVIDER,
+            text_primary: TEXT,
+            text_muted: TEXT_MUTED,
+            ..raw
         }
     }
-    preset().tokens()
 }
 
 /// The active fill for the current theme.

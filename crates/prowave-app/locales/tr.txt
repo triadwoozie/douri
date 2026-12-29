@@ -1999,3 +1999,5 @@ Theme Name = Tema Adı
 Save Theme = Temayı Kaydet
 Theme saved = Tema kaydedildi
 Reset to Preset = Ön Ayara Sıfırla
+Color Background = Arka Planı Renklendir
+Tint canvases, panels, headers, and menus with the active theme's background palette. Uncheck to keep Obsidian dark surfaces with only the theme accent. = Tuval, panel, başlık ve menüleri etkin temanın arka plan paletiyle renklendirir. Obsidian yüzeyleri korumak için işareti kaldırın.

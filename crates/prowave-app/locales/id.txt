@@ -2012,3 +2012,5 @@ Theme Name = Nama Tema
 Save Theme = Simpan Tema
 Theme saved = Tema tersimpan
 Reset to Preset = Atur Ulang ke Preset
+Color Background = Warnai Latar
+Tint canvases, panels, headers, and menus with the active theme's background palette. Uncheck to keep Obsidian dark surfaces with only the theme accent. = Warnai kanvas, panel, header, dan menu dengan palet latar tema aktif. Hapus centang untuk mempertahankan permukaan Obsidian.
