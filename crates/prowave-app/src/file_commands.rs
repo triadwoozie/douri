@@ -147,6 +147,94 @@ pub(crate) enum Answer {
     Cancel,
 }
 
+pub(crate) struct PendingOpen {
+    name: String,
+    rx: std::sync::mpsc::Receiver<OpenOutcome>,
+}
+
+enum OpenOutcome {
+    Project {
+        path: PathBuf,
+        project: Project,
+        warnings: Vec<String>,
+    },
+    Bundle {
+        path: PathBuf,
+        bundle: crate::bundle_edit::EditableBundle,
+        project: Project,
+        report: crate::logicx::Report,
+    },
+    BundleCopy {
+        path: PathBuf,
+        project: Project,
+        report: crate::logicx::Report,
+        reason: String,
+    },
+    Failed {
+        path: PathBuf,
+        error: String,
+    },
+}
+
+fn load_project_off_thread(path: &Path, ctx: &egui::Context) -> OpenOutcome {
+    let band = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("band"));
+    if crate::logicx::is_bundle(path) || band {
+        match crate::bundle_edit::EditableBundle::open(path, ctx) {
+            Ok((bundle, project, report)) => OpenOutcome::Bundle {
+                path: path.to_path_buf(),
+                bundle,
+                project,
+                report,
+            },
+            Err(reason) => {
+                let imported = if band {
+                    let mut p = Project::empty();
+                    crate::garageband::import(&mut p, path, ctx).map(|tracks| {
+                        if let Some(name) = path.file_stem() {
+                            p.name = name.to_string_lossy().into_owned();
+                        }
+                        (
+                            p,
+                            crate::logicx::Report {
+                                tracks,
+                                ..Default::default()
+                            },
+                        )
+                    })
+                } else {
+                    crate::logicx::new_project(path, ctx)
+                };
+                match imported {
+                    Ok((project, report)) => OpenOutcome::BundleCopy {
+                        path: path.to_path_buf(),
+                        project,
+                        report,
+                        reason,
+                    },
+                    Err(e) => OpenOutcome::Failed {
+                        path: path.to_path_buf(),
+                        error: format!("{reason}; {e}"),
+                    },
+                }
+            }
+        }
+    } else {
+        match project_io::open_project(path, ctx) {
+            Ok((project, warnings)) => OpenOutcome::Project {
+                path: path.to_path_buf(),
+                project,
+                warnings,
+            },
+            Err(e) => OpenOutcome::Failed {
+                path: path.to_path_buf(),
+                error: e.to_string(),
+            },
+        }
+    }
+}
+
 impl App {
     /// Runs a File menu command. New / Open / Open Recent first ask what to do with unsaved
     /// changes, and Revert asks before throwing them away.
@@ -180,7 +268,7 @@ impl App {
             }
             FileCmd::Open => {
                 if let Some(path) = open_dialog().set_title(tr("Open Project")).pick_file() {
-                    self.open(&path, ctx);
+                    self.open_async(&path, ctx);
                 }
             }
             FileCmd::OpenBundle => {
@@ -188,7 +276,7 @@ impl App {
                     .set_title(tr("Project Bundle"))
                     .pick_folder()
                 {
-                    self.open(&path, ctx);
+                    self.open_async(&path, ctx);
                 }
             }
             FileCmd::Save => {
@@ -202,7 +290,7 @@ impl App {
             }
             FileCmd::OpenRecent => {
                 if let Some(path) = self.ui.recent_pick.take() {
-                    self.open(&path, ctx);
+                    self.open_async(&path, ctx);
                 }
             }
             FileCmd::Revert => self.revert(ctx),
@@ -324,7 +412,119 @@ impl App {
     /// Reloads the project from its file, dropping unsaved changes (no prompt).
     fn revert(&mut self, ctx: &egui::Context) {
         if let Some(path) = self.path.clone() {
-            self.open(&path, ctx);
+            self.open_async(&path, ctx);
+        }
+    }
+
+    /// Loads `path` on a background thread so opening large projects never locks up the UI.
+    pub fn open_async(&mut self, path: &Path, ctx: &egui::Context) {
+        let path_buf = path.to_path_buf();
+        let name = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.display().to_string());
+        let ctx_bg = ctx.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.pending_open = Some(PendingOpen {
+            name: name.clone(),
+            rx,
+        });
+        std::thread::spawn(move || {
+            let outcome = load_project_off_thread(&path_buf, &ctx_bg);
+            let _ = tx.send(outcome);
+            ctx_bg.request_repaint();
+        });
+        ctx.request_repaint();
+    }
+
+    /// Polls any in-flight background project load and renders a non-blocking loading pill.
+    pub fn poll_pending_open(&mut self, ctx: &egui::Context) {
+        let Some(pending) = self.pending_open.as_ref() else {
+            return;
+        };
+        let label = pending.name.clone();
+        match pending.rx.try_recv() {
+            Ok(outcome) => {
+                self.pending_open = None;
+                match outcome {
+                    OpenOutcome::Project {
+                        path,
+                        project,
+                        warnings,
+                    } => {
+                        self.replace(project, Some(path.clone()));
+                        self.ui.recent.add(&path);
+                        if !warnings.is_empty() {
+                            self.ui.status =
+                                Some(trf("missing media: {}", &[&warnings.join(", ")]));
+                        }
+                    }
+                    OpenOutcome::Bundle {
+                        path,
+                        bundle,
+                        project,
+                        report,
+                    } => {
+                        let root = bundle.path().to_path_buf();
+                        self.replace(project, Some(root.clone()));
+                        self.ui.recent.add(&root);
+                        self.bundle = Some(bundle);
+                        self.show_bundle_report(&path, report);
+                    }
+                    OpenOutcome::BundleCopy {
+                        path,
+                        project,
+                        report,
+                        reason,
+                    } => {
+                        self.replace(project, None);
+                        self.show_bundle_report(&path, report);
+                        self.ui.status = Some(trf(
+                            "Opened as a copy; the bundle could not be edited: {}",
+                            &[&reason],
+                        ));
+                    }
+                    OpenOutcome::Failed { path, error } => {
+                        self.ui.recent.remove(&path);
+                        self.ui.status =
+                            Some(trf("cannot open {}: {}", &[&path.display(), &error]));
+                    }
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                ctx.request_repaint_after(std::time::Duration::from_millis(40));
+                let tokens = crate::theme::active_tokens();
+                egui::Area::new(egui::Id::unique("project-loading-overlay"))
+                    .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+                    .order(egui::Order::Foreground)
+                    .show(ctx, |ui| {
+                        egui::Frame::NONE
+                            .fill(tokens.panel_fill)
+                            .stroke(egui::Stroke::new(1.0, tokens.border))
+                            .corner_radius(egui::CornerRadius::same(10))
+                            .inner_margin(egui::Margin::symmetric(18, 12))
+                            .shadow(egui::Shadow {
+                                offset: [0, 6],
+                                blur: 20,
+                                spread: 1,
+                                color: egui::Color32::from_black_alpha(150),
+                            })
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.spinner();
+                                    ui.add_space(6.0);
+                                    ui.label(
+                                        egui::RichText::new(format!("Opening {label}…"))
+                                            .color(tokens.text_primary),
+                                    );
+                                });
+                            });
+                    });
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.pending_open = None;
+                self.ui.status = Some("project loader stopped".to_owned());
+            }
         }
     }
 
@@ -578,6 +778,7 @@ pub(crate) mod tests {
             region_bounce: None,
             path: None,
             bundle: None,
+            pending_open: None,
             native_menu: None,
             bench: None,
             shots: None,
@@ -744,6 +945,10 @@ pub(crate) mod tests {
         // "Don't Save": the pending project opens and the pick is used up.
         a.ui.ask_save = None;
         a.do_file_cmd(FileCmd::OpenRecent, &ctx);
+        while a.pending_open.is_some() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            a.poll_pending_open(&ctx);
+        }
         assert_ne!(a.project.tempo, 61.0);
         assert!(a.ui.recent_pick.is_none());
     }
@@ -774,6 +979,10 @@ pub(crate) mod tests {
         assert_eq!(a.project.tempo, saved_tempo + 10.0);
 
         a.revert(&ctx);
+        while a.pending_open.is_some() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            a.poll_pending_open(&ctx);
+        }
         assert_eq!(a.project.tempo, saved_tempo);
         assert_eq!(content(&a.project), a.saved);
     }

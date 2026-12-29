@@ -828,6 +828,7 @@ struct App {
     /// The `.prowave` file the project was opened from or last saved to.
     path: Option<std::path::PathBuf>,
     bundle: Option<bundle_edit::EditableBundle>,
+    pending_open: Option<file_commands::PendingOpen>,
     /// Content at the last open/save, to detect unsaved changes (see `file_commands`).
     saved: prowave_project::ProjectDoc,
     /// macOS: the menus in the system menu bar (elsewhere they are drawn in the window).
@@ -2053,6 +2054,7 @@ impl App {
         if self.ui.chooser.is_none() {
             self.transition_to_daw(ctx);
         }
+        self.poll_pending_open(ctx);
         self.show_save_prompt(ctx);
         window_chrome::resize_edges(ctx);
     }
@@ -3048,6 +3050,7 @@ impl eframe::App for App {
         deepwater_ui::show(&ctx, &mut self.project, &mut self.ui);
         ripplegrid::show(&ctx, &mut self.project, &mut self.ui);
         crest::show(&ctx, &mut self.project, &mut self.ui);
+        self.poll_pending_open(&ctx);
         self.show_save_prompt(&ctx);
         self.show_revert_prompt(&ctx);
         self.show_migrate_prompt(&ctx);
@@ -4167,6 +4170,7 @@ pub fn run() -> eframe::Result {
                 region_bounce: None,
                 path: None,
                 bundle: None,
+                pending_open: None,
                 native_menu: None,
                 bench: bench_out.clone().map(bench::Probe::new),
                 shots: shots_dir.clone().map(bench::LayoutShots::new),

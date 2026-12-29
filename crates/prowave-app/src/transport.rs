@@ -1452,22 +1452,37 @@ pub(crate) fn master_volume(
                 continue;
             }
             let by = inner.top() + idx as f32 * (bar_h + 1.5);
-            let max_x = inner.left() + inner.width() * frac;
-            let steps = 14usize;
-            for s in 0..steps {
-                let f0 = frac * (s as f32 / steps as f32);
-                let f1 = frac * ((s + 1) as f32 / steps as f32);
-                let db = (f0 + f1) * 0.5 * 66.0 - 60.0;
-                let x0 = inner.left() + inner.width() * f0;
-                let x1 = (inner.left() + inner.width() * f1 + 0.5).min(max_x);
-                if x1 > x0 {
-                    g.rect_filled(
-                        Rect::from_min_max(pos2(x0, by), pos2(x1, by + bar_h)),
-                        0.5,
-                        crate::mixer::meter_colour(db),
-                    );
+            let y0 = by;
+            let y1 = by + bar_h;
+            // Smooth hardware-interpolated horizontal gradient (zero segmented seams).
+            let mut mesh = egui::Mesh::default();
+            let stops = [0.0_f32, 0.45, 0.72, 0.86, 0.96, 1.0];
+            let mut prev_idx: Option<u32> = None;
+            for stop in stops {
+                let f = stop.min(frac);
+                let x = inner.left() + inner.width() * f;
+                let db = f * 66.0 - 60.0;
+                let col = crate::mixer::meter_colour(db);
+                let vi = mesh.vertices.len() as u32;
+                mesh.vertices.push(egui::epaint::Vertex {
+                    pos: pos2(x, y0),
+                    uv: egui::epaint::WHITE_UV,
+                    color: col,
+                });
+                mesh.vertices.push(egui::epaint::Vertex {
+                    pos: pos2(x, y1),
+                    uv: egui::epaint::WHITE_UV,
+                    color: col,
+                });
+                if let Some(p) = prev_idx {
+                    mesh.indices.extend_from_slice(&[p, vi, vi + 1, p, vi + 1, p + 1]);
+                }
+                prev_idx = Some(vi);
+                if stop >= frac {
+                    break;
                 }
             }
+            g.add(egui::Shape::mesh(mesh));
         }
     } else if thumb_x > track.left() + 4.0 {
         let fill_rect = Rect::from_min_max(track.min, pos2(thumb_x, track.max.y));

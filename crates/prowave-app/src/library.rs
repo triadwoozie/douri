@@ -1078,7 +1078,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     g.rect_stroke(
         search_r,
         6.0,
-        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
         egui::StrokeKind::Inside,
     );
     let mag_r = Rect::from_center_size(
@@ -1092,10 +1092,9 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         14.0,
         crate::theme::TEXT_MUTED,
     );
-    let edit_h = 20.0;
     let edit_r = Rect::from_min_max(
-        pos2(search_r.left() + 26.0, search_r.center().y - edit_h * 0.5),
-        pos2(search_r.right() - 8.0, search_r.center().y + edit_h * 0.5),
+        pos2(search_r.left() + 26.0, search_r.top()),
+        pos2(search_r.right() - 8.0, search_r.bottom()),
     );
     ui.put(
         edit_r,
@@ -1103,6 +1102,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
             .hint_text(tr("Search Sounds"))
             .frame(egui::Frame::NONE)
             .margin(egui::Margin::ZERO)
+            .align(egui::Align2::LEFT_CENTER)
             .text_color(TEXT)
             .font(FontId::proportional(12.0)),
     );
