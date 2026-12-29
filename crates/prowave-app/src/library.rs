@@ -720,7 +720,7 @@ fn list_row(
 ) -> egui::Response {
     let resp = ui.interact(r, id(key), Sense::click_and_drag());
     if selected {
-        g.rect_filled(r, 4.0, SEL_BG);
+        g.rect_filled(r, 4.0, crate::theme::active_tokens().accent_tint);
     } else if resp.hovered() {
         g.rect_filled(r, 4.0, crate::theme::active_tokens().well_bg);
     }

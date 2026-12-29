@@ -1048,6 +1048,7 @@ fn logic_combo_row(
     helper: Option<&str>,
     add_items: impl FnOnce(&mut egui::Ui),
 ) {
+    let tokens = crate::theme::active_tokens();
     let row_w = ui.available_width().max(480.0);
     let (row_rect, _) = ui.allocate_exact_size(egui::vec2(row_w, 26.0), egui::Sense::hover());
     ui.painter().text(
@@ -1055,7 +1056,7 @@ fn logic_combo_row(
         egui::Align2::RIGHT_CENTER,
         label,
         egui::FontId::proportional(12.0),
-        egui::Color32::from_rgb(0xd4, 0xd4, 0xdc),
+        tokens.text_primary,
     );
     let combo_rect = egui::Rect::from_min_size(
         egui::pos2(split_x + 10.0, row_rect.top() + 1.0),
@@ -1063,12 +1064,11 @@ fn logic_combo_row(
     );
     let mut combo_ui = ui.new_child(egui::UiBuilder::new().max_rect(combo_rect));
     let s = combo_ui.style_mut();
-    s.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(0x32, 0x32, 0x36);
-    s.visuals.widgets.inactive.weak_bg_fill = egui::Color32::from_rgb(0x32, 0x32, 0x36);
-    s.visuals.widgets.inactive.bg_stroke =
-        egui::Stroke::new(1.0, egui::Color32::from_rgb(0x46, 0x46, 0x4d));
-    s.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(0x3a, 0x3a, 0x40);
-    s.visuals.widgets.hovered.weak_bg_fill = egui::Color32::from_rgb(0x3a, 0x3a, 0x40);
+    s.visuals.widgets.inactive.bg_fill = tokens.well_bg;
+    s.visuals.widgets.inactive.weak_bg_fill = tokens.well_bg;
+    s.visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, tokens.border);
+    s.visuals.widgets.hovered.bg_fill = tokens.card_hover;
+    s.visuals.widgets.hovered.weak_bg_fill = tokens.card_hover;
     s.visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(5);
     s.visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(5);
     egui::ComboBox::from_id_salt(id)
@@ -1078,14 +1078,17 @@ fn logic_combo_row(
 
     if let Some(desc) = helper {
         ui.add_space(4.0);
-        let (h_rect, _) = ui.allocate_exact_size(egui::vec2(row_w, 18.0), egui::Sense::hover());
-        ui.painter().text(
-            egui::pos2(split_x + 10.0, h_rect.center().y),
-            egui::Align2::LEFT_CENTER,
-            desc,
+        let text_x = split_x + 10.0;
+        let wrap_w = (ui.max_rect().right() - text_x - 16.0).max(160.0);
+        let galley = ui.painter().layout(
+            desc.to_owned(),
             egui::FontId::proportional(11.5),
-            egui::Color32::from_rgb(0x8e, 0x8e, 0x96),
+            tokens.text_muted,
+            wrap_w,
         );
+        let h = galley.size().y.max(16.0);
+        let (h_rect, _) = ui.allocate_exact_size(egui::vec2(row_w, h), egui::Sense::hover());
+        ui.painter().galley(egui::pos2(text_x, h_rect.top()), galley, tokens.text_muted);
     }
     ui.add_space(6.0);
 }

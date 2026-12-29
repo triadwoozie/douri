@@ -304,11 +304,11 @@ fn segmented(
         let selected = *on;
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
         if selected {
-            g.rect_filled(r.shrink(1.0), cr, Color32::from_rgb(0x3a, 0x3a, 0x3e));
+            g.rect_filled(r.shrink(1.0), cr, crate::theme::active_tokens().card_hover);
             g.rect_stroke(
                 r.shrink(1.0),
                 cr,
-                Stroke::new(1.0, Color32::from_rgb(0x52, 0x52, 0x58)),
+                Stroke::new(1.0, crate::theme::active_tokens().border),
                 StrokeKind::Inside,
             );
         } else if resp.hovered() {
@@ -907,7 +907,7 @@ fn lcd(
                 );
                 let cpu_bar_r =
                     Rect::from_center_size(pos2(cur_x + 30.0, row_top_y), vec2(20.0, 5.0));
-                g.rect_filled(cpu_bar_r, 1.0, Color32::from_rgb(0x20, 0x20, 0x24));
+                g.rect_filled(cpu_bar_r, 1.0, crate::theme::active_tokens().well_bg);
                 let cpu_fill_w = cpu_bar_r.width() * s.cpu_load.clamp(0.0, 1.0);
                 if cpu_fill_w > 0.5 {
                     let col = if s.cpu_load > 0.85 {
@@ -932,7 +932,7 @@ fn lcd(
                 );
                 let hd_bar_r =
                     Rect::from_center_size(pos2(cur_x + 30.0, row_bot_y), vec2(20.0, 5.0));
-                g.rect_filled(hd_bar_r, 1.0, Color32::from_rgb(0x20, 0x20, 0x24));
+                g.rect_filled(hd_bar_r, 1.0, crate::theme::active_tokens().well_bg);
                 let hd_fill_w = hd_bar_r.width() * s.hd_load.clamp(0.0, 1.0);
                 if hd_fill_w > 0.5 {
                     let col = if s.hd_load > 0.85 {

@@ -271,7 +271,7 @@ fn tile(ui: &egui::Ui, r: Rect, t: Template, selected: bool, key: usize) -> (boo
 
     // Compact 36x36px icon container with 24px Phosphor glyph
     let icon_box = Rect::from_center_size(pos2(r.center().x, r.top() + 28.0), vec2(36.0, 36.0));
-    g.rect_filled(icon_box, 6.0, Color32::from_rgb(0x1a, 0x1a, 0x1d));
+    g.rect_filled(icon_box, 6.0, crate::theme::active_tokens().panel_fill);
     g.rect_stroke(
         icon_box,
         6.0,
@@ -324,7 +324,7 @@ fn empty_project_card(ui: &egui::Ui, r: Rect, selected: bool) -> (bool, bool) {
 
     // Compact 36x36px icon container with 22px Phosphor PLUS glyph
     let icon_box = Rect::from_center_size(pos2(r.center().x, r.top() + 28.0), vec2(36.0, 36.0));
-    g.rect_filled(icon_box, 6.0, Color32::from_rgb(0x1a, 0x1a, 0x1d));
+    g.rect_filled(icon_box, 6.0, crate::theme::active_tokens().panel_fill);
     g.rect_stroke(
         icon_box,
         6.0,
@@ -379,11 +379,11 @@ pub fn show(ui: &mut egui::Ui, s: &mut UiState) {
     };
     // Modal card with smooth 10px rounded corners
     let cr = 10.0;
-    g.rect_filled(area, cr, BG);
+    g.rect_filled(area, cr, crate::theme::active_tokens().canvas_bg);
     g.rect_stroke(
         area,
         cr,
-        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
         StrokeKind::Inside,
     );
 
@@ -417,7 +417,7 @@ pub fn show(ui: &mut egui::Ui, s: &mut UiState) {
         );
         let resp = ui.interact(r, egui::Id::unique(("chooser_section", k)), Sense::click());
         if c.section == sec {
-            g.rect_filled(r, 6.0, ACCENT);
+            g.rect_filled(r, 6.0, crate::theme::active_tokens().accent_active);
         } else if resp.hovered() {
             g.rect_filled(r, 6.0, Color32::from_white_alpha(10));
         }
@@ -724,7 +724,7 @@ pub fn show(ui: &mut egui::Ui, s: &mut UiState) {
                 );
                 let resp = ui.interact(r, egui::Id::unique(("chooser_recent", k)), Sense::click());
                 if c.selected == k {
-                    g.rect_filled(r, 6.0, ACCENT);
+                    g.rect_filled(r, 6.0, crate::theme::active_tokens().accent_active);
                 } else if resp.hovered() {
                     g.rect_filled(r, 6.0, Color32::from_white_alpha(10));
                 }
@@ -781,7 +781,7 @@ pub fn show(ui: &mut egui::Ui, s: &mut UiState) {
     g.rect_stroke(
         area,
         cr,
-        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
         StrokeKind::Inside,
     );
 
@@ -806,7 +806,7 @@ pub fn show(ui: &mut egui::Ui, s: &mut UiState) {
                 .fill(if can_choose {
                     Color32::from_rgb(0xf2, 0xf3, 0xf5)
                 } else {
-                    Color32::from_rgb(0x32, 0x33, 0x38)
+                    crate::theme::active_tokens().border
                 })
                 .stroke(Stroke::new(
                     1.0,

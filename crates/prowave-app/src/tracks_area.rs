@@ -3766,7 +3766,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &crate::mixer
         let y = lanes.top() + top - scroll_y;
         let row = Rect::from_min_size(pos2(lanes.left(), y), vec2(lanes.width(), row_h));
         if v.track_selected(p, i) {
-            g.rect_filled(row, 0.0, LANE_SEL);
+            g.rect_filled(row, 0.0, theme::active_tokens().panel_fill);
         }
         if p.tracks[i].kind == TrackKind::Folder {
             g.rect_filled(row, 0.0, Color32::from_white_alpha(10));
