@@ -250,27 +250,96 @@ pub fn show(ctx: &Context, project: &mut Project, s: &mut UiState) {
     } else if is_alchemist {
         vec2(900.0, 710.0)
     } else if is_physical {
-        vec2(900.0, 610.0)
+        vec2(1020.0, 560.0)
     } else if kind == Kind::Ensemble {
         vec2(660.0, 300.0)
     } else if kind == Kind::Clav {
-        vec2(760.0, 560.0)
+        vec2(820.0, 560.0)
     } else {
         vec2(640.0, 640.0)
+    };
+    let win_frame = if is_physical {
+        egui::Frame::NONE
+            .fill(egui::Color32::from_rgb(0x14, 0x15, 0x17))
+            .stroke(Stroke::new(1.0, egui::Color32::from_rgb(0x2c, 0x2d, 0x31)))
+            .corner_radius(egui::CornerRadius::same(8))
+            .inner_margin(egui::Margin::same(10))
+    } else if kind == Kind::Clav {
+        egui::Frame::NONE
+            .fill(egui::Color32::from_rgb(0x17, 0x16, 0x15))
+            .stroke(Stroke::new(1.0, egui::Color32::from_rgb(0x30, 0x2b, 0x26)))
+            .corner_radius(egui::CornerRadius::same(8))
+            .inner_margin(egui::Margin::same(6))
+    } else {
+        crate::fx_ui::studio_window(ctx)
     };
     crate::window_place::floating(ctx, window, preferred, vec2(270.0, 190.0))
         .id(egui::Id::unique(("studio-instrument", owner)))
         .open(&mut open)
-        .frame(crate::fx_ui::studio_window(ctx))
+        .frame(win_frame)
         .show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
+                let neutral_bg = if is_physical || kind == Kind::Clav {
+                    egui::Color32::from_rgb(0x24, 0x25, 0x28)
+                } else {
+                    theme::active_tokens().well_bg
+                };
+                let neutral_on = if is_physical {
+                    egui::Color32::from_rgb(0x52, 0x48, 0x31)
+                } else if kind == Kind::Clav {
+                    egui::Color32::from_rgb(0x5a, 0x3f, 0x22)
+                } else {
+                    theme::active_tokens().accent_tint
+                };
+                let neutral_stroke = if is_physical {
+                    egui::Color32::from_rgb(0xc8, 0xb0, 0x72)
+                } else if kind == Kind::Clav {
+                    egui::Color32::from_rgb(0xc8, 0x8d, 0x52)
+                } else {
+                    theme::active_tokens().accent_highlight
+                };
+                let neutral_text = if is_physical || kind == Kind::Clav {
+                    egui::Color32::from_rgb(0xe8, 0xe4, 0xd9)
+                } else {
+                    theme::active_tokens().text_primary
+                };
                 if ui
-                    .selectable_label(track.instrument_bypass, tr("Bypass"))
+                    .add(
+                        egui::Button::new(
+                            RichText::new(tr("Bypass"))
+                                .small()
+                                .color(if track.instrument_bypass {
+                                    neutral_text
+                                } else {
+                                    egui::Color32::from_rgb(0x9a, 0x98, 0x92)
+                                }),
+                        )
+                        .fill(if track.instrument_bypass {
+                            neutral_on
+                        } else {
+                            neutral_bg
+                        })
+                        .stroke(Stroke::new(
+                            1.0,
+                            if track.instrument_bypass {
+                                neutral_stroke
+                            } else {
+                                egui::Color32::from_rgb(0x3a, 0x3b, 0x3e)
+                            },
+                        )),
+                    )
                     .clicked()
                 {
                     track.instrument_bypass = !track.instrument_bypass;
                 }
-                if ui.button(tr("Reset")).clicked() {
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new(tr("Reset")).small().color(neutral_text))
+                            .fill(neutral_bg)
+                            .stroke(Stroke::new(1.0, egui::Color32::from_rgb(0x3a, 0x3b, 0x3e))),
+                    )
+                    .clicked()
+                {
                     doc.params.clear();
                 }
                 if kind == Kind::Alchemist {
@@ -1052,37 +1121,77 @@ fn physical_piano(
         .ctx()
         .data_mut(|d| *d.get_temp_mut_or_insert_with(mode_id, || capture_details));
 
+    let gold = egui::Color32::from_rgb(0xd4, 0xbd, 0x82);
+    let gold_dim = egui::Color32::from_rgb(0x3c, 0x38, 0x2e);
+    let panel_dark = egui::Color32::from_rgb(0x1e, 0x1f, 0x22);
+    let ivory = egui::Color32::from_rgb(0xec, 0xe8, 0xdc);
+    let muted = egui::Color32::from_rgb(0x9a, 0x99, 0x95);
+
     ui.horizontal_wrapped(|ui| {
-        // Header: instrument preset, Main | Details toggle, and quality.
-        ui.label(RichText::new(tr("Instrument Preset")).color(theme::TEXT_MUTED));
+        // Header: instrument preset, Main | Details toggle, and quality (theme-independent gold).
+        ui.label(RichText::new(tr("Instrument Preset")).small().color(muted));
         let current = value(doc, kind, piano::PRESET).round() as usize;
-        egui::ComboBox::from_id_salt(ui.scope_id().with("physical-preset"))
-            .selected_text(tr(PRESET_LABELS
-                .get(current)
-                .copied()
-                .unwrap_or("Studio Grand")))
-            .show_ui(ui, |ui| {
-                for (i, label) in PRESET_LABELS.iter().enumerate() {
-                    if ui.selectable_label(current == i, tr(label)).clicked() {
-                        apply_physical_preset(doc, i);
+        ui.scope(|ui| {
+            let v = ui.visuals_mut();
+            v.widgets.inactive.bg_fill = panel_dark;
+            v.widgets.inactive.weak_bg_fill = panel_dark;
+            v.widgets.inactive.fg_stroke = Stroke::new(1.0, ivory);
+            v.widgets.hovered.bg_fill = egui::Color32::from_rgb(0x28, 0x29, 0x2d);
+            v.widgets.hovered.weak_bg_fill = egui::Color32::from_rgb(0x28, 0x29, 0x2d);
+            v.widgets.hovered.fg_stroke = Stroke::new(1.0, gold);
+            v.selection.bg_fill = gold_dim;
+            v.selection.stroke = Stroke::new(1.0, gold);
+            egui::ComboBox::from_id_salt(ui.scope_id().with("physical-preset"))
+                .selected_text(
+                    RichText::new(tr(PRESET_LABELS
+                        .get(current)
+                        .copied()
+                        .unwrap_or("Studio Grand")))
+                    .color(ivory),
+                )
+                .show_ui(ui, |ui| {
+                    for (i, label) in PRESET_LABELS.iter().enumerate() {
+                        if ui.selectable_label(current == i, tr(label)).clicked() {
+                            apply_physical_preset(doc, i);
+                        }
                     }
-                }
-            });
-        ui.separator();
-        if ui.selectable_label(!details, tr("Main")).clicked() {
-            details = false;
+                });
+        });
+        ui.add_space(6.0);
+        for (is_det, lbl) in [(false, tr("Main")), (true, tr("Details"))] {
+            let active = details == is_det;
+            let btn = egui::Button::new(
+                RichText::new(lbl)
+                    .small()
+                    .color(if active { ivory } else { muted }),
+            )
+            .fill(if active { gold_dim } else { panel_dark })
+            .stroke(Stroke::new(
+                1.0,
+                if active { gold } else { egui::Color32::from_rgb(0x32, 0x33, 0x37) },
+            ))
+            .min_size(vec2(58.0, 22.0));
+            if ui.add(btn).clicked() {
+                details = is_det;
+            }
         }
-        if ui.selectable_label(details, tr("Details")).clicked() {
-            details = true;
-        }
-        ui.separator();
-        ui.label(RichText::new(tr("Quality")).color(theme::TEXT_MUTED));
+        ui.add_space(8.0);
+        ui.label(RichText::new(tr("Quality")).small().color(muted));
         let quality = value(doc, kind, piano::QUALITY).round() as i32;
         for (i, label) in ["Light", "Balanced", "Full"].iter().enumerate() {
-            if ui
-                .selectable_label(quality == i as i32, tr(label))
-                .clicked()
-            {
+            let active = quality == i as i32;
+            let btn = egui::Button::new(
+                RichText::new(tr(label))
+                    .small()
+                    .color(if active { ivory } else { muted }),
+            )
+            .fill(if active { gold_dim } else { panel_dark })
+            .stroke(Stroke::new(
+                1.0,
+                if active { gold } else { egui::Color32::from_rgb(0x32, 0x33, 0x37) },
+            ))
+            .min_size(vec2(56.0, 22.0));
+            if ui.add(btn).clicked() {
                 set(doc, kind, piano::QUALITY, i as f32);
             }
         }
@@ -1097,97 +1206,320 @@ fn physical_piano(
     }
 }
 
+// ---------------------------------------------------------------------------
+// Pickup Clav — 1:1 warm walnut woodgrain + dark leatherette + ivory hardware
+// Theme-independent by explicit request.
+// ---------------------------------------------------------------------------
+
+const CLAV_WOOD_BG: egui::Color32 = egui::Color32::from_rgb(0xb8, 0x77, 0x42);
+const CLAV_INK: egui::Color32 = egui::Color32::from_rgb(0x27, 0x1a, 0x10);
+const CLAV_INK_SOFT: egui::Color32 = egui::Color32::from_rgb(0x3a, 0x26, 0x16);
+const CLAV_AMBER: egui::Color32 = egui::Color32::from_rgb(0xf4, 0x9b, 0x26);
+const CLAV_AMBER_DIM: egui::Color32 = egui::Color32::from_rgb(0x52, 0x3b, 0x24);
+const CLAV_IVORY: egui::Color32 = egui::Color32::from_rgb(0xeb, 0xe7, 0xde);
+const CLAV_IVORY_HI: egui::Color32 = egui::Color32::from_rgb(0xf8, 0xf5, 0xef);
+const CLAV_IVORY_SHADE: egui::Color32 = egui::Color32::from_rgb(0xc3, 0xbe, 0xb3);
+const CLAV_IVORY_RIM: egui::Color32 = egui::Color32::from_rgb(0x88, 0x82, 0x76);
+
+fn clav_wood_texture(ctx: &Context) -> egui::TextureHandle {
+    let key = egui::Id::unique("clav-walnut-wood-tex-v1");
+    if let Some(tex) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(key)) {
+        return tex;
+    }
+    let w = 512usize;
+    let h = 256usize;
+    let mut pixels = vec![0u8; w * h * 4];
+    for y in 0..h {
+        let yf = y as f32 / h as f32;
+        // Gentle horizontal board tone shift (warmer honey mid, slightly deeper walnut edges).
+        let board_shade = 1.0 - 0.10 * ((yf - 0.48) * 2.0).powi(2);
+        for x in 0..w {
+            let xf = x as f32 / w as f32;
+            // Multi-octave wavy horizontal woodgrain.
+            let warp = (xf * 5.2 + yf * 2.0).sin() * 0.018
+                + (xf * 11.7 - yf * 3.1).sin() * 0.008;
+            let g1 = ((yf + warp) * 78.0).sin();
+            let g2 = ((yf + warp * 1.4) * 195.0 + (xf * 7.0).sin() * 0.8).sin();
+            let g3 = ((yf * 420.0 + xf * 13.0).sin()) * 0.5;
+            // Deterministic fine fiber hash.
+            let hval = (x.wrapping_mul(374761393).wrapping_add(y.wrapping_mul(668265263)))
+                .wrapping_mul(1274126177);
+            let grain_noise = (((hval >> 20) & 0xff) as f32 / 255.0 - 0.5) * 0.055;
+            // Subtle darker cathedral patch near upper-left & lower-right.
+            let knot_l = ((xf - 0.12).powi(2) * 3.5 + (yf - 0.45).powi(2) * 12.0).exp_neg();
+            let shade = (board_shade
+                + g1 * 0.058
+                + g2 * 0.036
+                + g3 * 0.022
+                + grain_noise
+                - knot_l * 0.11)
+                .clamp(0.62, 1.18);
+            let r = (CLAV_WOOD_BG.r() as f32 * shade).clamp(0.0, 255.0) as u8;
+            let g = (CLAV_WOOD_BG.g() as f32 * (shade * 0.96)).clamp(0.0, 255.0) as u8;
+            let b = (CLAV_WOOD_BG.b() as f32 * (shade * 0.90)).clamp(0.0, 255.0) as u8;
+            let i = (y * w + x) * 4;
+            pixels[i] = r;
+            pixels[i + 1] = g;
+            pixels[i + 2] = b;
+            pixels[i + 3] = 255;
+        }
+    }
+    let color = egui::ColorImage::from_rgba_unmultiplied([w, h], &pixels);
+    let tex = ctx.load_texture("clav-walnut-wood", color, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(key, tex.clone()));
+    tex
+}
+
+trait ExpNeg {
+    fn exp_neg(self) -> Self;
+}
+impl ExpNeg for f32 {
+    fn exp_neg(self) -> Self {
+        (-self).exp()
+    }
+}
+
+fn draw_power_glyph(painter: &egui::Painter, center: Pos2, r: f32, color: egui::Color32, width: f32) {
+    let steps = 20;
+    let start = -std::f32::consts::FRAC_PI_2 + 0.52;
+    let end = std::f32::consts::FRAC_PI_2 * 3.0 - 0.52;
+    let pts: Vec<Pos2> = (0..=steps)
+        .map(|i| {
+            let t = i as f32 / steps as f32;
+            let a = start + (end - start) * t;
+            pos2(center.x + a.cos() * r, center.y + a.sin() * r)
+        })
+        .collect();
+    painter.add(egui::Shape::line(pts, Stroke::new(width, color)));
+    painter.line_segment(
+        [pos2(center.x, center.y - r * 1.18), pos2(center.x, center.y - r * 0.05)],
+        Stroke::new(width, color),
+    );
+}
+
+fn clav_amber_power_btn(ui: &mut Ui, id: egui::Id, center: Pos2, radius: f32, on: bool) -> bool {
+    let rect = Rect::from_center_size(center, vec2(radius * 2.4, radius * 2.4));
+    let resp = ui
+        .interact(rect, id, Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    let p = ui.painter();
+    // Outer dark recessed bezel + soft shadow.
+    p.circle_filled(pos2(center.x, center.y + 1.5), radius + 2.5, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 125));
+    p.circle_filled(center, radius + 1.8, egui::Color32::from_rgb(0x1f, 0x16, 0x0e));
+    if on {
+        p.circle_filled(center, radius + 4.5, CLAV_AMBER.gamma_multiply(0.16));
+        p.circle_filled(center, radius, egui::Color32::from_rgb(0xd4, 0x7c, 0x18));
+        p.circle_filled(pos2(center.x, center.y - radius * 0.14), radius * 0.80, CLAV_AMBER);
+        p.circle_stroke(center, radius, Stroke::new(1.0, egui::Color32::from_rgb(0x88, 0x4b, 0x0e)));
+        draw_power_glyph(p, center, radius * 0.44, egui::Color32::from_rgb(0x2c, 0x18, 0x06), 1.6);
+    } else {
+        p.circle_filled(center, radius, CLAV_AMBER_DIM);
+        p.circle_filled(pos2(center.x, center.y - radius * 0.12), radius * 0.78, egui::Color32::from_rgb(0x6b, 0x4e, 0x32));
+        p.circle_stroke(center, radius, Stroke::new(1.0, egui::Color32::from_rgb(0x2a, 0x1d, 0x12)));
+        draw_power_glyph(p, center, radius * 0.44, egui::Color32::from_rgb(0x1e, 0x14, 0x0c), 1.5);
+    }
+    if resp.hovered() {
+        p.circle_stroke(center, radius + 1.2, Stroke::new(1.0, CLAV_IVORY_HI.gamma_multiply(0.55)));
+    }
+    resp.clicked()
+}
+
+fn clav_ivory_knob(
+    ui: &mut Ui,
+    doc: &mut StudioInstrumentDoc,
+    kind: Kind,
+    id: u32,
+    center: Pos2,
+    radius: f32,
+    label: &str,
+    show_arc: bool,
+) {
+    let Some(param) = kind.parameter(id) else {
+        return;
+    };
+    let current = value(doc, kind, id);
+    let mut norm = ((current - param.min) / (param.max - param.min).max(1e-6)).clamp(0.0, 1.0);
+    let hit = Rect::from_center_size(center, vec2(radius * 2.5, radius * 2.5));
+    let resp = ui
+        .interact(hit, ui.scope_id().with(("clav-knob", id)), Sense::click_and_drag())
+        .on_hover_cursor(egui::CursorIcon::ResizeVertical);
+    if resp.double_clicked() {
+        set(doc, kind, id, param.default);
+        norm = ((param.default - param.min) / (param.max - param.min).max(1e-6)).clamp(0.0, 1.0);
+    } else if resp.dragged() {
+        let sens = if ui.input(|i| i.modifiers.shift) { 0.0018 } else { 0.0058 };
+        norm = (norm - resp.drag_delta().y * sens).clamp(0.0, 1.0);
+        set(doc, kind, id, param.min + norm * (param.max - param.min));
+    }
+    let p = ui.painter();
+    // Label engraved above knob.
+    p.text(
+        pos2(center.x, center.y - radius - 14.0),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(10.0),
+        CLAV_INK,
+    );
+    // Optional open dark arc above (used on VOLUME knob like the reference).
+    let a_start = std::f32::consts::PI * 0.78;
+    let a_sweep = std::f32::consts::PI * 1.44;
+    if show_arc {
+        // Thick tapered dark open arc above the VOLUME knob matching the hardware faceplate.
+        let steps = 28;
+        let arc_r = radius + 6.5;
+        let top_start = std::f32::consts::PI * 1.12;
+        let top_sweep = std::f32::consts::PI * 0.76;
+        let pts: Vec<Pos2> = (0..=steps)
+            .map(|i| {
+                let t = i as f32 / steps as f32;
+                let a = top_start + top_sweep * t;
+                pos2(center.x + a.cos() * arc_r, center.y + a.sin() * arc_r)
+            })
+            .collect();
+        p.add(egui::Shape::line(pts, Stroke::new(3.2, egui::Color32::from_rgb(0x1f, 0x16, 0x0e))));
+    } else {
+        // Engraved 11 radial dark tick marks around the knob.
+        for i in 0..11 {
+            let t = i as f32 / 10.0;
+            let a = a_start + a_sweep * t;
+            let r0 = radius + 4.0;
+            let r1 = radius + if i % 5 == 0 { 8.5 } else { 6.8 };
+            p.line_segment(
+                [
+                    pos2(center.x + a.cos() * r0, center.y + a.sin() * r0),
+                    pos2(center.x + a.cos() * r1, center.y + a.sin() * r1),
+                ],
+                Stroke::new(1.2, CLAV_INK.gamma_multiply(0.84)),
+            );
+        }
+    }
+    // Soft cast drop shadow down-right.
+    p.circle_filled(
+        pos2(center.x + 1.5, center.y + 4.0),
+        radius + 1.0,
+        egui::Color32::from_rgba_unmultiplied(15, 10, 4, 120),
+    );
+    // Outer metallic/ivory skirt.
+    p.circle_filled(center, radius, CLAV_IVORY_SHADE);
+    p.circle_stroke(center, radius, Stroke::new(1.0, CLAV_IVORY_RIM));
+    // Concave cream face highlight.
+    p.circle_filled(pos2(center.x - 0.5, center.y - 1.0), radius * 0.88, CLAV_IVORY);
+    p.circle_filled(
+        pos2(center.x - radius * 0.14, center.y - radius * 0.16),
+        radius * 0.66,
+        CLAV_IVORY_HI,
+    );
+    p.circle_stroke(center, radius * 0.86, Stroke::new(0.8, CLAV_IVORY_HI.gamma_multiply(0.65)));
+    // Recessed circular dimple indicator.
+    let angle = a_start + a_sweep * norm;
+    let dimple = pos2(
+        center.x + angle.cos() * (radius * 0.62),
+        center.y + angle.sin() * (radius * 0.62),
+    );
+    p.circle_filled(dimple, (radius * 0.115).max(2.2), egui::Color32::from_rgb(0x6e, 0x6a, 0x62));
+    p.circle_filled(
+        pos2(dimple.x + 0.5, dimple.y + 0.5),
+        (radius * 0.08).max(1.5),
+        egui::Color32::from_rgb(0x9b, 0x97, 0x8e),
+    );
+    if resp.hovered() || resp.dragged() {
+        let unit = match param.unit {
+            Unit::Db => " dB",
+            Unit::Hz => " Hz",
+            Unit::Ms => " ms",
+            Unit::Seconds => " s",
+            Unit::Percent => "%",
+            _ => "",
+        };
+        resp.on_hover_text(format!("{label}: {current:.1}{unit}"));
+    }
+}
+
+fn draw_clav_dropdown_pill(
+    ui: &mut Ui,
+    id: egui::Id,
+    rect: Rect,
+    selected: &str,
+    options: &[&str],
+    cur_idx: usize,
+) -> Option<usize> {
+    let mut picked = None;
+    let p = ui.painter();
+    p.rect_filled(rect, rect.height() * 0.5, egui::Color32::from_rgb(0x9f, 0x67, 0x37));
+    p.rect_stroke(
+        rect,
+        rect.height() * 0.5,
+        Stroke::new(1.0, egui::Color32::from_rgb(0x52, 0x33, 0x18)),
+        StrokeKind::Inside,
+    );
+    p.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        selected,
+        FontId::proportional(9.5),
+        CLAV_INK,
+    );
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+        let resp = ui
+            .interact(rect, id, Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        egui::Popup::from_toggle_button_response(&resp).show(|ui| {
+            for (i, label) in options.iter().enumerate() {
+                if ui.selectable_label(cur_idx == i, *label).clicked() {
+                    picked = Some(i);
+                }
+            }
+        });
+    });
+    picked
+}
+
+fn draw_clav_note_sync_btn(ui: &mut Ui, id: egui::Id, center: Pos2, on: bool) -> bool {
+    let r = 8.5;
+    let rect = Rect::from_center_size(center, vec2(22.0, 22.0));
+    let resp = ui
+        .interact(rect, id, Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tr("Sync"));
+    let p = ui.painter();
+    p.circle_filled(pos2(center.x, center.y + 1.5), r + 0.5, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 100));
+    p.circle_filled(center, r, if on { CLAV_AMBER } else { CLAV_IVORY });
+    p.circle_stroke(center, r, Stroke::new(1.0, if on { egui::Color32::from_rgb(0x7e, 0x45, 0x0c) } else { CLAV_IVORY_RIM }));
+    // Crisp vector beamed eighth note.
+    let col = CLAV_INK;
+    p.circle_filled(pos2(center.x - 1.5, center.y + 2.8), 2.1, col);
+    p.line_segment([pos2(center.x + 0.3, center.y + 2.6), pos2(center.x + 0.3, center.y - 4.0)], Stroke::new(1.3, col));
+    p.line_segment([pos2(center.x + 0.3, center.y - 4.0), pos2(center.x + 3.6, center.y - 2.3)], Stroke::new(1.5, col));
+    resp.clicked()
+}
+
+fn draw_rotated_label(painter: &egui::Painter, center: Pos2, text: &str, font: FontId, color: egui::Color32) {
+    let galley = painter.layout_no_wrap(text.to_owned(), font, color);
+    let size = galley.size();
+    // Rotating by -FRAC_PI_2 maps local (+x, +y) to screen (+y, -x).
+    let pos = pos2(center.x - size.y * 0.5, center.y + size.x * 0.5);
+    painter.add(egui::Shape::Text(egui::epaint::TextShape {
+        pos,
+        galley,
+        underline: Stroke::NONE,
+        fallback_color: color,
+        override_text_color: None,
+        opacity_factor: 1.0,
+        angle: -std::f32::consts::FRAC_PI_2,
+    }));
+}
+
 fn pickup_clav(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
     let kind = Kind::Clav;
-    let tokens = theme::active_tokens();
     let tab_id = ui.scope_id().with("pickup-clav-tab");
     let mut tab: u8 = ui
         .ctx()
         .data_mut(|d| *d.get_temp_mut_or_insert_with(tab_id, || 0u8));
 
-    // Top bar: Model selector badge on the left, Main | Effects | Details tabs on the right.
     const CLAV_MODELS: &[&str] = &[
         "Bell", "Classic 1", "Classic 2", "Dulcimer", "Funk", "Harpsi 1", "Harpsi 2",
         "Mellow", "Plectrum 1", "Plectrum 2", "Sitar", "Worn 1", "Worn 2", "Wood",
     ];
-    let cur_model = (value(doc, kind, 23).round() as usize).min(CLAV_MODELS.len() - 1);
-    ui.horizontal(|ui| {
-        egui::ComboBox::from_id_salt(ui.scope_id().with("clav-model"))
-            .selected_text(RichText::new(CLAV_MODELS[cur_model]).strong().size(14.0))
-            .width(170.0)
-            .show_ui(ui, |ui| {
-                for (i, label) in CLAV_MODELS.iter().enumerate() {
-                    if ui.selectable_label(cur_model == i, *label).clicked() {
-                        set(doc, kind, 23, i as f32);
-                    }
-                }
-            });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            for (idx, lbl) in [(2u8, tr("Details")), (1u8, tr("Effects")), (0u8, tr("Main"))] {
-                let active = tab == idx;
-                let btn = egui::Button::new(
-                    RichText::new(lbl)
-                        .small()
-                        .color(if active { tokens.text_primary } else { tokens.text_muted }),
-                )
-                .fill(if active { tokens.accent_tint } else { tokens.well_bg })
-                .stroke(Stroke::new(
-                    1.0,
-                    if active { tokens.accent_highlight } else { theme::BORDER },
-                ))
-                .min_size(vec2(68.0, 24.0));
-                if ui.add(btn).clicked() {
-                    tab = idx;
-                }
-            }
-        });
-    });
-    ui.ctx().data_mut(|d| d.insert_temp(tab_id, tab));
-    ui.add_space(6.0);
-
-    if tab == 2 {
-        section(ui, tr("String & Pickup Modeling"), |ui| {
-            ui.horizontal_wrapped(|ui| {
-                knobs(
-                    ui,
-                    doc,
-                    kind,
-                    &[
-                        (5, tr("Decay")),
-                        (6, tr("Release")),
-                        (8, tr("Stiffness")),
-                        (31, tr("Brilliance")),
-                        (10, tr("Click Intensity")),
-                        (9, tr("Velocity Sensitivity")),
-                        (46, tr("Inharmonicity")),
-                        (51, tr("Warmth")),
-                    ],
-                );
-            });
-        });
-        ui.add_space(6.0);
-        section(ui, tr("Pickup Geometry"), |ui| {
-            ui.horizontal_wrapped(|ui| {
-                knobs(
-                    ui,
-                    doc,
-                    kind,
-                    &[
-                        (24, tr("Upper Pos")),
-                        (25, tr("Upper Angle")),
-                        (26, tr("Lower Pos")),
-                        (27, tr("Lower Angle")),
-                        (28, tr("Key Spread")),
-                        (29, tr("Pickup Spread")),
-                        (49, tr("Tune")),
-                    ],
-                );
-            });
-        });
-        return;
-    }
-
-    // Upper 4-module Effects rack (Wah, Compressor, Distortion, Modulation) with master power.
     const WAH_MODES: &[&str] = &[
         "Classic Wah", "Retro Wah", "Modern Wah", "Opto Wah 1",
         "Opto Wah 2", "Resonant LP", "Resonant HP", "Peak",
@@ -1198,300 +1530,388 @@ fn pickup_clav(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
         "Mod-Wah-Dist", "Wah-Dist-Mod", "Wah-Mod-Dist",
     ];
 
-    let fx_master = value(doc, kind, 33) >= 0.5;
-    ui.horizontal(|ui| {
-        let pwr = egui::Button::new(
-            RichText::new(tr("FX"))
-                .small()
-                .strong()
-                .color(if fx_master { tokens.text_primary } else { tokens.text_muted }),
-        )
-        .fill(if fx_master { tokens.accent_active } else { tokens.well_bg })
-        .stroke(Stroke::new(
-            1.0,
-            if fx_master { tokens.accent_highlight } else { theme::BORDER },
-        ))
-        .min_size(vec2(32.0, 22.0));
-        if ui.add(pwr).clicked() {
-            set(doc, kind, 33, if fx_master { 0.0 } else { 1.0 });
-        }
-        if tab == 1 {
-            let ord = (value(doc, kind, 36).round() as usize).min(ORDERS.len() - 1);
-            ui.label(RichText::new(tr("Effect Order")).small().color(tokens.text_muted));
-            egui::ComboBox::from_id_salt(ui.scope_id().with("clav-fx-order"))
-                .selected_text(ORDERS[ord])
-                .width(120.0)
-                .show_ui(ui, |ui| {
-                    for (i, label) in ORDERS.iter().enumerate() {
-                        if ui.selectable_label(ord == i, *label).clicked() {
-                            set(doc, kind, 36, i as f32);
-                        }
-                    }
-                });
-        }
-    });
-    ui.add_space(4.0);
+    let total_w = ui.available_width().max(720.0);
+    let total_h = 492.0;
+    let (frame_rect, _) = ui.allocate_exact_size(vec2(total_w, total_h), Sense::hover());
+    let p = ui.painter().clone();
 
-    ui.columns(4, |cols| {
-        for col in cols.iter_mut() {
-            col.set_min_height(216.0);
-        }
-        // Wah
-        section(&mut cols[0], tr("Wah"), |ui| {
-            let on = value(doc, kind, 11) >= 0.5;
-            if ui.add(egui::Button::selectable(on, tr("On"))).clicked() {
-                set(doc, kind, 11, if on { 0.0 } else { 1.0 });
-            }
-            let wm = (value(doc, kind, 39).round() as usize).min(WAH_MODES.len() - 1);
-            egui::ComboBox::from_id_salt(ui.scope_id().with("clav-wah-mode"))
-                .selected_text(WAH_MODES[wm])
-                .width(ui.available_width().max(72.0))
-                .show_ui(ui, |ui| {
-                    for (i, label) in WAH_MODES.iter().enumerate() {
-                        if ui.selectable_label(wm == i, *label).clicked() {
-                            set(doc, kind, 39, i as f32);
-                        }
-                    }
-                });
-            ui.add_space(4.0);
-            knobs(ui, doc, kind, &[(12, tr("Range")), (40, tr("Envelope"))]);
-        });
-        // Compressor
-        section(&mut cols[1], tr("Compressor"), |ui| {
-            let on = value(doc, kind, 34) >= 0.5;
-            if ui.add(egui::Button::selectable(on, tr("On"))).clicked() {
-                set(doc, kind, 34, if on { 0.0 } else { 1.0 });
-            }
-            ui.add_space(4.0);
-            knobs(ui, doc, kind, &[(35, tr("Ratio"))]);
-        });
-        // Distortion
-        section(&mut cols[2], tr("Distortion"), |ui| {
-            let on = value(doc, kind, 13) >= 0.5;
-            if ui.add(egui::Button::selectable(on, tr("On"))).clicked() {
-                set(doc, kind, 13, if on { 0.0 } else { 1.0 });
-            }
-            ui.add_space(4.0);
-            knobs(ui, doc, kind, &[(14, tr("Gain")), (38, tr("Tone"))]);
-        });
-        // Modulation
-        section(&mut cols[3], tr("Modulation"), |ui| {
-            ui.horizontal(|ui| {
-                let on = value(doc, kind, 15) >= 0.5;
-                if ui.add(egui::Button::selectable(on, tr("On"))).clicked() {
-                    set(doc, kind, 15, if on { 0.0 } else { 1.0 });
+    // Outer dark leatherette bezel.
+    p.rect_filled(frame_rect, 4.0, egui::Color32::from_rgb(0x1b, 0x1a, 0x19));
+    p.rect_stroke(frame_rect, 4.0, Stroke::new(1.0, egui::Color32::from_rgb(0x3a, 0x35, 0x30)), StrokeKind::Inside);
+
+    // Header bar (48px tall): dark brushed top strip with preset badge & ivory tabs.
+    let bezel = 6.0;
+    let header_rect = Rect::from_min_max(
+        pos2(frame_rect.left() + bezel, frame_rect.top() + bezel),
+        pos2(frame_rect.right() - bezel, frame_rect.top() + bezel + 46.0),
+    );
+    p.rect_filled(header_rect, 2.0, egui::Color32::from_rgb(0x25, 0x25, 0x24));
+    p.line_segment(
+        [header_rect.left_top(), header_rect.right_top()],
+        Stroke::new(1.0, egui::Color32::from_rgb(0x45, 0x45, 0x43)),
+    );
+    p.line_segment(
+        [header_rect.left_bottom(), header_rect.right_bottom()],
+        Stroke::new(1.5, egui::Color32::from_rgb(0x0c, 0x0b, 0x0a)),
+    );
+
+    // Left brushed preset badge ("Classic 1").
+    let cur_model = (value(doc, kind, 23).round() as usize).min(CLAV_MODELS.len() - 1);
+    let badge_rect = Rect::from_min_size(
+        pos2(header_rect.left() + 10.0, header_rect.top() + 7.0),
+        vec2(215.0, 32.0),
+    );
+    p.rect_filled(badge_rect, 4.0, egui::Color32::from_rgb(0x36, 0x36, 0x35));
+    p.rect_filled(
+        Rect::from_min_max(badge_rect.left_top(), pos2(badge_rect.right(), badge_rect.center().y)),
+        egui::CornerRadius { nw: 4, ne: 4, sw: 0, se: 0 },
+        egui::Color32::from_rgb(0x43, 0x43, 0x41),
+    );
+    p.rect_stroke(badge_rect, 4.0, Stroke::new(1.0, egui::Color32::from_rgb(0x14, 0x14, 0x13)), StrokeKind::Inside);
+    p.text(
+        badge_rect.center(),
+        Align2::CENTER_CENTER,
+        CLAV_MODELS[cur_model],
+        FontId::proportional(17.0),
+        egui::Color32::from_rgb(0xdc, 0xd8, 0xd0),
+    );
+    ui.scope_builder(egui::UiBuilder::new().max_rect(badge_rect), |ui| {
+        let resp = ui
+            .interact(badge_rect, ui.scope_id().with("clav-model-badge"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        egui::Popup::from_toggle_button_response(&resp).show(|ui| {
+            for (i, label) in CLAV_MODELS.iter().enumerate() {
+                if ui.selectable_label(cur_model == i, *label).clicked() {
+                    set(doc, kind, 23, i as f32);
                 }
+            }
+        });
+    });
+
+    // Right raised ivory segmented tabs: MAIN | EFFECTS | DETAILS.
+    let tabs_w = 246.0;
+    let tabs_rect = Rect::from_min_size(
+        pos2(header_rect.right() - tabs_w - 14.0, header_rect.top() + 10.0),
+        vec2(tabs_w, 26.0),
+    );
+    p.rect_filled(tabs_rect, 4.0, egui::Color32::from_rgb(0x12, 0x12, 0x11));
+    let seg_w = tabs_w / 3.0;
+    for (idx, lbl) in [(0u8, "MAIN"), (1u8, "EFFECTS"), (2u8, "DETAILS")] {
+        let r = Rect::from_min_size(pos2(tabs_rect.left() + idx as f32 * seg_w, tabs_rect.top()), vec2(seg_w, tabs_rect.height()));
+        let active = tab == idx;
+        let fill = if active { egui::Color32::from_rgb(0xb2, 0xac, 0xa2) } else { CLAV_IVORY_HI };
+        let cr = egui::CornerRadius {
+            nw: if idx == 0 { 4 } else { 0 },
+            sw: if idx == 0 { 4 } else { 0 },
+            ne: if idx == 2 { 4 } else { 0 },
+            se: if idx == 2 { 4 } else { 0 },
+        };
+        p.rect_filled(r.shrink(0.5), cr, fill);
+        p.rect_stroke(r, cr, Stroke::new(1.0, egui::Color32::from_rgb(0x64, 0x60, 0x58)), StrokeKind::Inside);
+        p.text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            lbl,
+            FontId::proportional(10.0),
+            egui::Color32::from_rgb(0x22, 0x1d, 0x17),
+        );
+        if ui
+            .interact(r, ui.scope_id().with(("clav-tab", idx)), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
+        {
+            tab = idx;
+        }
+    }
+    ui.ctx().data_mut(|d| d.insert_temp(tab_id, tab));
+
+    // Main warm walnut/maple woodgrain faceplate.
+    let wood_rect = Rect::from_min_max(
+        pos2(frame_rect.left() + bezel, header_rect.bottom()),
+        pos2(frame_rect.right() - bezel, frame_rect.bottom() - bezel),
+    );
+    let wood_tex = clav_wood_texture(ui.ctx());
+    p.image(
+        wood_tex.id(),
+        wood_rect,
+        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+        egui::Color32::WHITE,
+    );
+    // Top warm specular bevel + bottom dark edge shadow.
+    p.line_segment(
+        [pos2(wood_rect.left(), wood_rect.top() + 0.5), pos2(wood_rect.right(), wood_rect.top() + 0.5)],
+        Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 220, 175, 80)),
+    );
+    p.rect_stroke(wood_rect, 0.0, Stroke::new(1.0, egui::Color32::from_rgb(0x3a, 0x22, 0x10)), StrokeKind::Inside);
+
+    if tab == 2 {
+        // Details tab styled in the exact same walnut & ivory hardware palette.
+        let top_y = wood_rect.top() + 34.0;
+        p.text(pos2(wood_rect.left() + 26.0, top_y - 12.0), Align2::LEFT_CENTER, tr("String & Pickup Modeling"), FontId::proportional(11.0), CLAV_INK);
+        let row1: [(u32, &str); 8] = [
+            (5, tr("Decay")), (6, tr("Release")), (8, tr("Stiffness")), (31, tr("Brilliance")),
+            (10, tr("Click Intensity")), (9, tr("Velocity Sensitivity")), (46, tr("Inharmonicity")), (51, tr("Warmth")),
+        ];
+        let step_x = (wood_rect.width() - 60.0) / 4.0;
+        for (i, (pid, lbl)) in row1.iter().enumerate() {
+            let cx = wood_rect.left() + 30.0 + step_x * ((i % 4) as f32 + 0.5);
+            let cy = wood_rect.top() + 86.0 + (i / 4) as f32 * 102.0;
+            clav_ivory_knob(ui, doc, kind, *pid, pos2(cx, cy), 22.0, lbl, false);
+        }
+        let div_y = wood_rect.top() + 244.0;
+        p.line_segment([pos2(wood_rect.left() + 18.0, div_y), pos2(wood_rect.right() - 18.0, div_y)], Stroke::new(1.0, CLAV_INK.gamma_multiply(0.45)));
+        p.text(pos2(wood_rect.left() + 26.0, div_y + 18.0), Align2::LEFT_CENTER, tr("Pickup Geometry"), FontId::proportional(11.0), CLAV_INK);
+        let row2: [(u32, &str); 7] = [
+            (24, tr("Upper Pos")), (25, tr("Upper Angle")), (26, tr("Lower Pos")), (27, tr("Lower Angle")),
+            (28, tr("Key Spread")), (29, tr("Pickup Spread")), (49, tr("Tune")),
+        ];
+        for (i, (pid, lbl)) in row2.iter().enumerate() {
+            let cx = wood_rect.left() + 30.0 + step_x * ((i % 4) as f32 + 0.5);
+            let cy = div_y + 68.0 + (i / 4) as f32 * 96.0;
+            clav_ivory_knob(ui, doc, kind, *pid, pos2(cx, cy), 20.0, lbl, false);
+        }
+        return;
+    }
+
+    // Upper FX Deck: master glowing amber power button + 4 beveled module boxes.
+    let deck_top = wood_rect.top() + 10.0;
+    let deck_bot = wood_rect.top() + 262.0;
+    let fx_master = value(doc, kind, 33) >= 0.5;
+    let master_c = pos2(wood_rect.left() + 42.0, deck_top + 28.0);
+    if clav_amber_power_btn(ui, ui.scope_id().with("clav-fx-master"), master_c, 13.0, fx_master) {
+        set(doc, kind, 33, if fx_master { 0.0 } else { 1.0 });
+    }
+    p.text(
+        pos2(master_c.x, master_c.y + 20.0),
+        Align2::CENTER_CENTER,
+        tr("FX"),
+        FontId::proportional(9.0),
+        CLAV_INK,
+    );
+    if tab == 1 {
+        let ord = (value(doc, kind, 36).round() as usize).min(ORDERS.len() - 1);
+        let ord_r = Rect::from_center_size(pos2(wood_rect.left() + 42.0, deck_top + 96.0), vec2(74.0, 22.0));
+        p.text(pos2(ord_r.center().x, ord_r.top() - 9.0), Align2::CENTER_CENTER, tr("Effect Order"), FontId::proportional(8.5), CLAV_INK);
+        if let Some(i) = draw_clav_dropdown_pill(ui, ui.scope_id().with("clav-fx-order"), ord_r, ORDERS[ord], ORDERS, ord) {
+            set(doc, kind, 36, i as f32);
+        }
+    }
+
+    let mods_left = wood_rect.left() + 86.0;
+    let mods_right = wood_rect.right() - 10.0;
+    let mod_w = (mods_right - mods_left) / 4.0;
+    let mod_titles = [
+        tr("Wah").to_uppercase(),
+        tr("Compressor").to_uppercase(),
+        tr("Distortion").to_uppercase(),
+        tr("Modulation").to_uppercase(),
+    ];
+    let mod_pwr_ids = [11u32, 34u32, 13u32, 15u32];
+
+    for m in 0..4 {
+        let mr = Rect::from_min_max(
+            pos2(mods_left + m as f32 * mod_w + 1.0, deck_top),
+            pos2(mods_left + (m + 1) as f32 * mod_w - 1.0, deck_bot),
+        );
+        // Subtle recessed wood panel bevel.
+        p.rect_filled(mr, 5.0, egui::Color32::from_rgba_unmultiplied(255, 220, 170, 14));
+        p.rect_stroke(mr, 5.0, Stroke::new(1.2, egui::Color32::from_rgb(0x49, 0x2c, 0x16)), StrokeKind::Inside);
+        p.rect_stroke(mr.shrink(1.2), 4.0, Stroke::new(0.8, egui::Color32::from_rgba_unmultiplied(255, 224, 184, 58)), StrokeKind::Inside);
+
+        let on = value(doc, kind, mod_pwr_ids[m]) >= 0.5;
+        let pc = pos2(mr.left() + 26.0, mr.top() + 26.0);
+        if clav_amber_power_btn(ui, ui.scope_id().with(("clav-mod-pwr", m)), pc, 11.5, on) {
+            set(doc, kind, mod_pwr_ids[m], if on { 0.0 } else { 1.0 });
+        }
+        p.text(
+            pos2(pc.x + 19.0, pc.y),
+            Align2::LEFT_CENTER,
+            &mod_titles[m],
+            FontId::proportional(13.0),
+            CLAV_INK_SOFT,
+        );
+
+        let cx = mr.center().x;
+        let k1y = mr.top() + 114.0;
+        let k2y = mr.top() + 200.0;
+        match m {
+            0 => {
+                // Wah
+                let wm = (value(doc, kind, 39).round() as usize).min(WAH_MODES.len() - 1);
+                let pill = Rect::from_center_size(pos2(cx, mr.top() + 55.0), vec2(92.0, 18.0));
+                if let Some(i) = draw_clav_dropdown_pill(ui, ui.scope_id().with("clav-wah-mode"), pill, WAH_MODES[wm], WAH_MODES, wm) {
+                    set(doc, kind, 39, i as f32);
+                }
+                clav_ivory_knob(ui, doc, kind, 12, pos2(cx, k1y), 23.0, &tr("Range").to_uppercase(), false);
+                clav_ivory_knob(ui, doc, kind, 40, pos2(cx, k2y), 23.0, &tr("Envelope").to_uppercase(), false);
+            }
+            1 => {
+                // Compressor
+                clav_ivory_knob(ui, doc, kind, 35, pos2(cx, k1y), 23.0, &tr("Ratio").to_uppercase(), false);
+            }
+            2 => {
+                // Distortion
+                clav_ivory_knob(ui, doc, kind, 14, pos2(cx, k1y), 23.0, &tr("Gain").to_uppercase(), false);
+                clav_ivory_knob(ui, doc, kind, 38, pos2(cx, k2y), 23.0, &tr("Tone").to_uppercase(), false);
+            }
+            _ => {
+                // Modulation
+                let mm = (value(doc, kind, 30).round() as usize).min(MOD_MODES.len() - 1);
+                let pill = Rect::from_center_size(pos2(cx, mr.top() + 55.0), vec2(84.0, 18.0));
+                if let Some(i) = draw_clav_dropdown_pill(ui, ui.scope_id().with("clav-mod-mode"), pill, MOD_MODES[mm], MOD_MODES, mm) {
+                    set(doc, kind, 30, i as f32);
+                }
+                clav_ivory_knob(ui, doc, kind, 17, pos2(cx, k1y), 23.0, &tr("Intensity").to_uppercase(), false);
+                clav_ivory_knob(ui, doc, kind, 16, pos2(cx, k2y), 23.0, &tr("Rate").to_uppercase(), false);
                 let sync = value(doc, kind, 32) >= 0.5;
-                if ui.add(egui::Button::selectable(sync, tr("Sync"))).clicked() {
+                if draw_clav_note_sync_btn(ui, ui.scope_id().with("clav-mod-sync"), pos2(cx + 38.0, k2y - 31.0), sync) {
                     set(doc, kind, 32, if sync { 0.0 } else { 1.0 });
                 }
-            });
-            let mm = (value(doc, kind, 30).round() as usize).min(MOD_MODES.len() - 1);
-            egui::ComboBox::from_id_salt(ui.scope_id().with("clav-mod-mode"))
-                .selected_text(MOD_MODES[mm])
-                .width(ui.available_width().max(72.0))
-                .show_ui(ui, |ui| {
-                    for (i, label) in MOD_MODES.iter().enumerate() {
-                        if ui.selectable_label(mm == i, *label).clicked() {
-                            set(doc, kind, 30, i as f32);
-                        }
-                    }
-                });
-            ui.add_space(4.0);
-            knobs(ui, doc, kind, &[(17, tr("Intensity")), (16, tr("Rate"))]);
-        });
-    });
+            }
+        }
+    }
 
-    ui.add_space(8.0);
+    // Horizontal beveled wood seam separating FX deck and lower control deck.
+    let seam_y = deck_bot + 10.0;
+    p.line_segment([pos2(wood_rect.left(), seam_y), pos2(wood_rect.right(), seam_y)], Stroke::new(2.0, egui::Color32::from_rgb(0x3a, 0x20, 0x0d)));
+    p.line_segment([pos2(wood_rect.left(), seam_y + 2.0), pos2(wood_rect.right(), seam_y + 2.0)], Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 224, 180, 70)));
 
-    // Lower hardware strip: FILTER (Brilliant, Treble, Medium, Soft) | PICKUP (C/D, A/B) | VOLUME | DAMPER.
+    // Lower deck: FILTER | PICKUP recessed rocker bank, VOLUME knob, DAMPER slim fader.
     let wiring = (value(doc, kind, 0).round() as u8).min(3);
-    // 0: Lower (AC), 1: Upper (BC), 2: Lower - Upper (AD), 3: Lower + Upper (BD)
-    let is_upper = (wiring & 1) != 0; // false = A, true = B
-    let is_diff_or_sum = (wiring & 2) != 0; // false = C, true = D
+    let is_upper = (wiring & 1) != 0; // A/B
+    let is_diff_or_sum = (wiring & 2) != 0; // C/D
 
-    section(ui, tr("Controls"), |ui| {
-        ui.horizontal(|ui| {
-            // Recessed Filter & Pickup rocker switch bank.
-            let bank_w = 276.0;
-            let bank_h = 98.0;
-            let (bank_rect, _) = ui.allocate_exact_size(vec2(bank_w, bank_h), Sense::hover());
-            let painter = ui.painter().clone();
-            painter.rect_filled(bank_rect, 5.0, tokens.canvas_bg);
-            painter.rect_stroke(bank_rect, 5.0, theme::BORDER_STROKE, StrokeKind::Inside);
+    let bank_rect = Rect::from_min_size(pos2(wood_rect.left() + 48.0, seam_y + 42.0), vec2(278.0, 108.0));
+    // Etched header lines for FILTER and PICKUP.
+    let hy = bank_rect.top() - 14.0;
+    p.line_segment([pos2(bank_rect.left() + 8.0, hy), pos2(bank_rect.left() + 68.0, hy)], Stroke::new(1.0, CLAV_INK.gamma_multiply(0.5)));
+    p.text(pos2(bank_rect.left() + 96.0, hy), Align2::CENTER_CENTER, tr("Filter").to_uppercase(), FontId::proportional(9.5), CLAV_INK);
+    p.line_segment([pos2(bank_rect.left() + 124.0, hy), pos2(bank_rect.left() + 178.0, hy)], Stroke::new(1.0, CLAV_INK.gamma_multiply(0.5)));
+    p.line_segment([pos2(bank_rect.left() + 190.0, hy), pos2(bank_rect.left() + 204.0, hy)], Stroke::new(1.0, CLAV_INK.gamma_multiply(0.5)));
+    p.text(pos2(bank_rect.left() + 229.0, hy), Align2::CENTER_CENTER, tr("Pickup").to_uppercase(), FontId::proportional(9.5), CLAV_INK);
+    p.line_segment([pos2(bank_rect.left() + 254.0, hy), pos2(bank_rect.right() - 8.0, hy)], Stroke::new(1.0, CLAV_INK.gamma_multiply(0.5)));
 
-            painter.text(
-                pos2(bank_rect.left() + 92.0, bank_rect.top() + 9.0),
-                Align2::CENTER_CENTER,
-                tr("Filter"),
-                FontId::proportional(9.5),
-                tokens.text_muted,
-            );
-            painter.text(
-                pos2(bank_rect.left() + 226.0, bank_rect.top() + 9.0),
-                Align2::CENTER_CENTER,
-                tr("Pickup"),
-                FontId::proportional(9.5),
-                tokens.text_muted,
-            );
+    // Deep black recessed switch bezel.
+    p.rect_filled(bank_rect, 3.0, egui::Color32::from_rgb(0x18, 0x18, 0x17));
+    p.rect_stroke(bank_rect, 3.0, Stroke::new(1.5, egui::Color32::from_rgb(0x3a, 0x36, 0x30)), StrokeKind::Inside);
+    p.rect_stroke(bank_rect.shrink(3.0), 2.0, Stroke::new(1.0, egui::Color32::from_rgb(0x0b, 0x0b, 0x0a)), StrokeKind::Inside);
 
-            let sw_top = bank_rect.top() + 20.0;
-            let sw_h = 68.0;
-            let sw_w = 36.0;
-            let gap = 6.0;
-            let x0 = bank_rect.left() + 14.0;
+    let sw_top = bank_rect.top() + 12.0;
+    let sw_h = 84.0;
+    let sw_w = 38.0;
+    let gap = 4.0;
+    let x0 = bank_rect.left() + 14.0;
+    for (i, (pid, lbl)) in [
+        (1u32, "BRILLIANT"),
+        (2u32, "TREBLE"),
+        (3u32, "MEDIUM"),
+        (4u32, "SOFT"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let on = value(doc, kind, pid) >= 0.5;
+        let r = Rect::from_min_size(pos2(x0 + i as f32 * (sw_w + gap), sw_top), vec2(sw_w, sw_h));
+        let resp = ui
+            .interact(r, ui.scope_id().with(("clav-rocker", pid)), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        if resp.clicked() {
+            set(doc, kind, pid, if on { 0.0 } else { 1.0 });
+        }
+        // Sculpted 3D ivory vertical rocker.
+        p.rect_filled(r, 2.0, if on { CLAV_IVORY_HI } else { CLAV_IVORY_SHADE });
+        let top_h = if on { r.height() * 0.72 } else { r.height() * 0.28 };
+        p.rect_filled(
+            Rect::from_min_size(r.left_top(), vec2(r.width(), top_h)),
+            2.0,
+            if on { CLAV_IVORY_HI } else { CLAV_IVORY },
+        );
+        let shade_y = if on { r.bottom() - 10.0 } else { r.top() };
+        p.rect_filled(
+            Rect::from_min_size(pos2(r.left(), shade_y), vec2(r.width(), 10.0)),
+            1.0,
+            egui::Color32::from_rgba_unmultiplied(40, 36, 30, if on { 58 } else { 42 }),
+        );
+        p.rect_stroke(r, 2.0, Stroke::new(1.0, egui::Color32::from_rgb(0x4c, 0x48, 0x42)), StrokeKind::Inside);
+        draw_rotated_label(&p, r.center(), lbl, FontId::proportional(9.0), egui::Color32::from_rgb(0x28, 0x24, 0x20));
+    }
 
-            let filter_defs: [(u32, &str); 4] = [
-                (1, "BRILL."),
-                (2, "TREBLE"),
-                (3, "MEDIUM"),
-                (4, "SOFT"),
-            ];
-            for (i, (pid, lbl)) in filter_defs.iter().enumerate() {
-                let on = value(doc, kind, *pid) >= 0.5;
-                let r = Rect::from_min_size(pos2(x0 + i as f32 * (sw_w + gap), sw_top), vec2(sw_w, sw_h));
-                let resp = ui
-                    .interact(r, ui.scope_id().with(("clav-rocker", *pid)), Sense::click())
-                    .on_hover_cursor(egui::CursorIcon::PointingHand);
-                if resp.clicked() {
-                    set(doc, kind, *pid, if on { 0.0 } else { 1.0 });
-                }
-                let fill = if on {
-                    tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.24)
-                } else {
-                    tokens.panel_fill
-                };
-                painter.rect_filled(r, 3.0, fill);
-                painter.rect_stroke(
-                    r,
-                    3.0,
-                    if on {
-                        Stroke::new(1.0, tokens.accent_highlight)
-                    } else if resp.hovered() {
-                        Stroke::new(1.0, tokens.text_muted)
-                    } else {
-                        theme::BORDER_STROKE
-                    },
-                    StrokeKind::Inside,
-                );
-                // Active top bevel strip.
-                let bar_y = if on { r.top() + 3.0 } else { r.bottom() - 6.0 };
-                painter.rect_filled(
-                    Rect::from_min_size(pos2(r.left() + 5.0, bar_y), vec2(r.width() - 10.0, 3.0)),
-                    1.0,
-                    if on { tokens.accent_active } else { theme::BORDER },
-                );
-                painter.text(
-                    r.center(),
-                    Align2::CENTER_CENTER,
-                    *lbl,
-                    FontId::proportional(8.0),
-                    if on { tokens.text_primary } else { tokens.text_muted },
-                );
-            }
+    // 2 Dual-position pickup rockers: C/D and A/B.
+    let px0 = x0 + 4.0 * (sw_w + gap) + 3.0;
+    for (j, (top_lbl, bot_lbl, top_on, bit)) in [
+        ("D", "C", is_diff_or_sum, 2u8),
+        ("B", "A", is_upper, 1u8),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let r = Rect::from_min_size(pos2(px0 + j as f32 * (sw_w + gap), sw_top), vec2(sw_w, sw_h));
+        let resp = ui
+            .interact(r, ui.scope_id().with(("clav-pickup", j)), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        if resp.clicked() {
+            set(doc, kind, 0, f32::from(wiring ^ bit));
+        }
+        let top_r = Rect::from_min_max(r.left_top(), pos2(r.right(), r.center().y));
+        let bot_r = Rect::from_min_max(pos2(r.left(), r.center().y), r.right_bottom());
+        p.rect_filled(top_r, egui::CornerRadius { nw: 2, ne: 2, sw: 0, se: 0 }, if top_on { CLAV_IVORY_HI } else { CLAV_IVORY_SHADE });
+        p.rect_filled(bot_r, egui::CornerRadius { nw: 0, ne: 0, sw: 2, se: 2 }, if !top_on { CLAV_IVORY_HI } else { CLAV_IVORY_SHADE });
+        p.rect_stroke(r, 2.0, Stroke::new(1.0, egui::Color32::from_rgb(0x4c, 0x48, 0x42)), StrokeKind::Inside);
+        draw_rotated_label(
+            &p,
+            top_r.center(),
+            top_lbl,
+            FontId::proportional(9.5),
+            if top_on { CLAV_INK } else { egui::Color32::from_rgb(0x7a, 0x76, 0x70) },
+        );
+        draw_rotated_label(
+            &p,
+            bot_r.center(),
+            bot_lbl,
+            FontId::proportional(9.5),
+            if !top_on { CLAV_INK } else { egui::Color32::from_rgb(0x7a, 0x76, 0x70) },
+        );
+    }
 
-            // Pickup dual-position rocker switches: C/D and A/B.
-            let px0 = x0 + 4.0 * (sw_w + gap) + 12.0;
-            for (j, (top_lbl, bot_lbl, top_on, bit)) in [
-                ("D", "C", is_diff_or_sum, 2u8),
-                ("B", "A", is_upper, 1u8),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let r = Rect::from_min_size(pos2(px0 + j as f32 * (sw_w + gap), sw_top), vec2(sw_w, sw_h));
-                let resp = ui
-                    .interact(r, ui.scope_id().with(("clav-pickup", j)), Sense::click())
-                    .on_hover_cursor(egui::CursorIcon::PointingHand);
-                if resp.clicked() {
-                    let next = wiring ^ bit;
-                    set(doc, kind, 0, f32::from(next));
-                }
-                painter.rect_filled(
-                    r,
-                    3.0,
-                    tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.14),
-                );
-                painter.rect_stroke(
-                    r,
-                    3.0,
-                    if resp.hovered() {
-                        Stroke::new(1.0, tokens.accent_highlight)
-                    } else {
-                        theme::BORDER_STROKE
-                    },
-                    StrokeKind::Inside,
-                );
-                let mid_y = r.center().y;
-                painter.line_segment(
-                    [pos2(r.left() + 4.0, mid_y), pos2(r.right() - 4.0, mid_y)],
-                    Stroke::new(1.0, tokens.canvas_bg),
-                );
-                painter.text(
-                    pos2(r.center().x, r.top() + 17.0),
-                    Align2::CENTER_CENTER,
-                    top_lbl,
-                    FontId::proportional(10.0),
-                    if top_on { tokens.accent_highlight } else { tokens.text_muted },
-                );
-                painter.text(
-                    pos2(r.center().x, r.bottom() - 17.0),
-                    Align2::CENTER_CENTER,
-                    bot_lbl,
-                    FontId::proportional(10.0),
-                    if !top_on { tokens.accent_highlight } else { tokens.text_muted },
-                );
-            }
+    // Center VOLUME rotary knob with open curved black arc.
+    let vol_c = pos2(wood_rect.center().x + 28.0, seam_y + 98.0);
+    clav_ivory_knob(ui, doc, kind, 20, vol_c, 28.0, &tr("Volume").to_uppercase(), true);
+    let _vol_tip = ui
+        .interact(
+            Rect::from_center_size(vol_c, vec2(60.0, 60.0)),
+            ui.scope_id().with("clav-vol-tip"),
+            Sense::hover(),
+        )
+        .on_hover_text(tr("Master output level (-40 to +12 dB)."));
 
-            ui.add_space(28.0);
-            // Center Volume knob (param 20).
-            ui.vertical(|ui| {
-                ui.add_space(14.0);
-                knob_with_help(
-                    ui,
-                    doc,
-                    kind,
-                    20,
-                    tr("Volume"),
-                    Some(tr("Master output level (-40 to +12 dB).")),
-                );
-            });
-
-            ui.add_space(36.0);
-            // Right vertical Damper slider (param 7).
-            ui.vertical(|ui| {
-                ui.label(RichText::new(tr("Damper")).small().color(tokens.text_muted));
-                let mut damper = value(doc, kind, 7).clamp(0.0, 1.0);
-                let (track_r, resp) = ui.allocate_exact_size(vec2(26.0, 76.0), Sense::click_and_drag());
-                if resp.dragged() || resp.clicked() {
-                    if let Some(pt) = resp.interact_pointer_pos() {
-                        damper = (1.0 - (pt.y - track_r.top()) / track_r.height()).clamp(0.0, 1.0);
-                        set(doc, kind, 7, damper);
-                    }
-                }
-                let p = ui.painter();
-                let slot = Rect::from_center_size(track_r.center(), vec2(4.0, track_r.height() - 6.0));
-                p.rect_filled(slot, 2.0, tokens.canvas_bg);
-                let thumb_y = slot.bottom() - damper * slot.height();
-                let thumb = Rect::from_center_size(pos2(slot.center().x, thumb_y), vec2(14.0, 22.0));
-                p.rect_filled(
-                    thumb,
-                    3.0,
-                    tokens.well_bg.lerp_to_gamma(tokens.text_primary, 0.36),
-                );
-                p.rect_stroke(
-                    thumb,
-                    3.0,
-                    Stroke::new(1.0, tokens.text_primary.gamma_multiply(0.32)),
-                    StrokeKind::Inside,
-                );
-                p.line_segment(
-                    [pos2(thumb.left() + 2.0, thumb_y), pos2(thumb.right() - 2.0, thumb_y)],
-                    Stroke::new(1.2, tokens.accent_highlight),
-                );
-            });
-        });
-    });
+    // Right DAMPER slim recessed vertical fader slot with elongated ivory pill cap.
+    let damper_x = wood_rect.right() - 126.0;
+    let damper_top = seam_y + 44.0;
+    let damper_h = 104.0;
+    let thumb_h = 34.0;
+    p.text(pos2(damper_x, damper_top - 16.0), Align2::CENTER_CENTER, "DAMPER", FontId::proportional(9.5), CLAV_INK);
+    let slot = Rect::from_center_size(pos2(damper_x, damper_top + damper_h * 0.5), vec2(5.0, damper_h));
+    p.rect_filled(slot, 2.5, egui::Color32::from_rgb(0x1f, 0x16, 0x0e));
+    p.rect_stroke(slot, 2.5, Stroke::new(0.8, egui::Color32::from_rgba_unmultiplied(255, 224, 180, 50)), StrokeKind::Outside);
+    let mut damper = value(doc, kind, 7).clamp(0.0, 1.0);
+    let travel_top = slot.top() + thumb_h * 0.5;
+    let travel_bot = slot.bottom() - thumb_h * 0.5;
+    let hit = Rect::from_center_size(slot.center(), vec2(32.0, damper_h + 10.0));
+    let resp = ui
+        .interact(hit, ui.scope_id().with("clav-damper"), Sense::click_and_drag())
+        .on_hover_cursor(egui::CursorIcon::ResizeVertical);
+    if resp.dragged() || resp.clicked() {
+        if let Some(pt) = resp.interact_pointer_pos() {
+            damper = (1.0 - (pt.y - travel_top) / (travel_bot - travel_top).max(1.0)).clamp(0.0, 1.0);
+            set(doc, kind, 7, damper);
+        }
+    }
+    let thumb_y = travel_bot - damper * (travel_bot - travel_top);
+    let thumb = Rect::from_center_size(pos2(damper_x, thumb_y), vec2(15.0, thumb_h));
+    p.rect_filled(thumb.translate(vec2(1.5, 2.5)), 7.5, egui::Color32::from_rgba_unmultiplied(15, 10, 4, 110));
+    p.rect_filled(thumb, 7.5, CLAV_IVORY_SHADE);
+    p.rect_filled(thumb.shrink(1.2), 6.5, CLAV_IVORY_HI);
+    p.rect_stroke(thumb, 7.5, Stroke::new(1.0, CLAV_IVORY_RIM), StrokeKind::Inside);
 }
 
 fn ensemble_synth(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
@@ -1583,247 +2003,485 @@ fn physical_piano_texture(ctx: &Context) -> Option<egui::TextureHandle> {
     Some(tex)
 }
 
+// ---------------------------------------------------------------------------
+// Physical Piano — Studio Gold / Warm Brass hardware + unblurred, unstretched
+// centered floating grand piano (zero UI touching the piano).
+// Theme-independent by explicit request.
+// ---------------------------------------------------------------------------
+
+const PIANO_GOLD: egui::Color32 = egui::Color32::from_rgb(0xd8, 0xc3, 0x89);
+const PIANO_GOLD_HI: egui::Color32 = egui::Color32::from_rgb(0xf0, 0xdf, 0xb2);
+const PIANO_GOLD_DIM: egui::Color32 = egui::Color32::from_rgb(0x88, 0x77, 0x52);
+const PIANO_STAGE: egui::Color32 = egui::Color32::from_rgb(0x14, 0x15, 0x17);
+const PIANO_PANEL: egui::Color32 = egui::Color32::from_rgb(0x1a, 0x1b, 0x1e);
+const PIANO_BORDER: egui::Color32 = egui::Color32::from_rgb(0x2d, 0x2e, 0x33);
+const PIANO_IVORY: egui::Color32 = egui::Color32::from_rgb(0xec, 0xe8, 0xdc);
+const PIANO_MUTED: egui::Color32 = egui::Color32::from_rgb(0x9a, 0x99, 0x94);
+
+fn piano_gold_fader(
+    ui: &mut Ui,
+    doc: &mut StudioInstrumentDoc,
+    kind: Kind,
+    gain_id: u32,
+    on_id: u32,
+    rect: Rect,
+    label: &str,
+    help: &str,
+) {
+    let Some(param) = kind.parameter(gain_id) else {
+        return;
+    };
+    let current = value(doc, kind, gain_id);
+    let mut norm = ((current - param.min) / (param.max - param.min).max(1e-6)).clamp(0.0, 1.0);
+    let on = value(doc, kind, on_id) >= 0.5;
+    let p = ui.painter();
+
+    // Label & percentage readout on top.
+    p.text(
+        pos2(rect.center().x, rect.top() + 8.0),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(9.5),
+        PIANO_MUTED,
+    );
+    let pct = (norm * 100.0).round() as i32;
+    p.text(
+        pos2(rect.center().x, rect.top() + 24.0),
+        Align2::CENTER_CENTER,
+        format!("{pct} %"),
+        FontId::proportional(11.5),
+        if on { PIANO_IVORY } else { PIANO_MUTED },
+    );
+
+    // Thin vertical gold fader rail with brushed brass pill cap.
+    let rail_top = rect.top() + 42.0;
+    let rail_bot = rect.bottom() - 42.0;
+    let rail_rect = Rect::from_min_max(
+        pos2(rect.center().x - 1.5, rail_top),
+        pos2(rect.center().x + 1.5, rail_bot),
+    );
+    let hit = Rect::from_min_max(
+        pos2(rect.center().x - 18.0, rail_top - 8.0),
+        pos2(rect.center().x + 18.0, rail_bot + 8.0),
+    );
+    let resp = ui
+        .interact(hit, ui.scope_id().with(("piano-gold-fader", gain_id)), Sense::click_and_drag())
+        .on_hover_cursor(egui::CursorIcon::ResizeVertical)
+        .on_hover_text(help);
+    if resp.double_clicked() {
+        set(doc, kind, gain_id, param.default);
+        norm = ((param.default - param.min) / (param.max - param.min).max(1e-6)).clamp(0.0, 1.0);
+    } else if resp.dragged() || resp.clicked() {
+        if let Some(pt) = resp.interact_pointer_pos() {
+            norm = (1.0 - (pt.y - rail_top) / (rail_bot - rail_top).max(1.0)).clamp(0.0, 1.0);
+            set(doc, kind, gain_id, param.min + norm * (param.max - param.min));
+        }
+    }
+    p.rect_filled(rail_rect, 1.5, if on { PIANO_GOLD_HI } else { PIANO_GOLD_DIM });
+
+    let cap_y = rail_bot - norm * (rail_bot - rail_top);
+    let cap = Rect::from_center_size(pos2(rect.center().x, cap_y), vec2(28.0, 11.0));
+    p.rect_filled(cap.translate(vec2(0.0, 1.5)), 5.5, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 120));
+    p.rect_filled(cap, 5.5, if on { PIANO_GOLD } else { PIANO_GOLD_DIM });
+    p.rect_filled(
+        Rect::from_min_max(cap.left_top() + vec2(2.0, 1.0), pos2(cap.right() - 2.0, cap.center().y)),
+        3.0,
+        if on { PIANO_GOLD_HI.gamma_multiply(0.65) } else { egui::Color32::from_rgba_unmultiplied(255, 255, 255, 24) },
+    );
+    p.line_segment(
+        [pos2(cap.center().x - 4.0, cap.center().y), pos2(cap.center().x + 4.0, cap.center().y)],
+        Stroke::new(1.2, egui::Color32::from_rgb(0x28, 0x22, 0x16)),
+    );
+
+    // Circular power toggle below the rail.
+    let pwr_c = pos2(rect.center().x, rect.bottom() - 16.0);
+    let pwr_r = 11.5;
+    let pwr_hit = Rect::from_center_size(pwr_c, vec2(28.0, 28.0));
+    let pwr_resp = ui
+        .interact(pwr_hit, ui.scope_id().with(("piano-mic-pwr", on_id)), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tr("Enable or mute this microphone"));
+    if pwr_resp.clicked() {
+        set(doc, kind, on_id, if on { 0.0 } else { 1.0 });
+    }
+    p.circle_filled(pwr_c, pwr_r, if on { PIANO_GOLD } else { egui::Color32::from_rgb(0x26, 0x27, 0x2b) });
+    p.circle_stroke(
+        pwr_c,
+        pwr_r,
+        Stroke::new(
+            1.0,
+            if pwr_resp.hovered() { PIANO_GOLD_HI } else if on { PIANO_GOLD_HI } else { egui::Color32::from_rgb(0x46, 0x47, 0x4c) },
+        ),
+    );
+    draw_power_glyph(
+        p,
+        pwr_c,
+        4.6,
+        if on { egui::Color32::from_rgb(0x22, 0x1e, 0x14) } else { PIANO_IVORY },
+        1.5,
+    );
+}
+
+fn piano_gold_knob(
+    ui: &mut Ui,
+    doc: &mut StudioInstrumentDoc,
+    kind: Kind,
+    id: u32,
+    center: Pos2,
+    radius: f32,
+    label: &str,
+    help: &str,
+    solid_face: bool,
+) {
+    let Some(param) = kind.parameter(id) else {
+        return;
+    };
+    let current = value(doc, kind, id);
+    let mut norm = ((current - param.min) / (param.max - param.min).max(1e-6)).clamp(0.0, 1.0);
+    let hit = Rect::from_center_size(center, vec2(radius * 2.5, radius * 2.5));
+    let resp = ui
+        .interact(hit, ui.scope_id().with(("piano-gold-knob", id)), Sense::click_and_drag())
+        .on_hover_cursor(egui::CursorIcon::ResizeVertical)
+        .on_hover_text(help);
+    if resp.double_clicked() {
+        set(doc, kind, id, param.default);
+        norm = ((param.default - param.min) / (param.max - param.min).max(1e-6)).clamp(0.0, 1.0);
+    } else if resp.dragged() {
+        let sens = if ui.input(|i| i.modifiers.shift) { 0.0018 } else { 0.0055 };
+        norm = (norm - resp.drag_delta().y * sens).clamp(0.0, 1.0);
+        set(doc, kind, id, param.min + norm * (param.max - param.min));
+    }
+    let p = ui.painter();
+    let unit_txt = match param.unit {
+        Unit::Db => format!("{:.1} dB", current),
+        Unit::Percent => format!("{} %", current.round() as i32),
+        _ => format!("{:.0} %", norm * 100.0),
+    };
+    p.text(
+        pos2(center.x, center.y - radius - 26.0),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(if solid_face { 10.5 } else { 8.8 }),
+        PIANO_MUTED,
+    );
+    p.text(
+        pos2(center.x, center.y - radius - 12.0),
+        Align2::CENTER_CENTER,
+        unit_txt,
+        FontId::proportional(if solid_face { 12.5 } else { 10.5 }),
+        PIANO_IVORY,
+    );
+
+    // Outer travel arc: dark background + bright gold active sweep.
+    let a_start = std::f32::consts::PI * 0.75;
+    let a_sweep = std::f32::consts::PI * 1.50;
+    let arc_r = radius + 5.5;
+    let steps = 32;
+    let bg_pts: Vec<Pos2> = (0..=steps)
+        .map(|i| {
+            let a = a_start + a_sweep * (i as f32 / steps as f32);
+            pos2(center.x + a.cos() * arc_r, center.y + a.sin() * arc_r)
+        })
+        .collect();
+    p.add(egui::Shape::line(bg_pts, Stroke::new(if solid_face { 3.5 } else { 2.5 }, egui::Color32::from_rgb(0x2a, 0x2a, 0x2e))));
+    let active_steps = ((steps as f32 * norm).round() as usize).max(1);
+    let fg_pts: Vec<Pos2> = (0..=active_steps)
+        .map(|i| {
+            let a = a_start + a_sweep * (i as f32 / steps as f32);
+            pos2(center.x + a.cos() * arc_r, center.y + a.sin() * arc_r)
+        })
+        .collect();
+    p.add(egui::Shape::line(fg_pts, Stroke::new(if solid_face { 3.5 } else { 2.5 }, PIANO_GOLD_HI)));
+
+    let angle = a_start + a_sweep * norm;
+    if solid_face {
+        // Large brushed-gold Main Volume dial matching the Studio Grand reference.
+        p.circle_filled(pos2(center.x, center.y + 2.0), radius, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 120));
+        p.circle_filled(center, radius, PIANO_GOLD);
+        p.circle_filled(pos2(center.x - 1.5, center.y - 2.0), radius * 0.88, PIANO_GOLD_HI.gamma_multiply(0.32));
+        p.circle_stroke(center, radius, Stroke::new(1.0, egui::Color32::from_rgb(0x4e, 0x42, 0x28)));
+        p.line_segment(
+            [
+                pos2(center.x + angle.cos() * (radius * 0.35), center.y + angle.sin() * (radius * 0.35)),
+                pos2(center.x + angle.cos() * (radius * 0.96), center.y + angle.sin() * (radius * 0.96)),
+            ],
+            Stroke::new(2.0, egui::Color32::from_rgb(0x26, 0x20, 0x14)),
+        );
+    } else {
+        // Compact matte dark dial with crisp gold pointer.
+        p.circle_filled(center, radius, egui::Color32::from_rgb(0x22, 0x23, 0x27));
+        p.circle_stroke(center, radius, Stroke::new(1.0, egui::Color32::from_rgb(0x3a, 0x3b, 0x40)));
+        p.line_segment(
+            [
+                pos2(center.x + angle.cos() * (radius * 0.25), center.y + angle.sin() * (radius * 0.25)),
+                pos2(center.x + angle.cos() * (radius * 0.85), center.y + angle.sin() * (radius * 0.85)),
+            ],
+            Stroke::new(2.0, PIANO_GOLD_HI),
+        );
+    }
+}
+
 fn physical_main(
     ui: &mut Ui,
     doc: &mut StudioInstrumentDoc,
     pedals: [u8; 3],
 ) -> Option<(u8, u8)> {
     let kind = Kind::PhysicalPiano;
-    let tokens = theme::active_tokens();
     let mut toggled = None;
 
-    let stage_w = ui.available_width().max(640.0);
-    let stage_h = (stage_w * 0.56).clamp(390.0, 495.0);
+    let stage_w = ui.available_width().max(860.0);
+    let stage_h = 468.0;
     let (stage_rect, _) = ui.allocate_exact_size(vec2(stage_w, stage_h), Sense::hover());
+    let p = ui.painter().clone();
+    p.rect_filled(stage_rect, 8.0, PIANO_STAGE);
+    p.rect_stroke(stage_rect, 8.0, Stroke::new(1.0, PIANO_BORDER), StrokeKind::Inside);
 
-    // Paint centered hero image with slight Gaussian blur on the left/right edges.
-    let painter = ui.painter_at(stage_rect);
-    painter.rect_filled(stage_rect, 8.0, tokens.canvas_bg);
+    // Three strictly non-overlapping columns: Left Wing | Center Unblurred Piano | Right Wing.
+    let gap = 12.0;
+    let wing_w = 248.0;
+    let left_rect = Rect::from_min_max(
+        pos2(stage_rect.left() + 8.0, stage_rect.top() + 8.0),
+        pos2(stage_rect.left() + 8.0 + wing_w, stage_rect.bottom() - 8.0),
+    );
+    let right_rect = Rect::from_min_max(
+        pos2(stage_rect.right() - 8.0 - wing_w, stage_rect.top() + 8.0),
+        pos2(stage_rect.right() - 8.0, stage_rect.bottom() - 8.0),
+    );
+    let center_rect = Rect::from_min_max(
+        pos2(left_rect.right() + gap, stage_rect.top() + 12.0),
+        pos2(right_rect.left() - gap, stage_rect.bottom() - 12.0),
+    );
+
+    // Center column: unblurred, unstretched floating grand piano (exact native aspect ratio),
+    // with pedals bar strictly below the piano artwork so NO UI touches the piano.
+    let pedal_bar_h = 44.0;
+    let image_zone = Rect::from_min_max(
+        center_rect.left_top(),
+        pos2(center_rect.right(), center_rect.bottom() - pedal_bar_h - 14.0),
+    );
     if let Some(tex) = physical_piano_texture(ui.ctx()) {
         let tex_size = tex.size_vec2();
-        let scale = (stage_rect.width() / tex_size.x).max(stage_rect.height() / tex_size.y);
-        let draw_size = tex_size * scale;
-        let dx = ((draw_size.x - stage_rect.width()) * 0.5) / draw_size.x;
-        let dy = ((draw_size.y - stage_rect.height()) * 0.5) / draw_size.y;
-        let uv = Rect::from_min_max(pos2(dx, dy), pos2(1.0 - dx, 1.0 - dy));
-        painter.image(tex.id(), stage_rect, uv, egui::Color32::WHITE);
+        let aspect = tex_size.x / tex_size.y.max(1.0);
+        let max_w = image_zone.width();
+        let max_h = image_zone.height();
+        let (draw_w, draw_h) = if max_w / max_h > aspect {
+            (max_h * aspect, max_h)
+        } else {
+            (max_w, max_w / aspect)
+        };
+        let draw_rect = Rect::from_center_size(image_zone.center(), vec2(draw_w, draw_h));
+        p.image(
+            tex.id(),
+            draw_rect,
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            egui::Color32::WHITE,
+        );
+        p.rect_stroke(draw_rect, 4.0, Stroke::new(1.0, PIANO_BORDER), StrokeKind::Inside);
     }
-    painter.rect_stroke(stage_rect, 8.0, theme::BORDER_STROKE, StrokeKind::Inside);
 
-    let pad = 12.0;
-    let side_w = ((stage_w * 0.31).clamp(220.0, 278.0)).floor();
-    let glass_frame = egui::Frame::NONE
-        .fill(tokens.canvas_bg.gamma_multiply(0.68))
-        .stroke(Stroke::new(1.0, tokens.text_primary.gamma_multiply(0.14)))
-        .corner_radius(egui::CornerRadius::same(8))
-        .inner_margin(egui::Margin::same(10));
-
-    // Left column: Mic Mixer (Stereo Mic A, Stereo Mic B, Mono Mic) + Main Volume knob.
-    let left_rect = Rect::from_min_max(
-        pos2(stage_rect.left() + pad, stage_rect.top() + pad),
-        pos2(stage_rect.left() + pad + side_w, stage_rect.bottom() - pad),
+    // Bottom-center pedals bar (strictly below the piano image).
+    let pedal_bar = Rect::from_center_size(
+        pos2(center_rect.center().x, center_rect.bottom() - pedal_bar_h * 0.5),
+        vec2((center_rect.width() - 24.0).clamp(270.0, 340.0), pedal_bar_h),
     );
-    ui.scope_builder(egui::UiBuilder::new().max_rect(left_rect), |ui| {
-        glass_frame.show(ui, |ui| {
-            ui.set_width((side_w - 20.0).max(160.0));
-            ui.label(
-                RichText::new(tr("Mic Mixer"))
-                    .small()
-                    .strong()
-                    .color(tokens.text_primary),
-            );
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                let col_w = ((side_w - 32.0) / 3.0).max(52.0);
-                for (gain_id, on_id, label, help) in [
-                    (
-                        piano::MIC_A_GAIN,
-                        piano::MIC_A_ON,
-                        tr("Stereo Mic A"),
-                        tr("Close stereo pair, hard left and right, after room and EQ."),
-                    ),
-                    (
-                        piano::MIC_B_GAIN,
-                        piano::MIC_B_ON,
-                        tr("Stereo Mic B"),
-                        tr("Room stereo pair, hard left and right, after room and EQ."),
-                    ),
-                    (
-                        piano::MIC_C_GAIN,
-                        piano::MIC_C_ON,
-                        tr("Mono Mic"),
-                        tr("Mono omni microphone panned to the centre, after room and EQ."),
-                    ),
-                ] {
-                    ui.vertical(|ui| {
-                        ui.set_width(col_w);
-                        piano_fader(ui, doc, kind, gain_id, label, Some(help));
-                        let on = value(doc, kind, on_id) >= 0.5;
-                        let text = if on { tr("On") } else { tr("Off") };
-                        if ui
-                            .add(egui::Button::selectable(on, text))
-                            .on_hover_text(tr("Enable or mute this microphone"))
-                            .clicked()
-                        {
-                            set(doc, kind, on_id, if on { 0.0 } else { 1.0 });
-                        }
-                    });
-                }
-            });
-            ui.add_space(10.0);
-            ui.separator();
-            ui.add_space(8.0);
-            ui.vertical_centered(|ui| {
-                knob_with_help(
-                    ui,
-                    doc,
-                    kind,
-                    piano::MAIN_VOLUME,
-                    tr("Main Volume"),
-                    Some(tr("Post-room, post-EQ output level (dB).")),
-                );
-            });
-        });
-    });
+    p.rect_filled(pedal_bar, 8.0, PIANO_PANEL);
+    p.rect_stroke(pedal_bar, 8.0, Stroke::new(1.0, PIANO_BORDER), StrokeKind::Inside);
+    let soft = pedals[2] >= 64;
+    let sost = pedals[1] >= 64;
+    let sustain = pedals[0] >= 64;
+    let btn_w = (pedal_bar.width() - 24.0) / 3.0;
+    for (i, (lit, name, cc, tip)) in [
+        (soft, tr("Soft"), 67u8, tr("Soft Pedal (CC67) — click to toggle")),
+        (sost, tr("Sost."), 66u8, tr("Sostenuto Pedal (CC66) — click to toggle")),
+        (sustain, tr("Sustain"), 64u8, tr("Sustain Pedal (CC64) — click to toggle")),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let r = Rect::from_center_size(
+            pos2(pedal_bar.left() + 12.0 + btn_w * (i as f32 + 0.5), pedal_bar.center().y),
+            vec2(btn_w - 6.0, 28.0),
+        );
+        let resp = ui
+            .interact(r, ui.scope_id().with(("piano-pedal-btn", cc)), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(tip);
+        if resp.clicked() {
+            toggled = Some((cc, if lit { 0 } else { 127 }));
+        }
+        p.rect_filled(
+            r,
+            5.0,
+            if lit {
+                egui::Color32::from_rgb(0x46, 0x3d, 0x26)
+            } else {
+                egui::Color32::from_rgb(0x23, 0x24, 0x28)
+            },
+        );
+        p.rect_stroke(
+            r,
+            5.0,
+            Stroke::new(1.0, if lit { PIANO_GOLD_HI } else if resp.hovered() { PIANO_GOLD_DIM } else { PIANO_BORDER }),
+            StrokeKind::Inside,
+        );
+        p.text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            format!("{name} (CC{cc})"),
+            FontId::proportional(10.0),
+            if lit { PIANO_GOLD_HI } else { PIANO_IVORY },
+        );
+    }
 
-    // Right column: Mechanics & Resonance + Body & Room.
-    let right_rect = Rect::from_min_max(
-        pos2(stage_rect.right() - pad - side_w, stage_rect.top() + pad),
-        pos2(stage_rect.right() - pad, stage_rect.bottom() - pad),
+    // Left Wing: Mic Mixer (3 tall gold faders + brushed gold Main Volume dial).
+    p.rect_filled(left_rect, 8.0, PIANO_PANEL);
+    p.rect_stroke(left_rect, 8.0, Stroke::new(1.0, PIANO_BORDER), StrokeKind::Inside);
+    p.text(
+        pos2(left_rect.left() + 14.0, left_rect.top() + 18.0),
+        Align2::LEFT_CENTER,
+        tr("Mic Mixer"),
+        FontId::proportional(11.0),
+        PIANO_GOLD,
     );
-    ui.scope_builder(egui::UiBuilder::new().max_rect(right_rect), |ui| {
-        glass_frame.show(ui, |ui| {
-            ui.set_width((side_w - 20.0).max(160.0));
-            ui.label(
-                RichText::new(tr("Mechanics & Resonance"))
-                    .small()
-                    .strong()
-                    .color(tokens.text_primary),
-            );
-            ui.add_space(6.0);
-            ui.horizontal_wrapped(|ui| {
-                for (id, title, help) in [
-                    (
-                        piano::PEDAL_NOISE,
-                        tr("Pedal Noise"),
-                        tr("Mechanical pedal and damper-bar noise, % of the modeled level (0-200%)."),
-                    ),
-                    (
-                        piano::KEY_NOISE,
-                        tr("Key Noise"),
-                        tr("Keybed and action noise, % of the modeled level (0-200%)."),
-                    ),
-                    (
-                        piano::DAMPER_RELEASE,
-                        tr("Damper Release"),
-                        tr("Damper landing mass and release thump, % of the modeled level (0-200%)."),
-                    ),
-                    (
-                        piano::SYMPATHETIC,
-                        tr("Sympathetic Resonance"),
-                        tr("Undamped strings answering sympathetically, % of the modeled level (0-200%)."),
-                    ),
-                ] {
-                    knob_with_help(ui, doc, kind, id, title, Some(help));
-                }
-            });
-            ui.add_space(8.0);
-            ui.separator();
-            ui.add_space(6.0);
-            ui.label(
-                RichText::new(tr("Body & Room"))
-                    .small()
-                    .strong()
-                    .color(tokens.text_primary),
-            );
-            ui.add_space(4.0);
-            ui.horizontal_wrapped(|ui| {
-                for (id, title, help) in [
-                    (
-                        piano::SOUNDBOARD_ON,
-                        tr("Soundboard"),
-                        tr("Soundboard radiation and bridge coupling."),
-                    ),
-                    (
-                        piano::FRAME_ON,
-                        tr("Frame"),
-                        tr("Cast-iron frame modes and bridge support."),
-                    ),
-                    (piano::RIM_ON, tr("Rim"), tr("Rim and case reflections.")),
-                ] {
-                    knob_with_help(ui, doc, kind, id, title, Some(help));
-                }
-            });
-            ui.add_space(4.0);
-            choices(
-                ui,
-                doc,
-                kind,
-                piano::LID,
-                tr("Lid"),
-                &[tr("Open"), tr("Half"), tr("Closed"), tr("Removed")],
-            );
-            choices(
-                ui,
-                doc,
-                kind,
-                piano::ROOM,
-                tr("Room"),
-                &[
-                    tr("Concert Hall"),
-                    tr("Studio"),
-                    tr("Small Hall"),
-                    tr("Dry"),
-                ],
-            );
-        });
-    });
+    let fader_w = (left_rect.width() - 20.0) / 3.0;
+    let fader_top = left_rect.top() + 36.0;
+    let fader_bot = left_rect.top() + 278.0;
+    for (i, (gain_id, on_id, label, help)) in [
+        (
+            piano::MIC_A_GAIN,
+            piano::MIC_A_ON,
+            tr("Stereo Mic A"),
+            tr("Close stereo pair, hard left and right, after room and EQ."),
+        ),
+        (
+            piano::MIC_B_GAIN,
+            piano::MIC_B_ON,
+            tr("Stereo Mic B"),
+            tr("Room stereo pair, hard left and right, after room and EQ."),
+        ),
+        (
+            piano::MIC_C_GAIN,
+            piano::MIC_C_ON,
+            tr("Mono Mic"),
+            tr("Mono omni microphone panned to the centre, after room and EQ."),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let fr = Rect::from_min_max(
+            pos2(left_rect.left() + 10.0 + i as f32 * fader_w, fader_top),
+            pos2(left_rect.left() + 10.0 + (i + 1) as f32 * fader_w, fader_bot),
+        );
+        piano_gold_fader(ui, doc, kind, gain_id, on_id, fr, label, help);
+    }
+    p.line_segment(
+        [pos2(left_rect.left() + 16.0, fader_bot + 10.0), pos2(left_rect.right() - 16.0, fader_bot + 10.0)],
+        Stroke::new(1.0, PIANO_BORDER),
+    );
+    piano_gold_knob(
+        ui,
+        doc,
+        kind,
+        piano::MAIN_VOLUME,
+        pos2(left_rect.center().x, fader_bot + 102.0),
+        34.0,
+        tr("Main Volume"),
+        tr("Post-room, post-EQ output level (dB)."),
+        true,
+    );
 
-    // Bottom-center floating Pedals bar (clear of the centered grand piano artwork).
-    let pedal_bar_w = 300.0;
-    let pedal_bar_h = 44.0;
-    let pedal_rect = Rect::from_center_size(
-        pos2(stage_rect.center().x, stage_rect.bottom() - pad - pedal_bar_h * 0.5),
-        vec2(pedal_bar_w, pedal_bar_h),
+    // Right Wing: Mechanics & Resonance (2x2 gold-arc dials) + Body & Room.
+    p.rect_filled(right_rect, 8.0, PIANO_PANEL);
+    p.rect_stroke(right_rect, 8.0, Stroke::new(1.0, PIANO_BORDER), StrokeKind::Inside);
+    p.text(
+        pos2(right_rect.left() + 14.0, right_rect.top() + 18.0),
+        Align2::LEFT_CENTER,
+        tr("Mechanics & Resonance"),
+        FontId::proportional(11.0),
+        PIANO_GOLD,
     );
-    ui.scope_builder(egui::UiBuilder::new().max_rect(pedal_rect), |ui| {
-        glass_frame.show(ui, |ui| {
-            ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                let soft = pedals[2] >= 64;
-                let sost = pedals[1] >= 64;
-                let sustain = pedals[0] >= 64;
-                for (lit, name, cc, tip) in [
-                    (
-                        soft,
-                        tr("Soft"),
-                        67u8,
-                        tr("Soft Pedal (CC67) — click to toggle"),
-                    ),
-                    (
-                        sost,
-                        tr("Sost."),
-                        66u8,
-                        tr("Sostenuto Pedal (CC66) — click to toggle"),
-                    ),
-                    (
-                        sustain,
-                        tr("Sustain"),
-                        64u8,
-                        tr("Sustain Pedal (CC64) — click to toggle"),
-                    ),
-                ] {
-                    let label = format!("{name} (CC{cc})");
-                    if ui
-                        .add(egui::Button::selectable(lit, label))
-                        .on_hover_text(tip)
-                        .clicked()
-                    {
-                        toggled = Some((cc, if lit { 0 } else { 127 }));
-                    }
-                }
-            });
-        });
+    let mech_defs = [
+        (piano::PEDAL_NOISE, tr("Pedal Noise"), tr("Mechanical pedal and damper-bar noise, % of the modeled level (0-200%).")),
+        (piano::KEY_NOISE, tr("Key Noise"), tr("Keybed and action noise, % of the modeled level (0-200%).")),
+        (piano::DAMPER_RELEASE, tr("Damper Release"), tr("Damper landing mass and release thump, % of the modeled level (0-200%).")),
+        (piano::SYMPATHETIC, tr("Sympathetic Resonance"), tr("Undamped strings answering sympathetically, % of the modeled level (0-200%).")),
+    ];
+    for (i, (id, lbl, help)) in mech_defs.into_iter().enumerate() {
+        let col = i % 2;
+        let row = i / 2;
+        let cx = right_rect.left() + 62.0 + col as f32 * 124.0;
+        let cy = right_rect.top() + 92.0 + row as f32 * 108.0;
+        piano_gold_knob(ui, doc, kind, id, pos2(cx, cy), 22.0, lbl, help, false);
+    }
+
+    let body_y = right_rect.top() + 266.0;
+    p.line_segment(
+        [pos2(right_rect.left() + 16.0, body_y), pos2(right_rect.right() - 16.0, body_y)],
+        Stroke::new(1.0, PIANO_BORDER),
+    );
+    p.text(
+        pos2(right_rect.left() + 14.0, body_y + 18.0),
+        Align2::LEFT_CENTER,
+        tr("Body & Room"),
+        FontId::proportional(11.0),
+        PIANO_GOLD,
+    );
+
+    let toggle_y = body_y + 46.0;
+    let tw = (right_rect.width() - 36.0) / 3.0;
+    for (i, (id, lbl, help)) in [
+        (piano::SOUNDBOARD_ON, tr("Soundboard"), tr("Soundboard radiation and bridge coupling.")),
+        (piano::FRAME_ON, tr("Frame"), tr("Cast-iron frame modes and bridge support.")),
+        (piano::RIM_ON, tr("Rim"), tr("Rim and case reflections.")),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let on = value(doc, kind, id) >= 0.5;
+        let r = Rect::from_min_size(pos2(right_rect.left() + 12.0 + i as f32 * (tw + 6.0), toggle_y), vec2(tw, 26.0));
+        let resp = ui
+            .interact(r, ui.scope_id().with(("piano-body-tog", id)), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(help);
+        if resp.clicked() {
+            set(doc, kind, id, if on { 0.0 } else { 1.0 });
+        }
+        p.rect_filled(r, 4.0, if on { egui::Color32::from_rgb(0x42, 0x39, 0x24) } else { egui::Color32::from_rgb(0x23, 0x24, 0x28) });
+        p.rect_stroke(r, 4.0, Stroke::new(1.0, if on { PIANO_GOLD } else { PIANO_BORDER }), StrokeKind::Inside);
+        p.text(r.center(), Align2::CENTER_CENTER, lbl, FontId::proportional(9.5), if on { PIANO_GOLD_HI } else { PIANO_MUTED });
+    }
+
+    let drop_area = Rect::from_min_max(
+        pos2(right_rect.left() + 12.0, toggle_y + 42.0),
+        pos2(right_rect.right() - 12.0, right_rect.bottom() - 12.0),
+    );
+    ui.scope_builder(egui::UiBuilder::new().max_rect(drop_area), |ui| {
+        let v = ui.visuals_mut();
+        v.widgets.inactive.bg_fill = egui::Color32::from_rgb(0x23, 0x24, 0x28);
+        v.widgets.inactive.weak_bg_fill = egui::Color32::from_rgb(0x23, 0x24, 0x28);
+        v.widgets.inactive.fg_stroke = Stroke::new(1.0, PIANO_IVORY);
+        v.widgets.hovered.bg_fill = egui::Color32::from_rgb(0x2c, 0x2d, 0x32);
+        v.widgets.hovered.fg_stroke = Stroke::new(1.0, PIANO_GOLD_HI);
+        v.selection.bg_fill = egui::Color32::from_rgb(0x42, 0x39, 0x24);
+        v.selection.stroke = Stroke::new(1.0, PIANO_GOLD);
+        choices(
+            ui,
+            doc,
+            kind,
+            piano::LID,
+            tr("Lid"),
+            &[tr("Open"), tr("Half"), tr("Closed"), tr("Removed")],
+        );
+        ui.add_space(6.0);
+        choices(
+            ui,
+            doc,
+            kind,
+            piano::ROOM,
+            tr("Room"),
+            &[tr("Concert Hall"), tr("Studio"), tr("Small Hall"), tr("Dry")],
+        );
     });
 
     toggled
