@@ -1175,6 +1175,43 @@ fn physical_main(
         toggled = physical_silhouette(ui, doc, pedals);
     });
     ui.add_space(4.0);
+    section(ui, tr("Pedals"), |ui| {
+        ui.horizontal_wrapped(|ui| {
+            let soft = pedals[2] >= 64;
+            let sost = pedals[1] >= 64;
+            let sustain = pedals[0] >= 64;
+            for (lit, name, cc, tip) in [
+                (
+                    soft,
+                    tr("Soft"),
+                    67u8,
+                    tr("Soft Pedal (CC67) — click to toggle"),
+                ),
+                (
+                    sost,
+                    tr("Sost."),
+                    66u8,
+                    tr("Sostenuto Pedal (CC66) — click to toggle"),
+                ),
+                (
+                    sustain,
+                    tr("Sustain"),
+                    64u8,
+                    tr("Sustain Pedal (CC64) — click to toggle"),
+                ),
+            ] {
+                let label = format!("{name} (CC{cc})");
+                if ui
+                    .add(egui::Button::selectable(lit, label))
+                    .on_hover_text(tip)
+                    .clicked()
+                {
+                    toggled = Some((cc, if lit { 0 } else { 127 }));
+                }
+            }
+        });
+    });
+    ui.add_space(4.0);
     if ui.available_width() >= 680.0 {
         ui.columns(2, |cols| {
             physical_mic_mixer(&mut cols[0], doc);

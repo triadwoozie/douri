@@ -1990,3 +1990,4 @@ Soft Pedal (CC67) — click to toggle = Pehmeä pedaali (CC67) — vaihda napsau
 Sostenuto Pedal (CC66) — click to toggle = Sostenuto-pedaali (CC66) — vaihda napsauttamalla
 Sustain Pedal (CC64) — click to toggle = Sustain-pedaali (CC64) — vaihda napsauttamalla
 Sost. = Sost.
+Pedals = Pedaalit

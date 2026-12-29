@@ -1990,3 +1990,4 @@ Soft Pedal (CC67) — click to toggle = Pedal suave (CC67) — clic para alterna
 Sostenuto Pedal (CC66) — click to toggle = Pedal sostenuto (CC66) — clic para alternar
 Sustain Pedal (CC64) — click to toggle = Pedal sustain (CC64) — clic para alternar
 Sost. = Sost.
+Pedals = Pedales

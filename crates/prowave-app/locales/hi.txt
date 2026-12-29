@@ -1990,3 +1990,4 @@ Soft Pedal (CC67) — click to toggle = सॉफ्ट पेडल (CC67) — 
 Sostenuto Pedal (CC66) — click to toggle = सोस्टेनुटो पेडल (CC66) — टॉगल करने के लिए क्लिक करें
 Sustain Pedal (CC64) — click to toggle = सस्टेन पेडल (CC64) — टॉगल करने के लिए क्लिक करें
 Sost. = सोस्ट.
+Pedals = पेडल

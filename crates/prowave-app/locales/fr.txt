@@ -1990,3 +1990,4 @@ Soft Pedal (CC67) — click to toggle = Pédale douce (CC67) — cliquer pour ba
 Sostenuto Pedal (CC66) — click to toggle = Pédale tonale (CC66) — cliquer pour basculer
 Sustain Pedal (CC64) — click to toggle = Pédale de sustain (CC64) — cliquer pour basculer
 Sost. = Sost.
+Pedals = Pédales

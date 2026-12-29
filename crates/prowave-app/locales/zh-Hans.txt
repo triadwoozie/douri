@@ -1990,3 +1990,4 @@ Soft Pedal (CC67) — click to toggle = 弱音踏板 (CC67) — 点击切换
 Sostenuto Pedal (CC66) — click to toggle = 选择延音踏板 (CC66) — 点击切换
 Sustain Pedal (CC64) — click to toggle = 延音踏板 (CC64) — 点击切换
 Sost. = 选择延音
+Pedals = 踏板

@@ -1990,3 +1990,4 @@ Soft Pedal (CC67) — click to toggle = Švelnus pedalas (CC67) — spustelėkit
 Sostenuto Pedal (CC66) — click to toggle = Sostenuto pedalas (CC66) — spustelėkite, kad perjungtumėte
 Sustain Pedal (CC64) — click to toggle = Išlaikymo pedalas (CC64) — spustelėkite, kad perjungtumėte
 Sost. = Sost.
+Pedals = Pedalai

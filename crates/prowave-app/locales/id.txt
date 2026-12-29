@@ -1990,3 +1990,4 @@ Soft Pedal (CC67) — click to toggle = Pedal Soft (CC67) — klik untuk beralih
 Sostenuto Pedal (CC66) — click to toggle = Pedal Sostenuto (CC66) — klik untuk beralih
 Sustain Pedal (CC64) — click to toggle = Pedal Sustain (CC64) — klik untuk beralih
 Sost. = Sost.
+Pedals = Pedal

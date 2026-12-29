@@ -1990,3 +1990,4 @@ Soft Pedal (CC67) — click to toggle = ソフトペダル (CC67) — クリッ�
 Sostenuto Pedal (CC66) — click to toggle = ソステヌートペダル (CC66) — クリックで切替
 Sustain Pedal (CC64) — click to toggle = サステインペダル (CC64) — クリックで切替
 Sost. = ソスト
+Pedals = ペダル

@@ -1990,3 +1990,4 @@ Soft Pedal (CC67) — click to toggle = Soft-pedal (CC67) — klikk for å veksl
 Sostenuto Pedal (CC66) — click to toggle = Sostenuto-pedal (CC66) — klikk for å veksle
 Sustain Pedal (CC64) — click to toggle = Sustain-pedal (CC64) — klikk for å veksle
 Sost. = Sost.
+Pedals = Pedaler

@@ -1977,3 +1977,4 @@ Soft Pedal (CC67) — click to toggle = Yumuşak Pedal (CC67) — değiştirmek 
 Sostenuto Pedal (CC66) — click to toggle = Sostenuto Pedalı (CC66) — değiştirmek için tıklayın
 Sustain Pedal (CC64) — click to toggle = Sustain Pedalı (CC64) — değiştirmek için tıklayın
 Sost. = Sost.
+Pedals = Pedallar

@@ -1990,3 +1990,4 @@ Soft Pedal (CC67) — click to toggle = Pedale del piano (CC67) — clic per att
 Sostenuto Pedal (CC66) — click to toggle = Pedale tonale (CC66) — clic per attivare/disattivare
 Sustain Pedal (CC64) — click to toggle = Pedale di risonanza (CC64) — clic per attivare/disattivare
 Sost. = Sost.
+Pedals = Pedali

@@ -1990,3 +1990,4 @@ Soft Pedal (CC67) — click to toggle = Ліва педаль (CC67) — нат�
 Sostenuto Pedal (CC66) — click to toggle = Середня педаль (CC66) — натисніть для перемикання
 Sustain Pedal (CC64) — click to toggle = Педаль сустейну (CC64) — натисніть для перемикання
 Sost. = Сост.
+Pedals = Педалі
