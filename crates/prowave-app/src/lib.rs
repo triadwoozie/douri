@@ -116,6 +116,7 @@ mod marquee;
 mod mastering_ui;
 pub mod mcp_server;
 mod menus;
+mod menu_actions;
 mod midi_file;
 mod midi_fx;
 mod midi_fx_ui;
