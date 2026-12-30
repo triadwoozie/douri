@@ -570,7 +570,7 @@ fn section_header(
     name: &str,
 ) -> egui::Response {
     let resp = ui.interact(r, id(("section", key)), Sense::click());
-    g.rect_filled(r, 0.0, HEADER_BG);
+    g.rect_filled(r, 0.0, crate::theme::active_tokens().well_bg);
     g.line_segment(
         [r.left_bottom(), r.right_bottom()],
         Stroke::new(1.0, crate::theme::active_tokens().border),
@@ -633,7 +633,7 @@ fn sub_disclosure(ui: &Ui, g: &Painter, r: Rect, key: &str, open: bool, title: &
             pos2(r.left() + 10.0, r.bottom()),
             pos2(r.right() - 10.0, r.bottom()),
         ],
-        Stroke::new(1.0, Color32::from_rgb(0x2c, 0x2c, 0x31)),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
     );
     g.text(
         pos2(r.left() + 12.0, r.center().y),
@@ -718,11 +718,11 @@ fn checkbox(ui: &Ui, g: &Painter, at: Pos2, key: &str, value: bool, enabled: boo
             .interact(r.expand(2.0), id(("check", key)), Sense::click())
             .clicked();
     let bg = if !enabled {
-        Color32::from_rgb(0x28, 0x28, 0x2b)
+        crate::theme::active_tokens().well_bg
     } else if value {
         crate::theme::selection()
     } else {
-        Color32::from_rgb(0x32, 0x32, 0x36)
+        crate::theme::active_tokens().card_hover
     };
     g.rect_filled(r, 9.0, bg);
     let thumb_x = if value {
@@ -753,18 +753,18 @@ fn popup(
     let hovered = resp.as_ref().is_some_and(|r| r.hovered());
     let (bg, border) = if hovered {
         (
-            Color32::from_rgb(0x38, 0x38, 0x3c),
-            Color32::from_rgb(0x50, 0x50, 0x55),
+            crate::theme::active_tokens().border,
+            crate::theme::active_tokens().border,
         )
     } else if enabled {
         (
-            Color32::from_rgb(0x28, 0x28, 0x2b),
-            Color32::from_rgb(0x28, 0x28, 0x2b),
+            crate::theme::active_tokens().well_bg,
+            crate::theme::active_tokens().well_bg,
         )
     } else {
         (
-            Color32::from_rgb(0x1c, 0x1c, 0x1e),
-            Color32::from_rgb(0x1c, 0x1c, 0x1e),
+            crate::theme::active_tokens().panel_fill,
+            crate::theme::active_tokens().panel_fill,
         )
     };
     g.rect_filled(r, 4.0, bg);
@@ -825,24 +825,24 @@ fn drag_value(
     let (bg, border) = if let Some(ref resp) = resp {
         if resp.dragged() {
             (
-                Color32::from_rgb(0x32, 0x32, 0x36),
+                crate::theme::active_tokens().card_hover,
                 crate::theme::selection(),
             )
         } else if resp.hovered() {
             (
-                Color32::from_rgb(0x32, 0x32, 0x36),
-                Color32::from_rgb(0x58, 0x58, 0x5e),
+                crate::theme::active_tokens().card_hover,
+                crate::theme::active_tokens().border,
             )
         } else {
             (
-                Color32::from_rgb(0x2b, 0x2b, 0x2e),
-                Color32::from_rgb(0x38, 0x38, 0x3c),
+                crate::theme::active_tokens().well_bg,
+                crate::theme::active_tokens().border,
             )
         }
     } else {
         (
-            Color32::from_rgb(0x20, 0x20, 0x22),
-            Color32::from_rgb(0x28, 0x28, 0x2b),
+            crate::theme::active_tokens().chrome_bg,
+            crate::theme::active_tokens().well_bg,
         )
     };
 
@@ -913,7 +913,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
     let panel = ui.available_rect_before_wrap();
     ui.allocate_rect(panel, Sense::hover());
     let g = ui.painter_at(panel);
-    g.rect_filled(panel, 0.0, PANEL_BG);
+    g.rect_filled(panel, 0.0, crate::theme::active_tokens().panel_fill);
     let left = panel.left();
     let w = panel.width();
     let mut edit_sampler = None;
@@ -974,7 +974,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
             pos2(panel.left(), divider_y),
             pos2(panel.right(), divider_y),
         ],
-        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
     );
 
     let mut changed_song = false;
@@ -2012,7 +2012,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
 
                         label(&g_upper, label_right, y, tr("Icon:"), true);
                         let icon_r = Rect::from_min_size(pos2(vx, y + 1.0), vec2(26.0, 26.0));
-                        g_upper.rect_filled(icon_r, 5.0, Color32::from_rgb(0x18, 0x18, 0x1b));
+                        g_upper.rect_filled(icon_r, 5.0, crate::theme::active_tokens().canvas_bg);
                         g_upper.rect_stroke(
                             icon_r,
                             5.0,
@@ -3265,7 +3265,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
                 pos2(divider_x, strips_y),
                 pos2(divider_x, strips_y + actual_strips_h),
             ],
-            Stroke::new(1.0, Color32::from_rgb(0x2c, 0x2c, 0x2e)),
+            Stroke::new(1.0, crate::theme::active_tokens().border),
         );
     }
 
@@ -3280,7 +3280,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, meters: &Meters) {
     let divider_color = if edge_hovered {
         crate::theme::selection()
     } else {
-        Color32::from_rgb(0x38, 0x38, 0x3c)
+        crate::theme::active_tokens().border
     };
     g.line_segment(
         [
