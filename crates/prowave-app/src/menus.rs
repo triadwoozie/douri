@@ -2683,6 +2683,12 @@ mod tests {
                     s.free_plugins.open,
                     s.settings_tab,
                     s.audio_prefs.buffer,
+                    s.app_settings.audio_driver_enabled,
+                    s.app_settings.auto_record_enable_selected,
+                    s.app_settings.musical_grid,
+                    s.app_settings.process_buffer_range,
+                    s.request_minimize,
+                    s.request_maximize,
                 ),
                 (
                     s.capture_cmd,
@@ -2882,6 +2888,8 @@ mod tests {
                 "Go to Beginning",
                 // Tempo Only is already chosen by default.
                 "Follow Tempo, Keep Pitch",
+                // Already closed when no automation lane is open in a fresh project.
+                "Hide All Automation",
             ]
             .contains(&label);
             assert!(

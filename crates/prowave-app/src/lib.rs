@@ -443,6 +443,12 @@ pub struct UiState {
     pub is_fullscreen: bool,
     /// Queued focus request from `Window > Bring All to Front`.
     pub request_focus: bool,
+    /// Queued minimize request from `Window > Minimize`.
+    pub request_minimize: bool,
+    /// Queued maximize/zoom toggle from `Window > Zoom`.
+    pub request_maximize: bool,
+    /// Current maximized state tracked for `Window > Zoom`.
+    pub is_maximized: bool,
     /// Preference-backed (`toolbar.txt`) customizable toolbar state.
     pub toolbar: customize_toolbar::Toolbar,
     /// File > Project Management > Rename Project… dialog state.
@@ -719,6 +725,9 @@ impl UiState {
             request_fullscreen: false,
             is_fullscreen: false,
             request_focus: false,
+            request_minimize: false,
+            request_maximize: false,
+            is_maximized: false,
             toolbar: customize_toolbar::Toolbar::default(),
             rename_project: rename_project::State::default(),
             ask_save: None,
@@ -2995,6 +3004,13 @@ impl eframe::App for App {
         }
         if std::mem::take(&mut self.ui.request_focus) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+        if std::mem::take(&mut self.ui.request_minimize) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+        }
+        if std::mem::take(&mut self.ui.request_maximize) {
+            self.ui.is_maximized = !self.ui.is_maximized;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(self.ui.is_maximized));
         }
         self.ui.rename_project.show(&ctx);
         self.apply_pending_rename();

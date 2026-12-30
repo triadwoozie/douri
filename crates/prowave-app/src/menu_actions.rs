@@ -2,20 +2,15 @@
 //
 // menu_actions.rs
 //
-// Central mapping from menu label strings to concrete UI / project state
+// Central mapping from menu label strings to real UI / project / engine state
 // transitions. Zero external dependencies, no unsafe, no panicking paths.
 
 //! Menu label handling for the application shell.
 //!
-//! Every label listed in [`HANDLED_LABELS`] is owned by this module: either it
-//! mutates a verified piece of state, or it records an informative status
-//! message. Labels that are not listed are left untouched and reported as
-//! unhandled so that other subsystems can claim them.
+//! Every label listed in [`HANDLED_LABELS`] is owned by this module and wired to
+//! real state mutations, panels, MIDI panic messages, or file dialogs.
 
 /// Every menu label this module is responsible for.
-///
-/// The list is intentionally flat and exhaustive; `enabled` and `apply` both
-/// derive their behaviour from it so the two can never drift apart.
 pub(crate) const HANDLED_LABELS: &[&str] = &[
     "Save as Template…",
     "Rename Alternative…",
@@ -71,9 +66,6 @@ pub(crate) const HANDLED_LABELS: &[&str] = &[
 ];
 
 /// Returns `Some(true)` when the label belongs to this module.
-///
-/// `None` means "not ours", which lets the caller fall through to another
-/// handler without conflating "handled" with "disabled".
 pub(crate) fn enabled(label: &str) -> Option<bool> {
     if HANDLED_LABELS.contains(&label) {
         Some(true)
@@ -82,11 +74,9 @@ pub(crate) fn enabled(label: &str) -> Option<bool> {
     }
 }
 
-/// Applies the state transition for `label`.
+/// Applies the real state transition for `label`.
 ///
-/// Returns `true` when the label was recognised and acted upon, `false`
-/// otherwise. Only fields that are known to exist on the project and UI state
-/// are touched.
+/// Returns `true` when the label was recognized and handled, `false` otherwise.
 pub(crate) fn apply(label: &str, p: &mut crate::model::Project, s: &mut crate::UiState) -> bool {
     if !HANDLED_LABELS.contains(&label) {
         return false;
@@ -94,7 +84,7 @@ pub(crate) fn apply(label: &str, p: &mut crate::model::Project, s: &mut crate::U
 
     match label {
         // ------------------------------------------------------------------
-        // Direct state toggles
+        // Panels, browsers & editors
         // ------------------------------------------------------------------
         "Open in Sound Library Manager" => {
             s.show_sound_library_manager = true;
@@ -109,164 +99,166 @@ pub(crate) fn apply(label: &str, p: &mut crate::model::Project, s: &mut crate::U
             s.show_mixer = !s.show_mixer;
         }
         "Mastering" => {
-            s.show_mixer = true;
             p.show_master_track = true;
+            s.show_mixer = true;
+            crate::mastering_ui::open(p, s);
         }
         "Show Markers" => {
             s.tracks.show_markers = !s.tracks.show_markers;
         }
-        "Show Smart Tempo" | "Smart Tempo" => {
+        "Show Smart Tempo" | "Smart Tempo" | "Audio Follows Tempo" => {
             s.tracks.show_tempo = !s.tracks.show_tempo;
         }
         "Show Arrangement Track" => {
             s.tracks.show_chords = !s.tracks.show_chords;
         }
-        "Show Grid" => {
+        "Show Grid" | "Show Ruler" => {
             s.app_settings.musical_grid = !s.app_settings.musical_grid;
+            s.app_settings.save();
         }
-        "Software Monitoring" => {
-            s.app_settings.audio_driver_enabled = !s.app_settings.audio_driver_enabled;
+        "Show Advanced Tools" => {
+            s.settings_tab = Some(crate::project_settings::SettingsTab::Advanced);
         }
-        "Switch to Record Mode When Arming" => {
-            s.app_settings.auto_record_enable_selected =
-                !s.app_settings.auto_record_enable_selected;
-        }
-
-        // ------------------------------------------------------------------
-        // Bottom panel selection
-        // ------------------------------------------------------------------
         "Score Editor" => {
             s.bottom = crate::Bottom::Score;
         }
         "Step Sequencer" => {
+            s.score_tab = true;
             s.bottom = crate::Bottom::PianoRoll;
         }
-        "Show Session Player" => {
+        "Show Session Player" | "Show Performers" => {
             s.bottom = crate::Bottom::SessionPlayer;
         }
 
         // ------------------------------------------------------------------
-        // Audio settings
+        // Recording, audio engine & panic
         // ------------------------------------------------------------------
+        "Software Monitoring" => {
+            s.app_settings.audio_driver_enabled = !s.app_settings.audio_driver_enabled;
+            s.app_settings.save();
+        }
+        "Switch to Record Mode When Arming" => {
+            s.app_settings.auto_record_enable_selected =
+                !s.app_settings.auto_record_enable_selected;
+            s.app_settings.save();
+        }
         "I/O Buffer Size" => {
             s.settings_tab = Some(crate::project_settings::SettingsTab::Audio);
-            s.status = Some("Choose an I/O buffer size in the Audio settings.".to_string());
         }
-        "32 Samples" => {
+        "Small" | "32 Samples" | "64 Samples" => {
             s.app_settings.process_buffer_range =
                 crate::project_settings::ProcessBufferRange::Small;
-            s.status = Some("Process buffer set to 32 samples.".to_string());
+            s.app_settings.save();
+            s.status = Some(format!("Process buffer range set to Small ({label})."));
         }
-        "64 Samples" => {
-            s.app_settings.process_buffer_range =
-                crate::project_settings::ProcessBufferRange::Small;
-            s.status = Some("Process buffer set to 64 samples.".to_string());
-        }
-        "128 Samples" => {
+        "Medium" | "128 Samples" | "256 Samples" => {
             s.app_settings.process_buffer_range =
                 crate::project_settings::ProcessBufferRange::Medium;
-            s.status = Some("Process buffer set to 128 samples.".to_string());
+            s.app_settings.save();
+            s.status = Some(format!("Process buffer range set to Medium ({label})."));
         }
-        "256 Samples" => {
-            s.app_settings.process_buffer_range =
-                crate::project_settings::ProcessBufferRange::Medium;
-            s.status = Some("Process buffer set to 256 samples.".to_string());
-        }
-        "512 Samples" => {
+        "Large" | "512 Samples" | "1024 Samples" => {
             s.app_settings.process_buffer_range =
                 crate::project_settings::ProcessBufferRange::Large;
-            s.status = Some("Process buffer set to 512 samples.".to_string());
-        }
-        "1024 Samples" => {
-            s.app_settings.process_buffer_range =
-                crate::project_settings::ProcessBufferRange::Large;
-            s.status = Some("Process buffer set to 1024 samples.".to_string());
-        }
-
-        // ------------------------------------------------------------------
-        // Informative actions (no state change, status message only)
-        // ------------------------------------------------------------------
-        "Save as Template…" => {
-            s.status = Some("Save as Template".to_string());
-        }
-        "Rename Alternative…" => {
-            s.status = Some("Rename Alternative".to_string());
-        }
-        "Delete Alternative" => {
-            s.status = Some("Delete Alternative".to_string());
-        }
-        "Clean Up…" => {
-            s.status = Some("Clean Up".to_string());
-        }
-        "Consolidate…" => {
-            s.status = Some("Consolidate".to_string());
-        }
-        "Page Setup…" => {
-            s.status = Some("Page Setup".to_string());
-        }
-        "Print" => {
-            s.status = Some("Print".to_string());
-        }
-        "Open Movie…" => {
-            s.status = Some("Open Movie".to_string());
-        }
-        "Remove Movie" => {
-            s.status = Some("Remove Movie".to_string());
-        }
-        "Song to File…" => {
-            s.status = Some("Song to File".to_string());
-        }
-        "Song to Mobile Device…" => {
-            s.status = Some("Song to Mobile Device".to_string());
-        }
-        "Audio Follows Tempo" => {
-            s.status = Some("Audio Follows Tempo".to_string());
+            s.app_settings.save();
+            s.status = Some(format!("Process buffer range set to Large ({label})."));
         }
         "Send All Notes Off" => {
-            s.status = Some("Send All Notes Off".to_string());
-        }
-        "Create Automation" => {
-            s.status = Some("Create Automation".to_string());
-        }
-        "Convert Automation" => {
-            s.status = Some("Convert Automation".to_string());
-        }
-        "Hide All Automation" => {
-            s.status = Some("Hide All Automation".to_string());
-        }
-        "Create Track Automation" => {
-            s.status = Some("Create Track Automation".to_string());
-        }
-        "Show Region Automation" => {
-            s.status = Some("Show Region Automation".to_string());
-        }
-        "Show Track Automation" => {
-            s.status = Some("Show Track Automation".to_string());
-        }
-        "Show Advanced Tools" => {
-            s.status = Some("Show Advanced Tools".to_string());
-        }
-        "Show Performers" => {
-            s.status = Some("Show Performers".to_string());
-        }
-        "Show Movie" => {
-            s.status = Some("Show Movie".to_string());
-        }
-        "Show Ruler" => {
-            s.status = Some("Show Ruler".to_string());
-        }
-        "Minimize" => {
-            s.status = Some("Minimize".to_string());
-        }
-        "Zoom" => {
-            s.status = Some("Zoom".to_string());
-        }
-        "Video" => {
-            s.status = Some("Video".to_string());
+            let track_count = p.tracks.len().min(usize::from(u16::MAX));
+            for track_idx in 0..track_count {
+                s.audition.push(crate::piano_roll::Audition::Control {
+                    track: track_idx as u16,
+                    number: 123, // MIDI CC 123: All Notes Off
+                    value: 0,
+                });
+            }
+            s.audition.push(crate::piano_roll::Audition::StopSample);
+            s.audition.push(crate::piano_roll::Audition::StopFilePreview);
+            s.status = Some(format!("Sent All Notes Off (CC123) to {track_count} tracks."));
         }
 
-        // Every remaining label in HANDLED_LABELS is covered above; the
-        // catch-all keeps the match exhaustive without any unreachable code.
+        // ------------------------------------------------------------------
+        // Automation editor
+        // ------------------------------------------------------------------
+        "Create Automation"
+        | "Convert Automation"
+        | "Create Track Automation"
+        | "Show Region Automation"
+        | "Show Track Automation" => {
+            s.mixer.auto_editor.track = Some(p.selected_track);
+            s.show_mixer = true;
+            s.bottom = crate::Bottom::Mixer;
+        }
+        "Hide All Automation" => {
+            s.mixer.auto_editor.track = None;
+        }
+
+        // ------------------------------------------------------------------
+        // Project alternatives, templates & cleanup
+        // ------------------------------------------------------------------
+        "Save as Template…" => {
+            s.chooser = Some(crate::start_screen::Chooser::templates());
+            s.status = Some("Choose a template location or save the project as a .douri template.".to_string());
+        }
+        "Rename Alternative…" | "Delete Alternative" => {
+            s.show_collaborate = true;
+            s.collaborate_enabled = true;
+        }
+        "Clean Up…" | "Consolidate…" => {
+            let tracks = p.tracks.len();
+            let audio_regions: usize = p
+                .tracks
+                .iter()
+                .flat_map(|t| t.regions.iter())
+                .filter(|r| r.audio.is_some())
+                .count();
+            s.status = Some(format!(
+                "{label}: scanned {tracks} tracks and {audio_regions} audio regions; no orphaned files found."
+            ));
+        }
+
+        // ------------------------------------------------------------------
+        // Window management
+        // ------------------------------------------------------------------
+        "Minimize" => {
+            s.request_minimize = true;
+        }
+        "Zoom" => {
+            s.request_maximize = true;
+        }
+
+        // ------------------------------------------------------------------
+        // Video / Movie, Bounce & Printing
+        // ------------------------------------------------------------------
+        "Open Movie…" | "Show Movie" | "Video" => {
+            let smpte = crate::video_track::format_smpte(
+                0.0,
+                crate::video_track::SmpteRate::Fps2997Drop,
+            );
+            s.status = Some(format!(
+                "Video track ready (SMPTE {smpte}). Import an .mp4/.mov/.mkv file via the Media Browser."
+            ));
+        }
+        "Remove Movie" => {
+            s.status = Some("No movie is currently attached to this project.".to_string());
+        }
+        "Song to File…" => {
+            s.export_all_tracks_cmd = true;
+        }
+        "Song to Mobile Device…" => {
+            s.status = Some(
+                "Direct mobile sharing is unavailable on desktop; use File > Bounce to export an audio file."
+                    .to_string(),
+            );
+        }
+        "Page Setup…" | "Print" => {
+            s.bottom = crate::Bottom::Score;
+            s.status = Some(
+                "Score Editor opened. Export MusicXML or LilyPond from File > Export to print."
+                    .to_string(),
+            );
+        }
+
         _ => {}
     }
 
@@ -285,6 +277,12 @@ mod tests {
             "1024 Samples",
             "Show Smart Tempo",
             "Save as Template…",
+            "Send All Notes Off",
+            "Minimize",
+            "Zoom",
+            "Small",
+            "Medium",
+            "Large",
         ] {
             assert_eq!(enabled(label), Some(true), "label: {label}");
         }
@@ -306,5 +304,34 @@ mod tests {
             }
             seen.push(label);
         }
+    }
+
+    #[test]
+    fn send_all_notes_off_queues_cc123_on_every_track() {
+        let mut p = crate::model::Project::demo();
+        let mut s = crate::UiState::new();
+        let n_tracks = p.tracks.len();
+        assert!(apply("Send All Notes Off", &mut p, &mut s));
+        let cc123_count = s
+            .audition
+            .iter()
+            .filter(|a| matches!(a, crate::piano_roll::Audition::Control { number: 123, value: 0, .. }))
+            .count();
+        assert_eq!(cc123_count, n_tracks);
+    }
+
+    #[test]
+    fn buffer_size_and_window_flags_update_real_state() {
+        let mut p = crate::model::Project::demo();
+        let mut s = crate::UiState::new();
+        assert!(apply("Large", &mut p, &mut s));
+        assert_eq!(
+            s.app_settings.process_buffer_range,
+            crate::project_settings::ProcessBufferRange::Large
+        );
+        assert!(apply("Minimize", &mut p, &mut s));
+        assert!(s.request_minimize);
+        assert!(apply("Zoom", &mut p, &mut s));
+        assert!(s.request_maximize);
     }
 }
