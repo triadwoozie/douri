@@ -69,7 +69,13 @@ mod groove;
 mod group_editor;
 mod groups;
 #[allow(dead_code)]
+pub(crate) mod control_bank;
+#[allow(dead_code)]
 pub(crate) mod hardware_surface;
+#[allow(dead_code)]
+pub(crate) mod smpte_clock;
+#[allow(dead_code)]
+pub(crate) mod template_store;
 mod hornet_ui;
 mod hosted_plugins;
 pub mod hw;

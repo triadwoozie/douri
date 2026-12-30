@@ -678,8 +678,8 @@ pub fn show(ctx: &egui::Context, s: &mut crate::UiState) {
         .min_size(vec2(680.0, 420.0))
         .frame(
             egui::Frame::new()
-                .fill(Color32::from_rgb(0x1c, 0x1c, 0x1e))
-                .stroke(Stroke::new(1.0, Color32::from_rgb(0x36, 0x36, 0x3a)))
+                .fill(crate::theme::active_tokens().panel_fill)
+                .stroke(Stroke::new(1.0, crate::theme::active_tokens().border))
                 .corner_radius(10.0)
                 .inner_margin(egui::Margin::same(14)),
         )
@@ -734,7 +734,7 @@ fn panel(ui: &mut egui::Ui, f: &mut FreePlugins) -> Option<Action> {
                         .size(12.0)
                         .color(Color32::WHITE),
                 )
-                .fill(Color32::from_rgb(0x3a, 0x3a, 0x3e))
+                .fill(crate::theme::active_tokens().border)
                 .corner_radius(6.0);
                 if ui.add_sized(vec2(96.0, 26.0), btn).clicked() {
                     action = Some(Action::Cancel);
@@ -751,7 +751,7 @@ fn panel(ui: &mut egui::Ui, f: &mut FreePlugins) -> Option<Action> {
                 .fill(if any {
                     crate::theme::selection()
                 } else {
-                    Color32::from_rgb(0x2c, 0x2c, 0x2e)
+                    crate::theme::active_tokens().well_bg
                 })
                 .corner_radius(6.0);
                 if ui.add_enabled(any, btn).clicked() {
@@ -828,11 +828,11 @@ fn panel(ui: &mut egui::Ui, f: &mut FreePlugins) -> Option<Action> {
     let h = ui.available_height().max(LOG_H);
     let (log_r, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
     let g = ui.painter().clone();
-    g.rect_filled(log_r, 6.0, Color32::from_rgb(0x14, 0x14, 0x16));
+    g.rect_filled(log_r, 6.0, crate::theme::active_tokens().canvas_bg);
     g.rect_stroke(
         log_r,
         6.0,
-        Stroke::new(1.0, Color32::from_rgb(0x2c, 0x2c, 0x2e)),
+        Stroke::new(1.0, crate::theme::active_tokens().well_bg),
         egui::StrokeKind::Inside,
     );
     let pitch = 15.0;
@@ -856,7 +856,7 @@ fn panel(ui: &mut egui::Ui, f: &mut FreePlugins) -> Option<Action> {
 
 fn head(ui: &mut egui::Ui, r: Rect, kind: Kind, n: usize, enabled: bool) -> Option<bool> {
     let g = ui.painter().clone();
-    g.rect_filled(r, 0.0, Color32::from_rgb(0x24, 0x24, 0x28));
+    g.rect_filled(r, 0.0, crate::theme::active_tokens().well_bg);
     let (name, salt) = match kind {
         Kind::Synth => (tr("Synths"), "synths"),
         Kind::Effect => (tr("Effects"), "effects"),
@@ -887,9 +887,9 @@ fn head(ui: &mut egui::Ui, r: Rect, kind: Kind, n: usize, enabled: bool) -> Opti
             kr,
             4.0,
             if enabled && resp.hovered() {
-                Color32::from_rgb(0x3a, 0x3a, 0x3e)
+                crate::theme::active_tokens().border
             } else {
-                Color32::from_rgb(0x2c, 0x2c, 0x30)
+                crate::theme::active_tokens().well_bg
             },
         );
         g.text(
@@ -952,7 +952,7 @@ fn plugin_row(
             if checked {
                 crate::theme::selection()
             } else {
-                Color32::from_rgb(0x2c, 0x2c, 0x30)
+                crate::theme::active_tokens().well_bg
             },
         );
         if checked {
@@ -1018,9 +1018,9 @@ fn plugin_row(
             kr,
             5.0,
             if resp.hovered() {
-                Color32::from_rgb(0x3a, 0x3a, 0x3e)
+                crate::theme::active_tokens().border
             } else {
-                Color32::from_rgb(0x2c, 0x2c, 0x30)
+                crate::theme::active_tokens().well_bg
             },
         );
         g.text(
@@ -1045,7 +1045,7 @@ fn plugin_row(
             ),
             RowState::Ok => (Color32::from_rgb(0x34, 0xc7, 0x59), None),
             RowState::Failed(_) => (crate::theme::ACCENT_CRIMSON, Some(tr("Failed"))),
-            _ => (Color32::from_rgb(0x3a, 0x3a, 0x3e), None),
+            _ => (crate::theme::active_tokens().border, None),
         };
         g.circle_filled(pos2(right.right() - 8.0, cy), 4.0, dot_col);
         if let Some(lbl) = status_txt {

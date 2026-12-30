@@ -186,9 +186,9 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
     {
         let vis = &mut ui.style_mut().visuals;
         vis.selection.bg_fill = ACCENT_YELLOW;
-        vis.selection.stroke = Stroke::new(1.0, Color32::from_rgb(0x1c, 0x1c, 0x1e));
+        vis.selection.stroke = Stroke::new(1.0, crate::theme::active_tokens().panel_fill);
         vis.widgets.active.bg_fill = ACCENT_YELLOW;
-        vis.widgets.active.fg_stroke = Stroke::new(1.0, Color32::from_rgb(0x1c, 0x1c, 0x1e));
+        vis.widgets.active.fg_stroke = Stroke::new(1.0, crate::theme::active_tokens().panel_fill);
         vis.widgets.hovered.bg_stroke = Stroke::new(1.0, ACCENT_YELLOW);
     }
 
@@ -282,7 +282,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                         ui.allocate_exact_size(vec2(preset_btn_w, 21.0), Sense::click());
                     {
                         let g = ui.painter_at(p_rect);
-                        g.rect_filled(p_rect, 4.0, Color32::from_rgb(0x28, 0x2a, 0x31));
+                        g.rect_filled(p_rect, 4.0, crate::theme::active_tokens().well_bg);
                         g.rect_stroke(p_rect, 4.0, Stroke::new(1.0, BORDER), StrokeKind::Inside);
                         g.text(
                             pos2(p_rect.left() + 8.0, p_rect.center().y),
@@ -401,7 +401,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                                 ui.painter().rect_filled(
                                     div,
                                     0.0,
-                                    Color32::from_rgb(0x1b, 0x1c, 0x20),
+                                    crate::theme::active_tokens().panel_fill,
                                 );
 
                                 let pen_active = tool.is_pencil_group();
@@ -666,7 +666,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                                         egui::Button::new(
                                             RichText::new("Regenerate").size(11.0).color(TEXT_MAIN),
                                         )
-                                        .fill(Color32::from_rgb(0x3a, 0x3c, 0x43))
+                                        .fill(crate::theme::active_tokens().border)
                                         .corner_radius(CornerRadius::same(4))
                                         .min_size(vec2(86.0, 22.0)),
                                     )
@@ -713,7 +713,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                         egui::Layout::right_to_left(egui::Align::Center),
                         |ui| {
                             egui::Frame::new()
-                                .fill(Color32::from_rgb(0x13, 0x14, 0x18))
+                                .fill(crate::theme::active_tokens().canvas_bg)
                                 .corner_radius(CornerRadius::same(5))
                                 .inner_margin(egui::Margin::symmetric(2, 2))
                                 .show(ui, |ui| {
@@ -723,7 +723,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                                         let btn = egui::Button::new(
                                             RichText::new(*lbl).size(11.0).strong().color(
                                                 if active {
-                                                    Color32::from_rgb(0x1c, 0x1c, 0x1e)
+                                                    crate::theme::active_tokens().panel_fill
                                                 } else {
                                                     TEXT_DIM
                                                 },
@@ -748,7 +748,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
 
                     egui::Frame::new()
                         .fill(CARD_BG)
-                        .stroke(Stroke::new(1.0, Color32::from_rgb(0x29, 0x2b, 0x32)))
+                        .stroke(Stroke::new(1.0, crate::theme::active_tokens().well_bg))
                         .corner_radius(CornerRadius::same(10))
                         .inner_margin(egui::Margin::symmetric(16, 14))
                         .show(ui, |ui| {
@@ -820,7 +820,7 @@ fn draw_white_thumb_zoom_slider(ui: &mut Ui, zoom: &mut f32) {
     let tx = x0 + norm * (x1 - x0);
     g.line_segment(
         [pos2(x0, cy), pos2(x1, cy)],
-        Stroke::new(3.0, Color32::from_rgb(0x2e, 0x30, 0x37)),
+        Stroke::new(3.0, crate::theme::active_tokens().card_hover),
     );
     g.line_segment(
         [pos2(x0, cy), pos2(tx, cy)],
@@ -1202,7 +1202,7 @@ fn draw_player_disc(ui: &Ui, rect: Rect, kind: SessionPlayerKind) {
     let g = ui.painter_at(rect);
     let c = rect.center();
     let r = rect.width().min(rect.height()) * 0.48;
-    g.circle_filled(c, r, Color32::from_rgb(0x11, 0x12, 0x15));
+    g.circle_filled(c, r, crate::theme::active_tokens().canvas_bg);
     g.circle_filled(
         c,
         r * 0.85,
@@ -1322,7 +1322,7 @@ fn vertical_yellow_fader(ui: &mut Ui, label: &str, val: &mut f32) {
                 pos2(x - 2.5, rect.top() + 5.0),
                 pos2(x + 2.5, rect.bottom() - 5.0),
             );
-            g.rect_filled(track, 2.5, Color32::from_rgb(0x11, 0x12, 0x15));
+            g.rect_filled(track, 2.5, crate::theme::active_tokens().canvas_bg);
             let thumb_y = track.bottom() - *val * track.height();
             let fill = Rect::from_min_max(pos2(x - 2.0, thumb_y), pos2(x + 2.0, track.bottom()));
             g.rect_filled(fill, 2.0, ACCENT_YELLOW);
@@ -1331,7 +1331,7 @@ fn vertical_yellow_fader(ui: &mut Ui, label: &str, val: &mut f32) {
             g.rect_stroke(
                 thumb,
                 4.5,
-                Stroke::new(1.0, Color32::from_rgb(0x28, 0x2a, 0x30)),
+                Stroke::new(1.0, crate::theme::active_tokens().well_bg),
                 StrokeKind::Inside,
             );
             g.line_segment(
@@ -1599,7 +1599,7 @@ fn draw_drummer_main_tab(ui: &mut Ui, sp: &mut SessionPlayerParams, center_w: f3
     ui.add_space(6.0);
     let (div_r, _) = ui.allocate_exact_size(vec2(center_w, 1.0), Sense::hover());
     ui.painter()
-        .rect_filled(div_r, 0.0, Color32::from_rgb(0x2b, 0x2d, 0x34));
+        .rect_filled(div_r, 0.0, crate::theme::active_tokens().card_hover);
     ui.add_space(6.0);
 
     // Row 2: Kick, Snare + [2] + two-tier 4x4 step dots
@@ -1822,7 +1822,7 @@ fn draw_main_tab(ui: &mut Ui, sp: &mut SessionPlayerParams, center_w: f32) {
             ui.add_space(6.0);
             let (div_r, _) = ui.allocate_exact_size(vec2(center_w, 1.0), Sense::hover());
             ui.painter()
-                .rect_filled(div_r, 0.0, Color32::from_rgb(0x2b, 0x2d, 0x34));
+                .rect_filled(div_r, 0.0, crate::theme::active_tokens().card_hover);
             ui.add_space(8.0);
 
             ui.horizontal_top(|ui| {
@@ -1884,7 +1884,7 @@ fn draw_main_tab(ui: &mut Ui, sp: &mut SessionPlayerParams, center_w: f32) {
                             pos2(x_hi, rng_rect.bottom()),
                         ),
                         2.0,
-                        Color32::from_rgb(0x28, 0x2a, 0x31),
+                        crate::theme::active_tokens().well_bg,
                     );
                     gr.line_segment(
                         [
@@ -1975,7 +1975,7 @@ fn draw_main_tab(ui: &mut Ui, sp: &mut SessionPlayerParams, center_w: f32) {
             ui.add_space(6.0);
             let (div_r, _) = ui.allocate_exact_size(vec2(center_w, 1.0), Sense::hover());
             ui.painter()
-                .rect_filled(div_r, 0.0, Color32::from_rgb(0x2b, 0x2d, 0x34));
+                .rect_filled(div_r, 0.0, crate::theme::active_tokens().card_hover);
             ui.add_space(6.0);
 
             let (kr_rect, kr_resp) =
@@ -2001,11 +2001,11 @@ fn draw_main_tab(ui: &mut Ui, sp: &mut SessionPlayerParams, center_w: f32) {
             gk.rect_filled(
                 Rect::from_min_max(pos2(x_l, kr_rect.top()), pos2(x_r, kr_rect.bottom())),
                 2.0,
-                Color32::from_rgb(0x28, 0x2a, 0x31),
+                crate::theme::active_tokens().well_bg,
             );
             let left_thumb =
                 Rect::from_center_size(pos2(x_l, kr_rect.center().y), vec2(20.0, 16.0));
-            gk.rect_filled(left_thumb, 3.0, Color32::from_rgb(0x3a, 0x3c, 0x44));
+            gk.rect_filled(left_thumb, 3.0, crate::theme::active_tokens().border);
             gk.rect_stroke(
                 left_thumb,
                 3.0,
@@ -2022,7 +2022,7 @@ fn draw_main_tab(ui: &mut Ui, sp: &mut SessionPlayerParams, center_w: f32) {
 
             let right_thumb =
                 Rect::from_center_size(pos2(x_r, kr_rect.center().y), vec2(20.0, 16.0));
-            gk.rect_filled(right_thumb, 3.0, Color32::from_rgb(0x3a, 0x3c, 0x44));
+            gk.rect_filled(right_thumb, 3.0, crate::theme::active_tokens().border);
             gk.rect_stroke(
                 right_thumb,
                 3.0,

@@ -1419,7 +1419,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, floating: bool) {
         let drawer_w = 210.0_f32.min(body.width() * 0.32);
         let drawer = Rect::from_min_max(body.min, pos2(body.left() + drawer_w, body.max.y));
         body.min.x = drawer.right();
-        g.rect_filled(drawer, 0.0, Color32::from_rgb(0x18, 0x19, 0x1c));
+        g.rect_filled(drawer, 0.0, crate::theme::active_tokens().chrome_bg);
         g.line_segment(
             [drawer.right_top(), drawer.right_bottom()],
             Stroke::new(1.0, BAR_BORDER),
@@ -1462,7 +1462,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, floating: bool) {
         let util_h = 30.0;
         let util_rect = Rect::from_min_size(body.min, vec2(body.width(), util_h));
         body.min.y = util_rect.bottom();
-        g.rect_filled(util_rect, 0.0, Color32::from_rgb(0x20, 0x22, 0x27));
+        g.rect_filled(util_rect, 0.0, crate::theme::active_tokens().panel_fill);
         g.line_segment(
             [util_rect.left_bottom(), util_rect.right_bottom()],
             Stroke::new(1.0, BAR_BORDER),
@@ -1566,8 +1566,8 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState, floating: bool) {
         )
     } else if patch_kind == PatchKind::Drums || patch_kind == PatchKind::AudioOrMaster {
         (
-            Color32::from_rgb(0x26, 0x29, 0x2e),
-            Color32::from_rgb(0x1b, 0x1d, 0x21),
+            crate::theme::active_tokens().well_bg,
+            crate::theme::active_tokens().panel_fill,
         )
     } else {
         (

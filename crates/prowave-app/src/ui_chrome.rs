@@ -50,7 +50,7 @@ pub fn modal_sheet<R>(
             egui::Frame::new()
                 .fill(SURFACE_BG)
                 .corner_radius(CornerRadius::same(2))
-                .stroke(Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)))
+                .stroke(Stroke::new(1.0, crate::theme::active_tokens().border))
                 .shadow(Shadow::NONE)
                 .inner_margin(16.0),
         )
@@ -222,9 +222,9 @@ pub fn number_stepper(ui: &mut Ui, val: &mut u32, min: u32, max: u32) -> Respons
         // Minus button
         let (minus_r, minus_resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
         let minus_bg = if minus_resp.hovered() {
-            Color32::from_rgb(0x38, 0x39, 0x3E)
+            crate::theme::active_tokens().border
         } else {
-            Color32::from_rgb(0x28, 0x29, 0x2D)
+            crate::theme::active_tokens().well_bg
         };
         ui.painter().rect(
             minus_r,
@@ -249,7 +249,7 @@ pub fn number_stepper(ui: &mut Ui, val: &mut u32, min: u32, max: u32) -> Respons
         ui.painter().rect(
             val_r,
             4.0,
-            Color32::from_rgb(0x18, 0x19, 0x1B),
+            crate::theme::active_tokens().chrome_bg,
             Stroke::new(1.0, RIM_COLOR),
             StrokeKind::Inside,
         );
@@ -264,9 +264,9 @@ pub fn number_stepper(ui: &mut Ui, val: &mut u32, min: u32, max: u32) -> Respons
         // Plus button
         let (plus_r, plus_resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
         let plus_bg = if plus_resp.hovered() {
-            Color32::from_rgb(0x38, 0x39, 0x3E)
+            crate::theme::active_tokens().border
         } else {
-            Color32::from_rgb(0x28, 0x29, 0x2D)
+            crate::theme::active_tokens().well_bg
         };
         ui.painter().rect(
             plus_r,
@@ -294,7 +294,7 @@ pub fn number_stepper(ui: &mut Ui, val: &mut u32, min: u32, max: u32) -> Respons
 /// Standard Logic Pro popover / context menu frame.
 pub fn popover_menu_frame() -> egui::Frame {
     egui::Frame::new()
-        .fill(Color32::from_rgb(0x22, 0x23, 0x26))
+        .fill(crate::theme::active_tokens().panel_fill)
         .corner_radius(8.0)
         .stroke(Stroke::new(
             1.0,

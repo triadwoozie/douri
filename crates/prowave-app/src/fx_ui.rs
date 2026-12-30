@@ -2984,16 +2984,16 @@ fn eq_matrix_scrubber(
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
     }
     let (bg, stroke_col) = if resp.dragged() {
-        (Color32::from_rgb(0x22, 0x24, 0x2a), theme::selection())
+        (crate::theme::active_tokens().well_bg, theme::selection())
     } else if resp.hovered() {
         (
-            Color32::from_rgb(0x26, 0x28, 0x2f),
+            crate::theme::active_tokens().well_bg,
             Color32::from_rgb(0x58, 0x58, 0x5e),
         )
     } else {
         (
-            Color32::from_rgb(0x1a, 0x1b, 0x1e),
-            Color32::from_rgb(0x30, 0x33, 0x3a),
+            crate::theme::active_tokens().chrome_bg,
+            crate::theme::active_tokens().card_hover,
         )
     };
     let g = ui.painter();
@@ -3127,11 +3127,11 @@ pub(crate) fn render_channel_eq_editor(
             let g = ui.painter();
 
             let fill = if is_selected {
-                Color32::from_rgb(0x2a, 0x2c, 0x32)
+                crate::theme::active_tokens().well_bg
             } else if resp.hovered() {
-                Color32::from_rgb(0x24, 0x26, 0x2b)
+                crate::theme::active_tokens().well_bg
             } else {
-                Color32::from_rgb(0x1c, 0x1d, 0x21)
+                crate::theme::active_tokens().panel_fill
             };
             g.rect_filled(rect, CornerRadius::same(4), fill);
 
@@ -3140,7 +3140,7 @@ pub(crate) fn render_channel_eq_editor(
             } else if resp.hovered() {
                 Stroke::new(1.0, Color32::from_rgb(0x50, 0x50, 0x55))
             } else {
-                Stroke::new(1.0, Color32::from_rgb(0x30, 0x33, 0x3a))
+                Stroke::new(1.0, crate::theme::active_tokens().card_hover)
             };
             g.rect_stroke(
                 rect,
@@ -3187,8 +3187,8 @@ pub(crate) fn render_channel_eq_editor(
             let proc_label = PROCESSING_MODES[proc_mode.min(4)];
             let proc_resp = ui.add(
                 egui::Button::new(RichText::new(proc_label).size(10.0))
-                    .fill(Color32::from_rgb(0x25, 0x26, 0x2b))
-                    .stroke(Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x40)))
+                    .fill(crate::theme::active_tokens().well_bg)
+                    .stroke(Stroke::new(1.0, crate::theme::active_tokens().border))
                     .min_size(vec2(80.0, ctrl_btn_h)),
             );
             egui::Popup::menu(&proc_resp).show(|ui| {
@@ -3236,9 +3236,9 @@ pub(crate) fn render_channel_eq_editor(
                     .fill(if hq_on {
                         theme::selection()
                     } else {
-                        Color32::from_rgb(0x25, 0x26, 0x2b)
+                        crate::theme::active_tokens().well_bg
                     })
-                    .stroke(Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x40)))
+                    .stroke(Stroke::new(1.0, crate::theme::active_tokens().border))
                     .min_size(vec2(34.0, ctrl_btn_h)),
                 )
                 .clicked()
@@ -3266,9 +3266,9 @@ pub(crate) fn render_channel_eq_editor(
                     .fill(if q_couple_on {
                         theme::selection()
                     } else {
-                        Color32::from_rgb(0x25, 0x26, 0x2b)
+                        crate::theme::active_tokens().well_bg
                     })
-                    .stroke(Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x40)))
+                    .stroke(Stroke::new(1.0, crate::theme::active_tokens().border))
                     .min_size(vec2(68.0, ctrl_btn_h)),
                 )
                 .clicked()
@@ -3736,7 +3736,7 @@ pub(crate) fn render_channel_eq_editor(
         gf.rect_filled(
             Rect::from_center_size(pos2(f_center_x, (f_top + f_bottom) * 0.5), vec2(4.0, f_h)),
             2.0,
-            Color32::from_rgb(0x28, 0x29, 0x2e),
+            crate::theme::active_tokens().well_bg,
         );
 
         // 0 dB tick
@@ -3793,7 +3793,7 @@ pub(crate) fn render_channel_eq_editor(
             } else if cap_resp.hovered() {
                 Color32::from_rgb(0x48, 0x4a, 0x52)
             } else {
-                Color32::from_rgb(0x38, 0x3a, 0x40)
+                crate::theme::active_tokens().border
             },
         );
         gf.rect_stroke(
@@ -3845,11 +3845,11 @@ pub(crate) fn render_channel_eq_editor(
             let is_sel = i == selected_band;
 
             let col_bg = if is_sel {
-                Color32::from_rgb(0x23, 0x25, 0x2a)
+                crate::theme::active_tokens().well_bg
             } else if col_resp.hovered() {
-                Color32::from_rgb(0x1f, 0x20, 0x24)
+                crate::theme::active_tokens().panel_fill
             } else {
-                Color32::from_rgb(0x18, 0x19, 0x1d)
+                crate::theme::active_tokens().chrome_bg
             };
             ui.painter()
                 .rect_filled(col_rect, CornerRadius::same(4), col_bg);
@@ -3863,7 +3863,7 @@ pub(crate) fn render_channel_eq_editor(
             ui.painter().rect_stroke(
                 col_rect,
                 CornerRadius::same(4),
-                Stroke::new(1.0, Color32::from_rgb(0x2c, 0x2d, 0x33)),
+                Stroke::new(1.0, crate::theme::active_tokens().card_hover),
                 StrokeKind::Inside,
             );
 
@@ -3901,7 +3901,7 @@ pub(crate) fn render_channel_eq_editor(
                 if is_on {
                     meta.color
                 } else {
-                    Color32::from_rgb(0x40, 0x40, 0x45)
+                    crate::theme::active_tokens().border
                 },
             );
 
@@ -4046,13 +4046,13 @@ fn compressor_panel(
             let fill = if active {
                 theme::selection()
             } else {
-                Color32::from_rgb(0x28, 0x28, 0x2b)
+                crate::theme::active_tokens().well_bg
             };
             ui.painter().rect_filled(r, CornerRadius::same(4), fill);
             ui.painter().rect_stroke(
                 r,
                 CornerRadius::same(4),
-                Stroke::new(1.0, Color32::from_rgb(0x3a, 0x3a, 0x40)),
+                Stroke::new(1.0, crate::theme::active_tokens().border),
                 egui::StrokeKind::Inside,
             );
             ui.painter().text(
@@ -4074,7 +4074,7 @@ fn compressor_panel(
                 let fill = if active {
                     theme::selection()
                 } else {
-                    Color32::from_rgb(0x28, 0x28, 0x2b)
+                    crate::theme::active_tokens().well_bg
                 };
                 ui.painter().rect_filled(r, CornerRadius::same(4), fill);
                 ui.painter().text(
@@ -5620,13 +5620,13 @@ fn pitch_correction_window(
             let fill = if active {
                 active_fill
             } else {
-                Color32::from_rgb(0x28, 0x28, 0x2b)
+                crate::theme::active_tokens().well_bg
             };
             ui.painter().rect_filled(r, CornerRadius::same(4), fill);
             ui.painter().rect_stroke(
                 r,
                 CornerRadius::same(4),
-                Stroke::new(1.0, Color32::from_rgb(0x3a, 0x3a, 0x40)),
+                Stroke::new(1.0, crate::theme::active_tokens().border),
                 egui::StrokeKind::Inside,
             );
             ui.painter().text(
@@ -5724,12 +5724,12 @@ fn pitch_correction_window(
                 g.rect_filled(
                     kbd_rect,
                     CornerRadius::same(6),
-                    Color32::from_rgb(0x14, 0x14, 0x17),
+                    crate::theme::active_tokens().canvas_bg,
                 );
                 g.rect_stroke(
                     kbd_rect,
                     CornerRadius::same(6),
-                    Stroke::new(1.0, Color32::from_rgb(0x3a, 0x3a, 0x40)),
+                    Stroke::new(1.0, crate::theme::active_tokens().border),
                     egui::StrokeKind::Inside,
                 );
 
@@ -5754,7 +5754,7 @@ fn pitch_correction_window(
                     } else if in_scale {
                         Color32::from_rgb(0x2a, 0x76, 0xb8)
                     } else {
-                        Color32::from_rgb(0x25, 0x25, 0x2a)
+                        crate::theme::active_tokens().well_bg
                     };
                     g.rect_filled(r, CornerRadius::same(3), fill);
                     if in_scale && !bypassed {
@@ -5807,7 +5807,7 @@ fn pitch_correction_window(
                     } else if in_scale {
                         Color32::from_rgb(0x1b, 0x4f, 0x80)
                     } else {
-                        Color32::from_rgb(0x16, 0x16, 0x19)
+                        crate::theme::active_tokens().chrome_bg
                     };
                     g.rect_filled(r, CornerRadius::same(3), fill);
                     g.rect_stroke(
@@ -5818,7 +5818,7 @@ fn pitch_correction_window(
                             if in_scale && !bypassed {
                                 crate::theme::ALLOY_CYAN.gamma_multiply(0.6)
                             } else {
-                                Color32::from_rgb(0x3a, 0x3a, 0x40)
+                                crate::theme::active_tokens().border
                             },
                         ),
                         egui::StrokeKind::Inside,
@@ -5894,7 +5894,7 @@ fn pitch_correction_window(
                 g.rect_filled(
                     m_rect,
                     CornerRadius::same(4),
-                    Color32::from_rgb(0x14, 0x14, 0x17),
+                    crate::theme::active_tokens().canvas_bg,
                 );
                 let bar = Rect::from_min_max(
                     pos2(m_rect.right() - 18.0, m_rect.top() + 8.0),
@@ -5903,7 +5903,7 @@ fn pitch_correction_window(
                 g.rect_filled(
                     bar,
                     CornerRadius::same(2),
-                    Color32::from_rgb(0x23, 0x23, 0x27),
+                    crate::theme::active_tokens().well_bg,
                 );
                 let cy = bar.center().y;
                 let frac = (cents / 100.0).clamp(-1.0, 1.0);
