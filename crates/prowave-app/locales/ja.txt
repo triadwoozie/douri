@@ -2022,3 +2022,5 @@ Enable = 有効
 Confirm = 確認
 Previous 8-channel bank = 前の8チャンネルバンク
 Next 8-channel bank = 次の8チャンネルバンク
+Detach = 分離
+Dock = 固定

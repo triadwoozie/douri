@@ -150,6 +150,8 @@ pub mod pipewire_jack;
 mod pitch_editor;
 mod plugin_manager;
 mod plugin_picker;
+#[allow(dead_code)]
+pub(crate) mod plugin_presets;
 mod plugin_ratings;
 mod plugins;
 mod plumbline_ui;
@@ -270,6 +272,8 @@ pub struct UiState {
     pub smpte_view_offset: smpte_clock::SmpteViewOffset,
     /// 8-channel fader bank navigation state for control surfaces and large mixers.
     pub control_bank: control_bank::FaderBank,
+    /// When true, the Mixer runs in its own detached OS window for multi-monitor setups.
+    pub mixer_detached: bool,
     /// Control Bar LCD display mode (Beats & Project, Beats & Time, Beats, Time, Custom).
     pub lcd_mode: project_settings::LcdMode,
     /// Customizable LCD items under Custom display mode.
@@ -614,6 +618,7 @@ impl UiState {
             smpte_subframes: smpte_clock::SubframeFormat::Bits,
             smpte_view_offset: smpte_clock::SmpteViewOffset::default(),
             control_bank: control_bank::FaderBank::default(),
+            mixer_detached: false,
             lcd_mode: project_settings::LcdMode::default(),
             lcd_custom: project_settings::LcdCustomOptions::default(),
             show_lcd_menu: false,
@@ -2542,7 +2547,7 @@ impl eframe::App for App {
             }
         }
 
-        if s.show_mixer
+        if (s.show_mixer && !(s.bottom == Bottom::Mixer && s.mixer_detached))
             || matches!(
                 s.bottom,
                 Bottom::PianoRoll
@@ -2639,6 +2644,26 @@ impl eframe::App for App {
                 Bottom::PitchEditor => pitch_editor::show(ui, p, s),
                 Bottom::MacroControls => macro_controls::show(ui, p, s, false),
                 Bottom::SessionPlayer => session_player_ui::show(ui, p, s),
+            });
+        }
+        if s.mixer_detached {
+            let vp_id = egui::ViewportId::from_hash_of("douri_detached_mixer_window");
+            let builder = egui::ViewportBuilder::default()
+                .with_title("Dōri — Mixer")
+                .with_inner_size([1120.0, 440.0])
+                .with_min_inner_size([640.0, 320.0])
+                .with_resizable(true);
+            ctx.show_viewport_immediate(vp_id, builder, |vctx, _class| {
+                if vctx.input(|i| i.viewport().close_requested()) {
+                    s.mixer_detached = false;
+                    return;
+                }
+                let bg = crate::theme::active_tokens().canvas_bg;
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE.fill(bg))
+                    .show(vctx, |ui| {
+                        mixer::show(ui, p, s, &meters);
+                    });
             });
         }
         let sel_track = p.selected_track;
@@ -2791,6 +2816,26 @@ impl eframe::App for App {
             }
         }
         s.command_palette = palette_state;
+        if s.mixer_detached {
+            let vp_id = egui::ViewportId::from_hash_of("douri_detached_mixer_window");
+            let builder = egui::ViewportBuilder::default()
+                .with_title("Dōri — Mixer")
+                .with_inner_size([1120.0, 440.0])
+                .with_min_inner_size([640.0, 320.0])
+                .with_resizable(true);
+            ctx.show_viewport_immediate(vp_id, builder, |vctx, _class| {
+                if vctx.input(|i| i.viewport().close_requested()) {
+                    s.mixer_detached = false;
+                    return;
+                }
+                let bg = crate::theme::active_tokens().canvas_bg;
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE.fill(bg))
+                    .show(vctx, |ui| {
+                        mixer::show(ui, p, s, &meters);
+                    });
+            });
+        }
         let sel_track = p.selected_track;
         let mut diag_win = std::mem::take(&mut s.diagnostics_window);
         diagnostics::show_diagnostics_window(&ctx, &mut diag_win, p, sel_track);

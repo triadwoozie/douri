@@ -2022,3 +2022,5 @@ Enable = I-enable
 Confirm = Kumpirmahin
 Previous 8-channel bank = Nakaraang 8-channel bank
 Next 8-channel bank = Susunod na 8-channel bank
+Detach = Ihiwalay
+Dock = I-dock

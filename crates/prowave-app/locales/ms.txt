@@ -2011,3 +2011,5 @@ Enable = Dayakan
 Confirm = Sahkan
 Previous 8-channel bank = Bank 8-saluran sebelumnya
 Next 8-channel bank = Bank 8-saluran seterusnya
+Detach = Asingkan
+Dock = Labuhkan

@@ -2022,3 +2022,5 @@ Enable = Įjungti
 Confirm = Patvirtinti
 Previous 8-channel bank = Ankstesnis 8 kanalų bankas
 Next 8-channel bank = Kitas 8 kanalų bankas
+Detach = Atkabinti
+Dock = Prikabinti

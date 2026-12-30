@@ -2022,3 +2022,5 @@ Enable = 启用
 Confirm = 确认
 Previous 8-channel bank = 上一个 8 通道组
 Next 8-channel bank = 下一个 8 通道组
+Detach = 分离
+Dock = 停靠

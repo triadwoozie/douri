@@ -2009,3 +2009,5 @@ Enable = Etkinleştir
 Confirm = Onayla
 Previous 8-channel bank = Önceki 8 kanallı banka
 Next 8-channel bank = Sonraki 8 kanallı banka
+Detach = Ayır
+Dock = Sabitle

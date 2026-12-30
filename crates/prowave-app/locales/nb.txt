@@ -2022,3 +2022,5 @@ Enable = Aktiver
 Confirm = Bekreft
 Previous 8-channel bank = Forrige 8-kanalsbank
 Next 8-channel bank = Neste 8-kanalsbank
+Detach = Løsne
+Dock = Dokk

@@ -2022,3 +2022,5 @@ Enable = Ota käyttöön
 Confirm = Vahvista
 Previous 8-channel bank = Edellinen 8 kanavan pankki
 Next 8-channel bank = Seuraava 8 kanavan pankki
+Detach = Irrota
+Dock = Telakoi

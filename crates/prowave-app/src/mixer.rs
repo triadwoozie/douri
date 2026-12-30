@@ -3149,6 +3149,49 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
         rx = r.left() - 4.0;
     }
 
+    // Detach / Dock toggle button for multi-monitor Mixer window.
+    let det_w = 50.0;
+    let r_det = Rect::from_min_size(pos2(rx - det_w, cy - 10.0), vec2(det_w, 20.0));
+    let resp_det = ui.interact(r_det, id(NS, "toggle_detach"), Sense::click());
+    if s.mixer_detached {
+        g.rect_filled(r_det, 4.0, crate::theme::accent());
+    } else {
+        g.rect_filled(
+            r_det,
+            4.0,
+            if resp_det.hovered() {
+                crate::theme::active_tokens().card_hover
+            } else {
+                crate::theme::active_tokens().well_bg
+            },
+        );
+    }
+    g.rect_stroke(
+        r_det,
+        4.0,
+        Stroke::new(1.0, crate::theme::active_tokens().border),
+        StrokeKind::Inside,
+    );
+    g.text(
+        r_det.center(),
+        Align2::CENTER_CENTER,
+        if s.mixer_detached {
+            tr("Dock")
+        } else {
+            tr("Detach")
+        },
+        FontId::proportional(11.0),
+        if s.mixer_detached {
+            Color32::WHITE
+        } else {
+            TEXT
+        },
+    );
+    if resp_det.clicked() {
+        s.mixer_detached = !s.mixer_detached;
+    }
+    rx = r_det.left() - 6.0;
+
     // Slots toggle button
     let slots_w = 48.0;
     let r_slots = Rect::from_min_size(pos2(rx - slots_w, cy - 10.0), vec2(slots_w, 20.0));

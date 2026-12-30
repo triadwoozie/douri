@@ -2022,3 +2022,5 @@ Enable = Aktivera
 Confirm = Bekräfta
 Previous 8-channel bank = Föregående 8-kanalsbank
 Next 8-channel bank = Nästa 8-kanalsbank
+Detach = Lossa
+Dock = Docka

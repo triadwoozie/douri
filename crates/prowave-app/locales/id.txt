@@ -2022,3 +2022,5 @@ Enable = Aktifkan
 Confirm = Konfirmasi
 Previous 8-channel bank = Bank 8-kanal sebelumnya
 Next 8-channel bank = Bank 8-kanal berikutnya
+Detach = Lepas
+Dock = Sematkan

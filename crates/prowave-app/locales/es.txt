@@ -2022,3 +2022,5 @@ Enable = Activar
 Confirm = Confirmar
 Previous 8-channel bank = Banco de 8 canales anterior
 Next 8-channel bank = Siguiente banco de 8 canales
+Detach = Separar
+Dock = Acoplar
