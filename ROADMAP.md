@@ -76,18 +76,18 @@ Build a lightweight digital audio workstation in Rust with a lock-free audio eng
 - [x] **Interactive Audio Device & Buffer Selector:** Live output/input device switching and buffer size selection in `Project Settings > Audio`.
 - [x] **Audio & Pattern Split / Join:** Sample-accurate split, join, and trim tools for audio, Pattern, Drummer, and take-folder regions (matching MIDI region parity).
 - [x] **Complete Control Bar & Menu Parity:** Pre-fader metering (`Mix > Pre-Fader Metering`, real post-FX/pre-fader engine peaks) and low-latency mode (`Record > Low Latency Mode`), plus `Enter Full Screen` and `Bring All to Front`.
-- [x] **Native Plugin Windows & Sandboxing:** Out-of-process Unix scanning/hosting, X11/XWayland child windows, Windows (`HWND`) native editor windows, persistent `plugin-cache.json` with failed-plugin tracking, and Obsidian A/B + Studio Matte fallback controls shipped; native Wayland-only surfaces and Windows out-of-process sandboxing remain pending.
+- [~] **Native Plugin Windows & Sandboxing:** Out-of-process Unix scanning/hosting, X11/XWayland child windows, Windows (`HWND`) native editor windows, persistent `plugin-cache.json` with failed-plugin tracking, and Obsidian A/B + Studio Matte fallback controls shipped; native Wayland-only surfaces and Windows out-of-process sandboxing remain pending.
 
 ### Phase 2: Advanced Synthesis, Sampling & Effects (`v0.2.0`)
 
 - [x] **Visual Multisample Zone & Keymap Editor:** Three-tab Transient-Slicing Sampler (`Pads`, `Slices`, `Instrument`) with draggable ADSR breakpoint envelope and automatic transient loop slicing.
 - [x] **Built-in Studio Instruments & Sample Packs:** Alchemist with four synthesis modes, X/Y performance, modulation routing, and `.logicx` patch import; Sculptor, analog, FM and wavetable models; vintage and studio instruments with SFZ playback. ZIP imports sort into tagged loops and one-shots, and studio recordings are an optional download.
-- [x] **Note expression:** Piano Roll pitch, CC74, and pressure curves persist and play into Alchemist, Sculptor, and compatible CLAP instruments, and `Record > MPE Input` captures member-channel expression into `NoteExpression`. Independent same-pitch releases in Alchemist remain open.
+- [~] **Note expression:** Piano Roll pitch, CC74, and pressure curves persist and play into Alchemist, Sculptor, and compatible CLAP instruments, and `Record > MPE Input` captures member-channel expression into `NoteExpression`. Independent same-pitch releases in Alchemist remain open.
 - [x] **Guitar Effects:** Guitar Amp models amps and cabinets. Guitar Board has switchable pedals and editable signal order.
 - [x] **Full Channel EQ & Multi-Model Compressor:** 8-band Channel EQ with pre/post FFT overlay and selectable VCA/FET/Opto compressor circuit models with external sidechain.
 - [x] **Studio DSP:** K-12/K-14/K-20 scale modes, vintage and passive EQ curves, dynamic bands with a bus sidechain, a four-band compressor mode, and optional diode clipping and tape saturation.
-- [x] **Algorithmic reverb and multi-tap delay:** Convolution reverb is available. Hall, room, and plate models and a visual multi-tap delay editor remain in progress.
-- [x] **Two-Handle Bezier Automation & Output Strip Lanes:** Two-handle cubic Bezier curve handles on automation segments (`automation_bezier.rs` + `prowave-engine::Handles`) are wired; project persistence for handles and automation lanes for Stereo Out / Master strips remain open.
+- [~] **Algorithmic reverb and multi-tap delay:** Convolution reverb is available. Hall, room, and plate models and a visual multi-tap delay editor remain in progress.
+- [~] **Two-Handle Bezier Automation & Output Strip Lanes:** Two-handle cubic Bezier curve handles on automation segments (`automation_bezier.rs` + `prowave-engine::Handles`) are wired; project persistence for handles and automation lanes for Stereo Out / Master strips remain open.
 
 ### Phase 3: Live Performance, Smart Controls & Scoring (`v0.3.0`)
 
@@ -95,16 +95,16 @@ Build a lightweight digital audio workstation in Rust with a lock-free audio eng
 - [x] **Chord Track & Arrangement Sections:** Global Chord Track, Drummer, Bass Player, and Keyboard Player, plus Arrangement Track section reordering.
 - [x] **MIDI Controller Profiles:** A built-in eight-strip profile and user JSON/TOML maps with bank shifts, faders, pans, macro and transport controls, and CC/Note feedback.
 - [x] **Live Loops Grid:** Saved audio and instrument cells, quantized cell/scene launching, and stop controls.
-- [x] **Extended Hardware Surface Protocols:** Dedicated device protocol coverage and scribble-strip displays.
-- [x] **Live Performance Recording and Effects:** Capture cell launches into the arranger and add live X/Y effects.
-- [x] **Full Score Engraving & Video Track:** Beamed multi-voice notation, tablature, and floating Video Track with SMPTE sync and audio-to-movie export.
+- [ ] **Extended Hardware Surface Protocols:** Dedicated device protocol coverage and scribble-strip displays.
+- [ ] **Live Performance Recording and Effects:** Capture cell launches into the arranger and add live X/Y effects.
+- [ ] **Full Score Engraving & Video Track:** Beamed multi-voice notation, tablature, and floating Video Track with SMPTE sync and audio-to-movie export.
 
 ### Phase 4: Stem Separation, Mastering & Spatial Audio (`v0.4.0+`)
 
 - [x] **Local Stem Separation (`Mix > Stem Splitter…`):** Built-in STFT, HPSS, and Mid/Side Wiener stem splitter with a settings sheet.
 - [x] **Mastering Assistant:** Master-bus spectral and loudness analysis of the mix or cycle range, with optional reference matching and editable processing.
-- [x] **Neural stem model distribution:** Bundle or recommend model weights validated against the local ONNX backend.
-- [x] **Live MPE recording and MIDI 2.0 property exchange:** `Record > MPE Input` captures member-channel pitch bend, CC74 slide, and pressure into per-note `NoteExpression` curves; MIDI 2.0 property exchange and hardware MCM RPN parsing remain open.
+- [ ] **Neural stem model distribution:** Bundle or recommend model weights validated against the local ONNX backend.
+- [~] **Live MPE recording and MIDI 2.0 property exchange:** `Record > MPE Input` captures member-channel pitch bend, CC74 slide, and pressure into per-note `NoteExpression` curves; MIDI 2.0 property exchange and hardware MCM RPN parsing remain open.
 
 ---
 
@@ -132,11 +132,11 @@ Build a lightweight digital audio workstation in Rust with a lock-free audio eng
 - [x] **Command Palette & Privacy-Redacted Diagnostics:** `Cmd/Ctrl+K` Command Palette and `Diagnostics…` / `douri --report` system inspector.
 - [x] **Capstone Reference Mastering (`Mix > Capstone…`):** Matches an audio file's loudness, frequency balance, peak level, and stereo width to a reference off the audio thread. Shows the matching EQ and loudness measurements, and exports a WAV that can be added to the project as a new track.
 - [x] **Eclipsa Audio (7.1.2 / 7.1.4) Spatial Renderer & 3-Pane Panner UI:** Zero-alloc `eclipsa.rs` 3D Object / Surround Panner DSP + Binaural downmixer, `Eclipsa Audio` Master Renderer + `3D Object Panner` + `Surround Panner` UI (`eclipsa_ui.rs`), Startup Screen Surround Format, `Project Settings > Audio`, and `Mix > Eclipsa Audio…`.
-- [x] **Multisample exchange:** Edit imported `.sf2`, E-Mu banks in supported SoundFont layouts, `.akp`, 64-pad `.pgm`, `.xpm`, and PCM `.gig` zones. Bundle save writes waveforms and EXS maps. Embedding requires a compatible map in an existing Sampler slot. Other E-Mu layouts and native playback across more bundle versions remain open.
-- [x] **Background audio analysis:** Local ONNX four-stem waveform inference and trimmed-region pitch and drum-transient MIDI conversion. Model compatibility varies by operator support; pitch and transient conversion use native analysis.
-- [x] **Aria:** The docked editor edits lyrics, aliases, pitch, vibrato, and expression curves. `Window > Aria` installs voicebanks from folders and ZIP/UAR archives, previews them, and imports `.ust` or single-vocal-track `.ustx` sequences. RAR-based UAR files require the system BSD tar reader (`bsdtar` on Linux). Background jobs align and stitch samples using `oto.ini` timing, with native PSOLA or a locally configured resampler. Full `.ustx` project and phonemizer plugin compatibility are pending.
-- [x] **Eclipsa `.iamf` Bitstream Export & Spatial Automation Lanes:** Offline `.iamf` bitstream muxer/export and per-track spatial coordinate automation lanes.
-- [x] **Custom PitchNet Build (Dark Menus & Middle-Click Pan):** Build PitchNet from source (`references/PitchNet`, AGPLv3) with dark-themed JUCE `LookAndFeel` popup menus and middle-mouse canvas panning.
+- [~] **Multisample exchange:** Edit imported `.sf2`, E-Mu banks in supported SoundFont layouts, `.akp`, 64-pad `.pgm`, `.xpm`, and PCM `.gig` zones. Bundle save writes waveforms and EXS maps. Embedding requires a compatible map in an existing Sampler slot. Other E-Mu layouts and native playback across more bundle versions remain open.
+- [~] **Background audio analysis:** Local ONNX four-stem waveform inference and trimmed-region pitch and drum-transient MIDI conversion. Model compatibility varies by operator support; pitch and transient conversion use native analysis.
+- [~] **Aria:** The docked editor edits lyrics, aliases, pitch, vibrato, and expression curves. `Window > Aria` installs voicebanks from folders and ZIP/UAR archives, previews them, and imports `.ust` or single-vocal-track `.ustx` sequences. RAR-based UAR files require the system BSD tar reader (`bsdtar` on Linux). Background jobs align and stitch samples using `oto.ini` timing, with native PSOLA or a locally configured resampler. Full `.ustx` project and phonemizer plugin compatibility are pending.
+- [ ] **Eclipsa `.iamf` Bitstream Export & Spatial Automation Lanes:** Offline `.iamf` bitstream muxer/export and per-track spatial coordinate automation lanes.
+- [ ] **Custom PitchNet Build (Dark Menus & Middle-Click Pan):** Build PitchNet from source (`references/PitchNet`, AGPLv3) with dark-themed JUCE `LookAndFeel` popup menus and middle-mouse canvas panning.
 
 ---
 

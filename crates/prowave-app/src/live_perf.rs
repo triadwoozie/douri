@@ -1,13 +1,10 @@
-//! Live performance cell-launch capture and X/Y macro effect state.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2024 the prowave authors
 
-//! Live performance capture helpers for the prowave host.
+//! Live performance cell-launch capture and X/Y macro effect state.
 //!
-//! The capture layer records scene/clip launches and their matching stops so
-//! that a live set can be analysed (or exported) as a list of played regions.
-//! Regions that are still open when the performance ends are flushed by
-//! [`PerfCapture::drain_regions`] so that no timing information is lost.
+//! Records scene/clip launches and their matching stops so that a live set can
+//! be analysed (or exported) as a list of played regions. Regions still open
+//! when the performance ends are flushed by [`PerfCapture::drain_regions`].
 
 /// A single launch or stop notification coming from the transport.
 #[derive(Clone, Copy, Debug, PartialEq)]

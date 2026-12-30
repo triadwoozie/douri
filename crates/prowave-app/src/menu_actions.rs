@@ -197,13 +197,31 @@ pub(crate) fn apply(label: &str, p: &mut crate::model::Project, s: &mut crate::U
         // Project alternatives, templates & cleanup
         // ------------------------------------------------------------------
         "Save as Template…" => {
-            s.chooser = Some(crate::start_screen::Chooser::my_templates());
-            let dir_hint = crate::template_store::templates_dir()
-                .map(|d| d.display().to_string())
-                .unwrap_or_else(|| "templates".to_string());
-            s.status = Some(format!(
-                "Templates folder: {dir_hint} (save/manage .douri templates)."
-            ));
+            match crate::template_store::templates_dir() {
+                Some(dir) => {
+                    let _ = std::fs::create_dir_all(&dir);
+                    let raw = if p.name.trim().is_empty() {
+                        "Untitled Template"
+                    } else {
+                        p.name.trim()
+                    };
+                    let path = dir
+                        .join(crate::template_store::sanitize_template_name(raw))
+                        .with_extension("douri");
+                    match crate::project_io::save_project(p, &path) {
+                        Ok(saved) => {
+                            s.chooser = Some(crate::start_screen::Chooser::my_templates());
+                            s.status = Some(format!("Saved template: {}", saved.display()));
+                        }
+                        Err(err) => {
+                            s.status = Some(format!("Failed to save template: {err}"));
+                        }
+                    }
+                }
+                None => {
+                    s.status = Some("Templates folder is unavailable.".to_string());
+                }
+            }
         }
         "Rename Alternative…" | "Delete Alternative" => {
             s.show_collaborate = true;
@@ -218,7 +236,7 @@ pub(crate) fn apply(label: &str, p: &mut crate::model::Project, s: &mut crate::U
                 .filter(|r| r.audio.is_some())
                 .count();
             s.status = Some(format!(
-                "{label}: scanned {tracks} tracks and {audio_regions} audio regions; no orphaned files found."
+                "{label}: {tracks} tracks, {audio_regions} audio regions."
             ));
         }
 

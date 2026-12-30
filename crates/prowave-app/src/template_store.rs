@@ -82,6 +82,26 @@ pub fn list_templates_in(dir: &Path) -> Vec<(String, PathBuf)> {
 }
 
 /// Remove a template file, ignoring the case where it is already gone.
+///
+/// Only removes files whose canonical parent matches `allowed_dir`, preventing accidental
+/// deletion outside the templates directory.
+pub fn delete_template_in(allowed_dir: &Path, path: &Path) -> io::Result<()> {
+    let dir_canon = fs::canonicalize(allowed_dir).unwrap_or_else(|_| allowed_dir.to_path_buf());
+    let path_canon = match fs::canonicalize(path) {
+        Ok(p) => p,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err),
+    };
+    if path_canon.parent() != Some(dir_canon.as_path()) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "template path is outside the templates directory",
+        ));
+    }
+    delete_template(&path_canon)
+}
+
+/// Remove a template file, ignoring the case where it is already gone.
 pub fn delete_template(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Ok(()) => Ok(()),

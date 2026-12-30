@@ -69,7 +69,7 @@ impl Default for AlgoReverbParams {
 }
 
 const MAX_PRE_DELAY_SAMPLES: usize = 9600; // 200 ms @ 48 kHz
-const MAX_LINE_SAMPLES: usize = 4800; // 100 ms @ 48 kHz
+const MAX_LINE_SAMPLES: usize = 4800; // 100 ms base @ 48 kHz (lines allocate 2x = 200 ms)
 
 /// 4-line Hadamard FDN algorithmic stereo reverb (allocation-free in `process`).
 pub struct AlgoReverb {
@@ -139,6 +139,8 @@ impl AlgoReverb {
     /// Processes a single stereo frame in place with zero allocations.
     #[inline]
     pub fn process_frame(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
+        let in_l = if in_l.is_finite() { in_l } else { 0.0 };
+        let in_r = if in_r.is_finite() { in_r } else { 0.0 };
         let mono = 0.5 * (in_l + in_r);
         let pd_len = self.pre_delay.len();
         let pd_samps = ((self.params.pre_delay_ms * 0.001 * self.sample_rate) as usize)

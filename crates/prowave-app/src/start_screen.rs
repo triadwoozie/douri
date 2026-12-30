@@ -776,8 +776,10 @@ pub fn show(ui: &mut egui::Ui, s: &mut UiState) {
             );
         }
         Section::MyTemplates => {
-            let templates = crate::template_store::templates_dir()
-                .map(|d| crate::template_store::list_templates_in(&d))
+            let templates_dir = crate::template_store::templates_dir();
+            let templates = templates_dir
+                .as_ref()
+                .map(|d| crate::template_store::list_templates_in(d))
                 .unwrap_or_default();
             if templates.is_empty() {
                 g.text(
@@ -788,11 +790,19 @@ pub fn show(ui: &mut egui::Ui, s: &mut UiState) {
                     DIM,
                 );
             } else {
+                let clip_g = ui.painter_at(body);
+                let confirm_id = egui::Id::unique("chooser_my_template_confirm");
+                let mut armed: Option<PathBuf> = ui.data(|d| d.get_temp(confirm_id));
                 let mut to_delete: Option<PathBuf> = None;
+                let tokens = crate::theme::active_tokens();
                 for (k, (stem, path)) in templates.iter().enumerate() {
+                    let y = body.top() + k as f32 * 40.0;
+                    if y > body.bottom() {
+                        break;
+                    }
                     let r = Rect::from_min_size(
-                        pos2(body.left(), body.top() + k as f32 * 40.0),
-                        vec2(body.width() - 68.0, 36.0),
+                        pos2(body.left(), y),
+                        vec2(body.width() - 78.0, 36.0),
                     );
                     let resp = ui.interact(
                         r,
@@ -800,19 +810,22 @@ pub fn show(ui: &mut egui::Ui, s: &mut UiState) {
                         Sense::click(),
                     );
                     if c.selected == k {
-                        g.rect_filled(r, 6.0, crate::theme::active_tokens().accent_active);
+                        clip_g.rect_filled(r, 6.0, tokens.accent_active);
                     } else if resp.hovered() {
-                        g.rect_filled(r, 6.0, Color32::from_white_alpha(10));
+                        clip_g.rect_filled(r, 6.0, tokens.card_hover);
                     }
-                    let folder = path.parent().map(|d| d.display().to_string()).unwrap_or_default();
-                    g.text(
+                    let folder = path
+                        .parent()
+                        .map(|d| d.display().to_string())
+                        .unwrap_or_default();
+                    clip_g.text(
                         r.left_center() + vec2(12.0, -7.0),
                         Align2::LEFT_CENTER,
                         stem,
                         FontId::proportional(13.5),
                         TEXT,
                     );
-                    g.text(
+                    clip_g.text(
                         r.left_center() + vec2(12.0, 9.0),
                         Align2::LEFT_CENTER,
                         folder,
@@ -825,41 +838,66 @@ pub fn show(ui: &mut egui::Ui, s: &mut UiState) {
                     if resp.double_clicked() {
                         chosen = Some(Choice::Recent(path.clone()));
                     }
+                    let is_armed = armed.as_deref() == Some(path.as_path());
                     let del_r = Rect::from_min_size(
                         pos2(r.right() + 8.0, r.top() + 6.0),
-                        vec2(58.0, 24.0),
+                        vec2(68.0, 24.0),
                     );
                     let del_resp = ui.interact(
                         del_r,
                         egui::Id::unique(("chooser_my_template_del", k)),
                         Sense::click(),
                     );
-                    g.rect_filled(
+                    clip_g.rect_filled(
                         del_r,
                         4.0,
-                        if del_resp.hovered() {
-                            crate::theme::active_tokens().card_hover
+                        if is_armed {
+                            tokens.accent_active
+                        } else if del_resp.hovered() {
+                            tokens.card_hover
                         } else {
-                            crate::theme::active_tokens().well_bg
+                            tokens.well_bg
                         },
                     );
-                    g.text(
+                    clip_g.text(
                         del_r.center(),
                         Align2::CENTER_CENTER,
-                        tr("Delete"),
+                        if is_armed { tr("Confirm") } else { tr("Delete") },
                         FontId::proportional(11.0),
-                        if del_resp.hovered() { TEXT } else { DIM },
+                        if is_armed || del_resp.hovered() {
+                            TEXT
+                        } else {
+                            DIM
+                        },
                     );
                     if del_resp.clicked() {
-                        to_delete = Some(path.clone());
+                        if is_armed {
+                            to_delete = Some(path.clone());
+                            armed = None;
+                        } else {
+                            armed = Some(path.clone());
+                        }
                     }
                 }
-                if let Some(path) = to_delete {
-                    let _ = crate::template_store::delete_template(&path);
-                    if c.selected > 0 && c.selected >= templates.len().saturating_sub(1) {
-                        c.selected -= 1;
+                if let (Some(dir), Some(path)) = (templates_dir.as_ref(), to_delete) {
+                    match crate::template_store::delete_template_in(dir, &path) {
+                        Ok(()) => {
+                            let new_len = templates.len().saturating_sub(1);
+                            if c.selected >= new_len {
+                                c.selected = new_len.saturating_sub(1);
+                            }
+                        }
+                        Err(err) => {
+                            s.status = Some(format!("Failed to delete template: {err}"));
+                        }
                     }
                 }
+                ui.data_mut(|d| match armed {
+                    Some(p) => {
+                        d.insert_temp(confirm_id, p);
+                    }
+                    None => d.remove::<PathBuf>(confirm_id),
+                });
             }
         }
     }

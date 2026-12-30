@@ -42,10 +42,13 @@ pub fn beam_count_for_duration(duration_ticks: u64, ppq: u64) -> u8 {
 /// Groups notes by voice and beat window into beamed groups.
 pub fn compute_beam_groups(notes: &[NotationNote], ppq: u64) -> Vec<BeamGroup> {
     let ppq = ppq.max(1);
+    let mut order: Vec<usize> = (0..notes.len()).collect();
+    order.sort_by_key(|&i| (notes[i].voice, notes[i].tick));
     let mut groups: Vec<BeamGroup> = Vec::new();
     let mut current: Option<(u8, u64, Vec<usize>, u8)> = None;
 
-    for (idx, note) in notes.iter().enumerate() {
+    for idx in order {
+        let note = &notes[idx];
         let beams = beam_count_for_duration(note.duration_ticks, ppq);
         if beams == 0 {
             if let Some((voice, _, indices, max_b)) = current.take() {

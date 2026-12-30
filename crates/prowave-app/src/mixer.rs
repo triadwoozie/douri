@@ -3387,10 +3387,10 @@ fn draw_fader_bank(
 
     let prev = ui
         .interact(prev_r, id(NS, "bank_left"), Sense::click())
-        .on_hover_text("Previous 8-channel bank");
+        .on_hover_text(tr("Previous 8-channel bank"));
     let next = ui
         .interact(next_r, id(NS, "bank_right"), Sense::click())
-        .on_hover_text("Next 8-channel bank");
+        .on_hover_text(tr("Next 8-channel bank"));
 
     for (r, resp, sym) in [(prev_r, &prev, "<"), (next_r, &next, ">")] {
         g.rect_filled(

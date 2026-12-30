@@ -12,11 +12,10 @@ pub enum SubframeFormat {
     Milliseconds,
 }
 
-/// Optional project SMPTE View Offset mapping a musical bar to a target wall-clock timecode.
+/// Optional additive SMPTE display offset applied to wall-clock timecode.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SmpteViewOffset {
     pub enabled: bool,
-    pub bar_position: f64,
     pub offset_seconds: f64,
 }
 
@@ -24,7 +23,6 @@ impl Default for SmpteViewOffset {
     fn default() -> Self {
         Self {
             enabled: false,
-            bar_position: 1.0,
             offset_seconds: 0.0,
         }
     }
@@ -40,7 +38,35 @@ pub fn effective_seconds(pos_seconds: f64, offset: SmpteViewOffset) -> f64 {
     base.max(0.0)
 }
 
-/// Formats `seconds` as SMPTE timecode with optional drop-frame separator and subframes.
+/// Converts a linear frame count to `(hours, mins, secs, frames)` with SMPTE 29.97 drop-frame
+/// numbering (skips frames 00 and 01 at the start of each minute except every 10th minute).
+pub(crate) fn frames_to_smpte_parts(total_frames: u64, fps_nom: u32, drop_frame: bool) -> (u64, u64, u64, u64) {
+    let fps = u64::from(fps_nom.max(1));
+    let adjusted = if drop_frame && fps_nom == 30 {
+        let drop = 2u64;
+        let frames_per_10_min = fps * 60 * 10 - drop * 9; // 17_982
+        let frames_per_min = fps * 60 - drop; // 1_798
+        let d = total_frames / frames_per_10_min;
+        let m = total_frames % frames_per_10_min;
+        let skipped = if m < drop {
+            0
+        } else {
+            drop * ((m - drop) / frames_per_min)
+        };
+        total_frames + drop * 9 * d + skipped
+    } else {
+        total_frames
+    };
+    let frames = adjusted % fps;
+    let total_secs = adjusted / fps;
+    let secs = total_secs % 60;
+    let total_mins = total_secs / 60;
+    let mins = total_mins % 60;
+    let hours = total_mins / 60;
+    (hours, mins, secs, frames)
+}
+
+/// Formats `seconds` as SMPTE timecode with true drop-frame numbering and optional subframes.
 pub fn format_smpte_extended(
     seconds: f64,
     fps: u32,
@@ -57,12 +83,7 @@ pub fn format_smpte_extended(
     let total_frames_f = s * exact_fps;
     let total_frames = total_frames_f.floor() as u64;
     let frac = (total_frames_f - total_frames as f64).clamp(0.0, 0.999_999);
-    let frames = total_frames % u64::from(fps_nom);
-    let total_secs = total_frames / u64::from(fps_nom);
-    let secs = total_secs % 60;
-    let total_mins = total_secs / 60;
-    let mins = total_mins % 60;
-    let hours = total_mins / 60;
+    let (hours, mins, secs, frames) = frames_to_smpte_parts(total_frames, fps_nom, drop_frame);
     let sep = if drop_frame { ';' } else { ':' };
     match subframes {
         SubframeFormat::None => format!("{hours:02}:{mins:02}:{secs:02}{sep}{frames:02}"),
@@ -85,10 +106,15 @@ mod tests {
     fn offset_respects_enabled_flag() {
         let off = SmpteViewOffset {
             enabled: true,
-            bar_position: 1.0,
             offset_seconds: 3600.0,
         };
         assert_eq!(effective_seconds(10.0, off), 3610.0);
+        let neg = SmpteViewOffset {
+            enabled: true,
+            offset_seconds: -5.0,
+        };
+        assert_eq!(effective_seconds(10.0, neg), 5.0);
+        assert_eq!(effective_seconds(2.0, neg), 0.0);
         assert_eq!(
             effective_seconds(10.0, SmpteViewOffset { enabled: false, ..off }),
             10.0
@@ -112,6 +138,11 @@ mod tests {
         assert_eq!(
             format_smpte_extended(1.0, 30, true, SubframeFormat::None),
             "00:00:00;29"
+        );
+        // 60.06s @ 29.97 DF = 1800 frames = 00:01:00;02 (frames 00 and 01 skipped).
+        assert_eq!(
+            frames_to_smpte_parts(1800, 30, true),
+            (0, 1, 0, 2)
         );
     }
 }

@@ -36,14 +36,10 @@ impl SmpteRate {
 pub fn format_smpte(seconds: f64, rate: SmpteRate) -> String {
     let s = seconds.max(0.0);
     let total_frames = (s * rate.exact_fps()).floor() as u64;
-    let fps = u64::from(rate.nominal_fps());
-    let frames = total_frames % fps;
-    let total_secs = total_frames / fps;
-    let secs = total_secs % 60;
-    let total_mins = total_secs / 60;
-    let mins = total_mins % 60;
-    let hours = total_mins / 60;
-    let sep = if rate == SmpteRate::Fps2997Drop { ';' } else { ':' };
+    let drop_frame = rate == SmpteRate::Fps2997Drop;
+    let (hours, mins, secs, frames) =
+        crate::smpte_clock::frames_to_smpte_parts(total_frames, rate.nominal_fps(), drop_frame);
+    let sep = if drop_frame { ';' } else { ':' };
     format!("{hours:02}:{mins:02}:{secs:02}{sep}{frames:02}")
 }
 
