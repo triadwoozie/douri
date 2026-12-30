@@ -68,12 +68,22 @@ mod graphics;
 mod groove;
 mod group_editor;
 mod groups;
+#[allow(dead_code)]
+pub(crate) mod control_bank;
+#[allow(dead_code)]
+pub(crate) mod hardware_surface;
+#[allow(dead_code)]
+pub(crate) mod smpte_clock;
+#[allow(dead_code)]
+pub(crate) mod template_store;
 mod hornet_ui;
 mod hosted_plugins;
 pub mod hw;
 pub mod hw_vocal;
 mod hydrogen_archive;
 mod i18n;
+#[allow(dead_code)]
+pub(crate) mod iamf_export;
 mod icons;
 mod import;
 mod inkwave;
@@ -84,10 +94,22 @@ mod lantern;
 mod library;
 pub mod liquid_glass;
 mod live_grid;
+#[allow(dead_code)]
+pub(crate) mod live_perf;
 mod logging;
 mod logicx;
 mod logicx_import;
 mod lookout_ui;
+#[allow(dead_code)]
+pub(crate) mod midi_mpe_pe;
+#[allow(dead_code)]
+pub(crate) mod output_automation;
+#[allow(dead_code)]
+pub(crate) mod score_engraving;
+#[allow(dead_code)]
+pub(crate) mod stem_models;
+#[allow(dead_code)]
+pub(crate) mod video_track;
 pub mod lyrics;
 pub mod lyrics_ui;
 mod macro_controls;
@@ -100,6 +122,7 @@ mod marquee;
 mod mastering_ui;
 pub mod mcp_server;
 mod menus;
+mod menu_actions;
 mod midi_file;
 mod midi_fx;
 mod midi_fx_ui;
@@ -241,6 +264,12 @@ pub struct UiState {
     pub show_inspector: bool,
     /// Whether the top bar LCD displays SMPTE timecode (true) or Bars/Beats (false).
     pub lcd_smpte: bool,
+    /// SMPTE subframe display format for the LCD timecode readout.
+    pub smpte_subframes: smpte_clock::SubframeFormat,
+    /// Optional SMPTE View Offset applied to the LCD timecode readout.
+    pub smpte_view_offset: smpte_clock::SmpteViewOffset,
+    /// 8-channel fader bank navigation state for control surfaces and large mixers.
+    pub control_bank: control_bank::FaderBank,
     /// Control Bar LCD display mode (Beats & Project, Beats & Time, Beats, Time, Custom).
     pub lcd_mode: project_settings::LcdMode,
     /// Customizable LCD items under Custom display mode.
@@ -426,6 +455,12 @@ pub struct UiState {
     pub is_fullscreen: bool,
     /// Queued focus request from `Window > Bring All to Front`.
     pub request_focus: bool,
+    /// Queued minimize request from `Window > Minimize`.
+    pub request_minimize: bool,
+    /// Queued maximize/zoom toggle from `Window > Zoom`.
+    pub request_maximize: bool,
+    /// Current maximized state tracked for `Window > Zoom`.
+    pub is_maximized: bool,
     /// Preference-backed (`toolbar.txt`) customizable toolbar state.
     pub toolbar: customize_toolbar::Toolbar,
     /// File > Project Management > Rename Project… dialog state.
@@ -576,6 +611,9 @@ impl UiState {
             show_library: true,
             show_inspector: false,
             lcd_smpte: false,
+            smpte_subframes: smpte_clock::SubframeFormat::Bits,
+            smpte_view_offset: smpte_clock::SmpteViewOffset::default(),
+            control_bank: control_bank::FaderBank::default(),
             lcd_mode: project_settings::LcdMode::default(),
             lcd_custom: project_settings::LcdCustomOptions::default(),
             show_lcd_menu: false,
@@ -702,6 +740,9 @@ impl UiState {
             request_fullscreen: false,
             is_fullscreen: false,
             request_focus: false,
+            request_minimize: false,
+            request_maximize: false,
+            is_maximized: false,
             toolbar: customize_toolbar::Toolbar::default(),
             rename_project: rename_project::State::default(),
             ask_save: None,
@@ -2978,6 +3019,13 @@ impl eframe::App for App {
         }
         if std::mem::take(&mut self.ui.request_focus) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+        if std::mem::take(&mut self.ui.request_minimize) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+        }
+        if std::mem::take(&mut self.ui.request_maximize) {
+            self.ui.is_maximized = !self.ui.is_maximized;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(self.ui.is_maximized));
         }
         self.ui.rename_project.show(&ctx);
         self.apply_pending_rename();

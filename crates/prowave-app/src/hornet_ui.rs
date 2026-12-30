@@ -274,7 +274,7 @@ fn paint_body(ui: &Ui, rect: Rect, folded: bool) {
     let y = at(o, 0.0, 676.0).y;
     g.line_segment(
         [pos2(rect.left() + 12.0, y), pos2(rect.right() - 12.0, y)],
-        Stroke::new(1.0, Color32::from_rgb(0x20, 0x22, 0x27)),
+        Stroke::new(1.0, crate::theme::active_tokens().panel_fill),
     );
 }
 
@@ -417,7 +417,7 @@ fn header(
         rst,
         CornerRadius::same(255),
         if r.hovered() {
-            Color32::from_rgb(0x27, 0x29, 0x2f)
+            crate::theme::active_tokens().well_bg
         } else {
             PANEL
         },
@@ -491,7 +491,7 @@ fn curve(ui: &mut Ui, o: Pos2, params: &[f32; prowave_engine::MAX_FX_PARAMS], re
         StrokeKind::Inside,
     );
     let plot = span(o, 46.0, 162.0, 895.0, 380.0);
-    let grid = Color32::from_rgb(0x24, 0x27, 0x2d);
+    let grid = crate::theme::active_tokens().well_bg;
     g.rect_stroke(
         plot,
         CornerRadius::same(2),
@@ -513,7 +513,7 @@ fn curve(ui: &mut Ui, o: Pos2, params: &[f32; prowave_engine::MAX_FX_PARAMS], re
     // The unity line, faint.
     g.line_segment(
         [plot.left_bottom(), plot.right_top()],
-        Stroke::new(1.0, Color32::from_rgb(0x3a, 0x3d, 0x44)),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
     );
     let pg = g.with_clip_rect(plot.expand(1.0));
     let span_db = 60.0;
@@ -601,7 +601,7 @@ fn curve(ui: &mut Ui, o: Pos2, params: &[f32; prowave_engine::MAX_FX_PARAMS], re
                 lerp(AMBER_HOT.b(), AMBER.b(), t),
             )
         } else {
-            Color32::from_rgb(0x2a, 0x2d, 0x33)
+            crate::theme::active_tokens().card_hover
         };
         g.rect_filled(seg, CornerRadius::same(1), colour);
     }
@@ -783,7 +783,7 @@ fn paint_knob(g: &egui::Painter, c: Pos2, norm: f32, lit: bool, locked: bool) {
         from,
         (45.0f32).to_radians(),
         3.2,
-        Color32::from_rgb(0x2c, 0x2a, 0x26),
+        crate::theme::active_tokens().well_bg,
     );
     let accent = if locked {
         Color32::from_rgb(0x8a, 0x70, 0x42)
@@ -801,11 +801,11 @@ fn paint_knob(g: &egui::Painter, c: Pos2, norm: f32, lit: bool, locked: bool) {
     }
     // The body.
     g.circle_filled(c + vec2(0.0, 1.5), 20.5, Color32::from_black_alpha(110));
-    g.circle_filled(c, 19.5, Color32::from_rgb(0x1e, 0x20, 0x25));
+    g.circle_filled(c, 19.5, crate::theme::active_tokens().panel_fill);
     g.circle_filled(
         c + vec2(-1.5, -2.0),
         16.0,
-        Color32::from_rgb(0x31, 0x34, 0x3b),
+        crate::theme::active_tokens().border,
     );
     g.circle_filled(
         c + vec2(-3.0, -4.5),

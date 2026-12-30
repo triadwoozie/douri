@@ -290,7 +290,7 @@ pub fn paint_key(g: &Painter, rect: Rect, cap: Cap, down: bool, hovered: bool) -
         Cap::Dark => (
             theme::CAP_TOP,
             theme::CAP,
-            Color32::from_rgb(0x15, 0x14, 0x13),
+            crate::theme::active_tokens().canvas_bg,
             theme::CAP_EDGE,
             Color32::from_rgb(0x05, 0x05, 0x05),
         ),
@@ -456,8 +456,8 @@ pub fn lcd(g: &Painter, rect: Rect) -> Rect {
         g,
         rect,
         7.0,
-        Color32::from_rgb(0x2a, 0x28, 0x26),
-        Color32::from_rgb(0x12, 0x11, 0x10),
+        crate::theme::active_tokens().well_bg,
+        crate::theme::active_tokens().canvas_bg,
     );
     let glass = Rect::from_min_max(rect.min + vec2(8.0, 5.0), rect.max - vec2(8.0, 5.0));
     lcd_glass(g, glass);
@@ -697,12 +697,12 @@ pub fn paint_knob(g: &Painter, c: Pos2, r: f32, value: f32) {
     g.circle_filled(
         c + vec2(-r * 0.12, -r * 0.16),
         r * 0.86,
-        Color32::from_rgb(0x2c, 0x2a, 0x27),
+        crate::theme::active_tokens().well_bg,
     );
     g.circle_filled(
         c + vec2(-r * 0.22, -r * 0.3),
         r * 0.45,
-        Color32::from_rgb(0x3a, 0x38, 0x34),
+        crate::theme::active_tokens().border,
     );
     g.circle_stroke(c, r, Stroke::new(1.0, Color32::from_rgb(0x0b, 0x0b, 0x0a)));
     let a = (-90.0 + value.clamp(-1.0, 1.0) * 135.0).to_radians();
@@ -773,7 +773,7 @@ pub fn fader_cap(g: &Painter, r: Rect) {
         g,
         r,
         3.0,
-        Color32::from_rgb(0x3e, 0x3c, 0x38),
+        crate::theme::active_tokens().border,
         theme::CAP,
         Color32::from_rgb(0x10, 0x10, 0x0f),
     );
@@ -852,7 +852,7 @@ pub fn paint_meter_v(g: &Painter, rect: Rect, level: f32, peak: f32) {
         } else if peak_seg > 0 && i + 1 == peak_seg {
             Color32::from_rgb(0xff, 0xc8, 0xa8)
         } else {
-            Color32::from_rgb(0x2c, 0x2a, 0x27)
+            crate::theme::active_tokens().well_bg
         };
         g.rect_filled(r, 0.0, c);
     }
@@ -882,7 +882,7 @@ pub fn paint_meter_h(g: &Painter, rect: Rect, level: f32, peak: f32) {
         } else if peak_seg > 0 && i + 1 == peak_seg {
             Color32::from_rgb(0xff, 0xc8, 0xa8)
         } else {
-            Color32::from_rgb(0x2c, 0x2a, 0x27)
+            crate::theme::active_tokens().well_bg
         };
         g.rect_filled(r, 0.0, c);
     }
@@ -934,11 +934,11 @@ pub fn paint_slot(
                 Color32::from_white_alpha(150),
             );
             let top = if hovered {
-                Color32::from_rgb(0x3c, 0x3a, 0x36)
+                crate::theme::active_tokens().border
             } else {
-                Color32::from_rgb(0x2d, 0x2b, 0x28)
+                crate::theme::active_tokens().well_bg
             };
-            gradient(g, rect, radius, top, Color32::from_rgb(0x19, 0x18, 0x17));
+            gradient(g, rect, radius, top, crate::theme::active_tokens().chrome_bg);
             g.rect_stroke(
                 rect,
                 radius,
@@ -1042,11 +1042,11 @@ pub fn paint_field(g: &Painter, rect: Rect, value: &str, stepper: bool, hovered:
         Color32::from_white_alpha(140),
     );
     let top = if hovered {
-        Color32::from_rgb(0x30, 0x2e, 0x2b)
+        crate::theme::active_tokens().well_bg
     } else {
-        Color32::from_rgb(0x24, 0x22, 0x20)
+        crate::theme::active_tokens().panel_fill
     };
-    gradient(g, rect, 2.0, top, Color32::from_rgb(0x16, 0x15, 0x14));
+    gradient(g, rect, 2.0, top, crate::theme::active_tokens().canvas_bg);
     g.rect_stroke(
         rect,
         2.0,

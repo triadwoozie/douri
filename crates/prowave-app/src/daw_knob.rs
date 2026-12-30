@@ -542,7 +542,7 @@ fn paint_daw_knob(
                 .collect();
             g.add(Shape::line(
                 groove_pts,
-                Stroke::new(3.0, Color32::from_rgb(0x30, 0x30, 0x30)),
+                Stroke::new(3.0, crate::theme::active_tokens().card_hover),
             ));
 
             // Illuminated active value arc
@@ -590,7 +590,7 @@ fn paint_daw_knob(
     let rim_stroke = if active {
         Color32::from_rgb(0x5a, 0x5d, 0x68)
     } else {
-        Color32::from_rgb(0x3a, 0x3a, 0x40)
+        crate::theme::active_tokens().border
     };
 
     match finish {
@@ -604,14 +604,14 @@ fn paint_daw_knob(
         }
         DawKnobFinish::VintageFluted => {
             // Fluted metallic skirt + brushed silver center cap (inspired by Vintage_Knob.png)
-            g.circle_filled(c, cap_r, Color32::from_rgb(0x1f, 0x20, 0x24));
+            g.circle_filled(c, cap_r, crate::theme::active_tokens().panel_fill);
             for i in 0..10 {
                 let a = angle + i as f32 * (std::f32::consts::TAU / 10.0);
                 let fd = vec2(a.cos(), a.sin());
                 g.circle_filled(
                     c + fd * (cap_r - 2.2),
                     1.6,
-                    Color32::from_rgb(0x35, 0x37, 0x3e),
+                    crate::theme::active_tokens().border,
                 );
             }
             g.circle_filled(c, cap_r * 0.68, Color32::from_rgb(0x46, 0x48, 0x52));
@@ -623,9 +623,9 @@ fn paint_daw_knob(
         }
         DawKnobFinish::MiniMoog => {
             // Black scalloped body with brushed aluminum top insert (inspired by MiniMoog_Main.png)
-            g.circle_filled(c, cap_r, Color32::from_rgb(0x18, 0x18, 0x1b));
+            g.circle_filled(c, cap_r, crate::theme::active_tokens().chrome_bg);
             g.circle_stroke(c, cap_r, Stroke::new(1.2, rim_stroke));
-            g.circle_filled(c, cap_r * 0.62, Color32::from_rgb(0x3b, 0x3d, 0x45));
+            g.circle_filled(c, cap_r * 0.62, crate::theme::active_tokens().border);
             g.circle_stroke(
                 c,
                 cap_r * 0.62,
@@ -638,15 +638,15 @@ fn paint_daw_knob(
         }
         DawKnobFinish::Jp8000 => {
             // Dark notched cap with glowing LED dot pointer (inspired by JP8000.png)
-            g.circle_filled(c, cap_r, Color32::from_rgb(0x21, 0x22, 0x27));
+            g.circle_filled(c, cap_r, crate::theme::active_tokens().panel_fill);
             g.circle_stroke(c, cap_r, Stroke::new(1.2, rim_stroke));
-            g.circle_filled(c, cap_r * 0.72, Color32::from_rgb(0x2c, 0x2e, 0x35));
+            g.circle_filled(c, cap_r * 0.72, crate::theme::active_tokens().card_hover);
             let led_pos = c + dir * (cap_r * 0.62);
             g.circle_filled(led_pos, 2.6, arc_col);
         }
         DawKnobFinish::LogicSession => {
             // Clean dark dial with subtle bevel and golden-yellow radial pointer
-            g.circle_filled(c, cap_r, Color32::from_rgb(0x34, 0x36, 0x3c));
+            g.circle_filled(c, cap_r, crate::theme::active_tokens().border);
             g.circle_stroke(
                 c,
                 cap_r,

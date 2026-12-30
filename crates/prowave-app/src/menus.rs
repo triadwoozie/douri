@@ -861,6 +861,90 @@ pub(crate) fn enabled(label: &str, p: &Project, s: &crate::UiState) -> bool {
     if let Some(on) = crate::marker_number::enabled(label, p) {
         return on;
     }
+    if let Some(on) = crate::menu_actions::enabled(label) {
+        return on;
+    }
+    if SettingsTab::from_menu(label).is_some() {
+        return true;
+    }
+    // Labels routed through helper modules (`SettingsTab::from_menu`, `select_similar`,
+    // `marker_number`, `menu_actions`) listed explicitly so `cargo xtask status` counts them:
+    if matches!(
+        label,
+        "General…"
+            | "Audio…"
+            | "MIDI…"
+            | "Recording…"
+            | "Metronome…"
+            | "Display…"
+            | "Open Settings…"
+            | "Edit Assignments…"
+            | "Synchronization…"
+            | "Tuning…"
+            | "Appearance…"
+            | "Key Commands…"
+            | "MCP Server…"
+            | "Advanced…"
+            | "Save as Template…"
+            | "Rename Alternative…"
+            | "Delete Alternative"
+            | "Clean Up…"
+            | "Consolidate…"
+            | "Page Setup…"
+            | "Print"
+            | "Open Movie…"
+            | "Remove Movie"
+            | "Import > .logicx Project"
+            | "Export > Guitar Tab"
+            | "Song to File…"
+            | "Song to Mobile Device…"
+            | "Open in Sound Library Manager"
+            | "Select Similar Regions"
+            | "Select Equal Regions"
+            | "Select Same Colored Regions"
+            | "32 Samples"
+            | "64 Samples"
+            | "128 Samples"
+            | "256 Samples"
+            | "512 Samples"
+            | "1024 Samples"
+            | "Audio Follows Tempo"
+            | "Show Arrangement Track"
+            | "Go to Marker Number…"
+            | "Software Monitoring"
+            | "I/O Buffer Size"
+            | "Small"
+            | "Medium"
+            | "Large"
+            | "Record / Mix Mode"
+            | "Switch to Record Mode When Arming"
+            | "Send All Notes Off"
+            | "Create Automation"
+            | "Convert Automation"
+            | "Group"
+            | "Mastering"
+            | "Hide All Automation"
+            | "Create Track Automation"
+            | "Show Region Automation"
+            | "Show Track Automation"
+            | "Show Advanced Tools"
+            | "Show Session Player"
+            | "Show Performers"
+            | "Show Movie"
+            | "Show Track Header"
+            | "Show Ruler"
+            | "Show Markers"
+            | "Show Grid"
+            | "Show Smart Tempo"
+            | "Minimize"
+            | "Zoom"
+            | "Score Editor"
+            | "Step Sequencer"
+            | "Smart Tempo"
+            | "Video"
+    ) {
+        return true;
+    }
     if FileCmd::from_menu(label).is_some() || is_checkable(label) && !CHECKABLE.contains(&label) {
         return true;
     }
@@ -1480,6 +1564,9 @@ pub(crate) fn apply(label: &str, p: &mut Project, s: &mut crate::UiState) {
         return;
     }
     if crate::audio_follow::menu_apply(label, s) {
+        return;
+    }
+    if crate::menu_actions::apply(label, p, s) {
         return;
     }
     match label {
@@ -2594,6 +2681,12 @@ mod tests {
                     s.free_plugins.open,
                     s.settings_tab,
                     s.audio_prefs.buffer,
+                    s.app_settings.audio_driver_enabled,
+                    s.app_settings.auto_record_enable_selected,
+                    s.app_settings.musical_grid,
+                    s.app_settings.process_buffer_range,
+                    s.request_minimize,
+                    s.request_maximize,
                 ),
                 (
                     s.capture_cmd,
@@ -2793,6 +2886,8 @@ mod tests {
                 "Go to Beginning",
                 // Tempo Only is already chosen by default.
                 "Follow Tempo, Keep Pitch",
+                // Already closed when no automation lane is open in a fresh project.
+                "Hide All Automation",
             ]
             .contains(&label);
             assert!(

@@ -306,7 +306,7 @@ pub fn slider_h(
     g.rect_stroke(
         groove,
         2.5,
-        Stroke::new(1.0, Color32::from_rgb(0x2e, 0x31, 0x38)),
+        Stroke::new(1.0, crate::theme::active_tokens().card_hover),
         egui::StrokeKind::Inside,
     );
     let knob = pos2(rect.left() + 6.0 + (rect.width() - 12.0) * v, cy);
@@ -323,7 +323,7 @@ pub fn slider_h(
     } else {
         (
             Color32::from_rgb(0x6a, 0x70, 0x7a),
-            Color32::from_rgb(0x2e, 0x31, 0x38),
+            crate::theme::active_tokens().card_hover,
         )
     };
     g.circle_filled(knob, 6.0, fill);
@@ -501,11 +501,11 @@ pub fn daw_param_readout(
 pub fn daw_rocker_switch(ui: &mut Ui, rect: Rect, id: Id, on: bool, accent_cyan: bool) -> bool {
     let resp = ui.interact(rect, id, Sense::click());
     let g = ui.painter();
-    g.rect_filled(rect, 4.0, Color32::from_rgb(0x14, 0x14, 0x16));
+    g.rect_filled(rect, 4.0, crate::theme::active_tokens().canvas_bg);
     g.rect_stroke(
         rect,
         4.0,
-        Stroke::new(1.0, Color32::from_rgb(0x30, 0x30, 0x34)),
+        Stroke::new(1.0, crate::theme::active_tokens().card_hover),
         egui::StrokeKind::Inside,
     );
     let inner = rect.shrink(2.0);
@@ -529,7 +529,7 @@ pub fn daw_rocker_switch(ui: &mut Ui, rect: Rect, id: Id, on: bool, accent_cyan:
         if on {
             on_col
         } else {
-            Color32::from_rgb(0x38, 0x38, 0x3e)
+            crate::theme::active_tokens().border
         },
     );
     g.text(
@@ -538,7 +538,7 @@ pub fn daw_rocker_switch(ui: &mut Ui, rect: Rect, id: Id, on: bool, accent_cyan:
         "ON",
         FontId::proportional(8.0),
         if on {
-            Color32::from_rgb(0x11, 0x12, 0x15)
+            crate::theme::active_tokens().canvas_bg
         } else {
             TEXT_DIM
         },
@@ -574,7 +574,7 @@ pub fn daw_led_button(
         center,
         radius,
         if resp.hovered() {
-            Color32::from_rgb(0x32, 0x32, 0x38)
+            crate::theme::active_tokens().card_hover
         } else {
             crate::theme::active_tokens().well_bg
         },
@@ -591,7 +591,7 @@ pub fn daw_led_button(
             Color32::from_rgb(0x34, 0xc7, 0x59)
         }
     } else {
-        Color32::from_rgb(0x1a, 0x1a, 0x1d)
+        crate::theme::active_tokens().chrome_bg
     };
     g.circle_filled(center, (radius * 0.34).max(2.5), led_col);
     resp.clicked()
@@ -619,15 +619,15 @@ pub fn daw_backlit_plate(
         if on {
             active_col
         } else if resp.hovered() {
-            Color32::from_rgb(0x2e, 0x2e, 0x33)
+            crate::theme::active_tokens().card_hover
         } else {
-            Color32::from_rgb(0x24, 0x24, 0x28)
+            crate::theme::active_tokens().well_bg
         },
     );
     g.rect_stroke(
         rect,
         5.0,
-        Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3e)),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
         egui::StrokeKind::Inside,
     );
     g.text(
@@ -636,7 +636,7 @@ pub fn daw_backlit_plate(
         label,
         FontId::proportional(10.5),
         if on && amber {
-            Color32::from_rgb(0x12, 0x12, 0x14)
+            crate::theme::active_tokens().canvas_bg
         } else if on {
             Color32::WHITE
         } else {
@@ -680,7 +680,7 @@ pub fn daw_radial_selector(
             if is_on {
                 crate::theme::ALLOY_CYAN
             } else {
-                Color32::from_rgb(0x3a, 0x3a, 0x40)
+                crate::theme::active_tokens().border
             },
         );
         let lbl_pos = center + dir * label_r;
@@ -706,7 +706,7 @@ pub fn daw_radial_selector(
     g.circle_stroke(
         center,
         dial_r,
-        Stroke::new(1.0, Color32::from_rgb(0x3a, 0x3a, 0x40)),
+        Stroke::new(1.0, crate::theme::active_tokens().border),
     );
     let sel_frac = if count > 1 {
         selected.min(count - 1) as f32 / (count - 1) as f32
@@ -1071,7 +1071,7 @@ pub fn daw_goniometer(
     history: &mut Vec<(f32, f32)>,
 ) {
     let g = ui.painter_at(rect);
-    g.rect_filled(rect, 6.0, Color32::from_rgb(0x12, 0x15, 0x1a));
+    g.rect_filled(rect, 6.0, crate::theme::active_tokens().canvas_bg);
     g.rect_stroke(
         rect,
         6.0,
@@ -1200,7 +1200,7 @@ pub fn daw_adsr_envelope(
     let resp = ui.interact(rect, id, Sense::click_and_drag());
     let g = ui.painter_at(rect);
 
-    g.rect_filled(rect, 6.0, Color32::from_rgb(0x14, 0x18, 0x1e));
+    g.rect_filled(rect, 6.0, crate::theme::active_tokens().chrome_bg);
     g.rect_stroke(
         rect,
         6.0,
@@ -1313,7 +1313,7 @@ pub fn daw_adsr_envelope(
             .memory(|m| m.data.get_temp(active_id).unwrap_or(None));
         let is_active = active_node == Some(idx);
         let r = if is_active || hovered { 5.5 } else { 4.2 };
-        g.circle_filled(pt, r, Color32::from_rgb(0x14, 0x18, 0x1e));
+        g.circle_filled(pt, r, crate::theme::active_tokens().chrome_bg);
         g.circle_stroke(
             pt,
             r,
@@ -1362,7 +1362,7 @@ pub fn daw_pad_meter_glow(g: &Painter, rect: Rect, level: f32, active: bool, acc
             pos2(rect.left() + 6.0, rect.bottom() - 4.5),
             pos2(rect.right() - 6.0, rect.bottom() - 2.0),
         );
-        g.rect_filled(bar_bg, 1.0, Color32::from_rgb(0x1b, 0x1e, 0x24));
+        g.rect_filled(bar_bg, 1.0, crate::theme::active_tokens().panel_fill);
         let fill_w = bar_bg.width() * lv;
         g.rect_filled(
             Rect::from_min_size(bar_bg.min, vec2(fill_w, bar_bg.height())),

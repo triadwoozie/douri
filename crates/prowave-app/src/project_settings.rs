@@ -764,7 +764,7 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut crate::UiState) {
                         SettingsTab::Appearance => appearance(ui, s, appearance_subtab),
                         SettingsTab::Synchronization => {
                             crate::surface_settings::show(ui, p, s);
-                            synchronization(ui, p);
+                            synchronization(ui, p, s);
                         }
                         SettingsTab::Metronome => metronome(ui, p, s),
                         SettingsTab::Tuning => tuning(ui, p, s),
@@ -2468,7 +2468,7 @@ fn appearance(ui: &mut egui::Ui, s: &mut UiState, subtab: usize) {
 // 6. Synchronization Settings
 // ---------------------------------------------------------------------------
 
-fn synchronization(ui: &mut egui::Ui, p: &mut Project) {
+fn synchronization(ui: &mut egui::Ui, p: &mut Project, s: &mut UiState) {
     const STARTS: [[u8; 4]; 3] = [[0, 0, 0, 0], [0, 59, 55, 0], [1, 0, 0, 0]];
 
     card_group(
@@ -2523,6 +2523,43 @@ fn synchronization(ui: &mut egui::Ui, p: &mut Project) {
                                 }
                             }
                         });
+                    ui.end_row();
+
+                    row_label(ui, tr("Subframes"));
+                    let cur_sub = match s.smpte_subframes {
+                        crate::smpte_clock::SubframeFormat::None => tr("Off"),
+                        crate::smpte_clock::SubframeFormat::Bits => tr("Bits (00-79)"),
+                        crate::smpte_clock::SubframeFormat::Milliseconds => tr("Milliseconds"),
+                    };
+                    egui::ComboBox::from_id_salt("sync_smpte_subframes_combo")
+                        .selected_text(cur_sub)
+                        .show_ui(ui, |ui| {
+                            for (fmt, lbl) in [
+                                (crate::smpte_clock::SubframeFormat::None, tr("Off")),
+                                (crate::smpte_clock::SubframeFormat::Bits, tr("Bits (00-79)")),
+                                (
+                                    crate::smpte_clock::SubframeFormat::Milliseconds,
+                                    tr("Milliseconds"),
+                                ),
+                            ] {
+                                if ui.selectable_label(s.smpte_subframes == fmt, lbl).clicked() {
+                                    s.smpte_subframes = fmt;
+                                }
+                            }
+                        });
+                    ui.end_row();
+
+                    row_label(ui, tr("SMPTE View Offset"));
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut s.smpte_view_offset.enabled, tr("Enable"));
+                        ui.add_enabled(
+                            s.smpte_view_offset.enabled,
+                            egui::DragValue::new(&mut s.smpte_view_offset.offset_seconds)
+                                .speed(1.0)
+                                .range(-86_400.0..=86_400.0)
+                                .suffix(" s"),
+                        );
+                    });
                     ui.end_row();
                 });
         },

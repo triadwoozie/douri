@@ -616,16 +616,16 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
         vec2(body.width(), STRIP_H2),
     );
     let g_top = ui.painter_at(top_strip);
-    g_top.rect_filled(top_strip, 0.0, Color32::from_rgb(0x1f, 0x20, 0x25));
+    g_top.rect_filled(top_strip, 0.0, crate::theme::active_tokens().panel_fill);
     g_top.line_segment(
         [top_strip.left_bottom(), top_strip.right_bottom()],
-        Stroke::new(1.0, Color32::from_rgb(0x2d, 0x2f, 0x37)),
+        Stroke::new(1.0, crate::theme::active_tokens().card_hover),
     );
     let g_sub = ui.painter_at(sub_strip);
-    g_sub.rect_filled(sub_strip, 0.0, Color32::from_rgb(0x18, 0x19, 0x1d));
+    g_sub.rect_filled(sub_strip, 0.0, crate::theme::active_tokens().chrome_bg);
     g_sub.line_segment(
         [sub_strip.left_bottom(), sub_strip.right_bottom()],
-        Stroke::new(1.0, Color32::from_rgb(0x26, 0x28, 0x30)),
+        Stroke::new(1.0, crate::theme::active_tokens().well_bg),
     );
 
     // Top Bar (Edit Mode, Overview Mini-Map, Steps, Convert)
@@ -765,7 +765,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
         .fill(if show_insp {
             crate::theme::selection()
         } else {
-            Color32::from_rgb(0x28, 0x2a, 0x31)
+            crate::theme::active_tokens().well_bg
         })
         .corner_radius(CornerRadius::same(4))
         .min_size(vec2(22.0, 20.0));
@@ -787,7 +787,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
         .fill(if pat_on {
             crate::theme::selection()
         } else {
-            Color32::from_rgb(0x28, 0x2a, 0x31)
+            crate::theme::active_tokens().well_bg
         })
         .corner_radius(CornerRadius::same(4))
         .min_size(vec2(44.0, 20.0));
@@ -820,11 +820,11 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
         let (map_rect, map_resp) =
             ui.allocate_exact_size(vec2(map_w, 24.0), Sense::click_and_drag());
         let mg = ui.painter_at(map_rect);
-        mg.rect_filled(map_rect, 3.0, Color32::from_rgb(0x13, 0x14, 0x18));
+        mg.rect_filled(map_rect, 3.0, crate::theme::active_tokens().canvas_bg);
         mg.rect_stroke(
             map_rect,
             3.0,
-            Stroke::new(1.0, Color32::from_rgb(0x28, 0x2a, 0x31)),
+            Stroke::new(1.0, crate::theme::active_tokens().well_bg),
             egui::StrokeKind::Inside,
         );
         let n_rows = pat.rows.len().max(1);
@@ -904,7 +904,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
                 .size(11.0)
                 .color(Color32::WHITE),
         )
-        .fill(Color32::from_rgb(0x32, 0x34, 0x3c))
+        .fill(crate::theme::active_tokens().border)
         .corner_radius(CornerRadius::same(4))
         .min_size(vec2(22.0, 18.0));
         if ui
@@ -925,7 +925,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
                     .size(11.0)
                     .color(TEXT),
             )
-            .fill(Color32::from_rgb(0x28, 0x2a, 0x31))
+            .fill(crate::theme::active_tokens().well_bg)
             .corner_radius(CornerRadius::same(4))
             .min_size(vec2(22.0, 18.0));
             if ui.add(clr_btn).on_hover_text("Clear Pattern").clicked() {
@@ -943,7 +943,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
                     .size(11.0)
                     .color(TEXT),
             )
-            .fill(Color32::from_rgb(0x28, 0x2a, 0x31))
+            .fill(crate::theme::active_tokens().well_bg)
             .corner_radius(CornerRadius::same(4))
             .min_size(vec2(22.0, 18.0));
             if ui.add(rnd_btn).on_hover_text("Randomize Pattern").clicked() {
@@ -1099,7 +1099,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
         let row_bg = if v.selected_row == r {
             Color32::from_rgb(0x2a, 0x2d, 0x36)
         } else {
-            Color32::from_rgb(0x1e, 0x20, 0x25)
+            crate::theme::active_tokens().panel_fill
         };
         g.rect_filled(label, 4.0, row_bg);
         let row_color = row_color_family(r);
@@ -1179,7 +1179,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
                 }
             } else {
                 // Subtle 14% tint inactive step
-                g.rect_filled(c, 2.0, Color32::from_rgb(0x16, 0x17, 0x1a));
+                g.rect_filled(c, 2.0, crate::theme::active_tokens().chrome_bg);
                 let tint = Color32::from_rgba_unmultiplied(
                     row_color.r(),
                     row_color.g(),
@@ -1213,7 +1213,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
             let (col, stroke_w) = if is_bar {
                 (Color32::from_rgb(0x45, 0x48, 0x54), 1.5)
             } else {
-                (Color32::from_rgb(0x28, 0x2a, 0x31), 1.0)
+                (crate::theme::active_tokens().well_bg, 1.0)
             };
             g.line_segment(
                 [pos2(x, area.top()), pos2(x, area.bottom())],
@@ -1541,7 +1541,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
             if pwr_on {
                 Color32::from_rgb(0x1d, 0x4e, 0xd8)
             } else {
-                Color32::from_rgb(0x28, 0x2a, 0x31)
+                crate::theme::active_tokens().well_bg
             },
         );
         gm.text(
@@ -1559,7 +1559,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
             if pat.rows[r].mute {
                 Color32::from_rgb(0x28, 0x64, 0xb8)
             } else {
-                Color32::from_rgb(0x28, 0x2a, 0x31)
+                crate::theme::active_tokens().well_bg
             },
         );
         gm.text(
@@ -1579,7 +1579,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
             if pat.rows[r].solo {
                 Color32::from_rgb(0xd4, 0xa8, 0x24)
             } else {
-                Color32::from_rgb(0x28, 0x2a, 0x31)
+                crate::theme::active_tokens().well_bg
             },
         );
         gm.text(
@@ -1595,7 +1595,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
         );
 
         // Shift / Rotate buttons
-        gm.rect_filled(rot_l_rect, 2.0, Color32::from_rgb(0x24, 0x26, 0x2c));
+        gm.rect_filled(rot_l_rect, 2.0, crate::theme::active_tokens().well_bg);
         gm.text(
             rot_l_rect.center(),
             Align2::CENTER_CENTER,
@@ -1603,7 +1603,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
             FontId::proportional(9.0),
             TEXT_DIM,
         );
-        gm.rect_filled(rot_r_rect, 2.0, Color32::from_rgb(0x24, 0x26, 0x2c));
+        gm.rect_filled(rot_r_rect, 2.0, crate::theme::active_tokens().well_bg);
         gm.text(
             rot_r_rect.center(),
             Align2::CENTER_CENTER,
@@ -1613,7 +1613,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
         );
 
         // Randomize row
-        gm.rect_filled(rand_rect, 2.0, Color32::from_rgb(0x24, 0x26, 0x2c));
+        gm.rect_filled(rand_rect, 2.0, crate::theme::active_tokens().well_bg);
         gm.text(
             rand_rect.center(),
             Align2::CENTER_CENTER,
@@ -1623,7 +1623,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
         );
 
         // Clear row
-        gm.rect_filled(clr_rect, 2.0, Color32::from_rgb(0x24, 0x26, 0x2c));
+        gm.rect_filled(clr_rect, 2.0, crate::theme::active_tokens().well_bg);
         gm.text(
             clr_rect.center(),
             Align2::CENTER_CENTER,
@@ -1745,7 +1745,7 @@ fn show_pattern(ui: &mut Ui, p: &mut Project, s: &mut UiState, ti: usize, ri: us
     if show_insp && body.width() > 560.0 {
         let insp_rect = Rect::from_min_max(pos2(main_right, sub_strip.bottom()), body.max);
         let gi = ui.painter_at(insp_rect);
-        gi.rect_filled(insp_rect, 0.0, Color32::from_rgb(0x1b, 0x1c, 0x20));
+        gi.rect_filled(insp_rect, 0.0, crate::theme::active_tokens().panel_fill);
         gi.line_segment(
             [insp_rect.left_top(), insp_rect.left_bottom()],
             Stroke::new(1.0, crate::theme::active_tokens().border),

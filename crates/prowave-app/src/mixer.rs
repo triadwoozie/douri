@@ -3267,6 +3267,13 @@ fn toolbar(ui: &Ui, p: &mut Project, s: &mut UiState, bar: Rect) {
 
     if fit.show_sends {
         draw_sends_on_faders(ui, &g, menus_end, cy, &mut v.sends_on_faders);
+        let total_tracks = p.tracks.len();
+        if total_tracks > crate::control_bank::BANK_SIZE {
+            let bx = menus_end + SENDS_W + 10.0;
+            if bx + 86.0 <= fit.modes_left - 6.0 {
+                draw_fader_bank(ui, &g, bx, cy, &mut s.control_bank, total_tracks, v);
+            }
+        }
     }
     let left = fit.modes_left;
 
@@ -3357,6 +3364,67 @@ fn fit_toolbar(menus_end: f32, center: f32, right_end: f32, filters_w: f32) -> T
         modes_left,
         filters_inline,
         show_sends,
+    }
+}
+
+fn draw_fader_bank(
+    ui: &Ui,
+    g: &egui::Painter,
+    x: f32,
+    cy: f32,
+    bank: &mut crate::control_bank::FaderBank,
+    total_tracks: usize,
+    v: &mut MixerView,
+) {
+    const NS: &str = "mixer_toolbar";
+    let range = bank.visible_range(total_tracks);
+    let label = format!("{}-{}", range.start + 1, range.end);
+    let prev_r = Rect::from_min_size(pos2(x, cy - 10.0), vec2(18.0, 20.0));
+    let lbl_r = Rect::from_min_size(pos2(x + 20.0, cy - 10.0), vec2(44.0, 20.0));
+    let next_r = Rect::from_min_size(pos2(x + 66.0, cy - 10.0), vec2(18.0, 20.0));
+    let strip_w = if v.wide { 92.0 } else { 78.0 };
+    let tokens = crate::theme::active_tokens();
+
+    let prev = ui
+        .interact(prev_r, id(NS, "bank_left"), Sense::click())
+        .on_hover_text(tr("Previous 8-channel bank"));
+    let next = ui
+        .interact(next_r, id(NS, "bank_right"), Sense::click())
+        .on_hover_text(tr("Next 8-channel bank"));
+
+    for (r, resp, sym) in [(prev_r, &prev, "<"), (next_r, &next, ">")] {
+        g.rect_filled(
+            r,
+            3.0,
+            if resp.hovered() {
+                tokens.card_hover
+            } else {
+                tokens.well_bg
+            },
+        );
+        g.text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            sym,
+            FontId::proportional(11.0),
+            TEXT,
+        );
+    }
+    g.text(
+        lbl_r.center(),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::monospace(10.5),
+        TEXT_DIM,
+    );
+
+    if prev.clicked() {
+        bank.bank_left(total_tracks);
+        v.scroll_x = bank.offset as f32 * (strip_w + GAP);
+    }
+    if next.clicked() {
+        bank.bank_right(total_tracks);
+        v.scroll_x = bank.offset as f32 * (strip_w + GAP);
     }
 }
 

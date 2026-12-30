@@ -150,8 +150,8 @@ pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
     let mut dismiss = false;
 
     let frame = egui::Frame::window(&egui::Style::default())
-        .fill(Color32::from_rgb(0x1c, 0x1c, 0x1e))
-        .stroke(Stroke::new(1.0, Color32::from_rgb(0x36, 0x36, 0x3c)))
+        .fill(crate::theme::active_tokens().panel_fill)
+        .stroke(Stroke::new(1.0, crate::theme::active_tokens().border))
         .corner_radius(CornerRadius::same(14))
         .inner_margin(egui::Margin::same(14));
 
@@ -181,9 +181,9 @@ pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
                 x_rect.center(),
                 14.0,
                 if x_resp.hovered() {
-                    Color32::from_rgb(0x38, 0x38, 0x3e)
+                    crate::theme::active_tokens().border
                 } else {
-                    Color32::from_rgb(0x2c, 0x2c, 0x30)
+                    crate::theme::active_tokens().well_bg
                 },
             );
             ui.painter().text(
@@ -214,7 +214,7 @@ pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
 
             let (ok_rect, ok_resp) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
             let ok_fill = if !can_run {
-                Color32::from_rgb(0x2c, 0x2c, 0x30)
+                crate::theme::active_tokens().well_bg
             } else if ok_resp.hovered() {
                 crate::theme::preset().hover()
             } else {
@@ -248,8 +248,8 @@ pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
             _ => "Custom Stems",
         };
         egui::Frame::new()
-            .fill(Color32::from_rgb(0x24, 0x24, 0x28))
-            .stroke(Stroke::new(1.0, Color32::from_rgb(0x35, 0x35, 0x3a)))
+            .fill(crate::theme::active_tokens().well_bg)
+            .stroke(Stroke::new(1.0, crate::theme::active_tokens().border))
             .corner_radius(CornerRadius::same(10))
             .inner_margin(egui::Margin::symmetric(12, 8))
             .show(ui, |ui| {
@@ -336,8 +336,8 @@ pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
         ];
 
         egui::Frame::new()
-            .fill(Color32::from_rgb(0x24, 0x24, 0x28))
-            .stroke(Stroke::new(1.0, Color32::from_rgb(0x35, 0x35, 0x3a)))
+            .fill(crate::theme::active_tokens().well_bg)
+            .stroke(Stroke::new(1.0, crate::theme::active_tokens().border))
             .corner_radius(CornerRadius::same(12))
             .inner_margin(egui::Margin::symmetric(12, 8))
             .show(ui, |ui| {
@@ -432,7 +432,7 @@ pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
                         let r = ui.available_rect_before_wrap();
                         ui.painter().line_segment(
                             [pos2(r.left() + 44.0, r.top()), pos2(r.right(), r.top())],
-                            Stroke::new(1.0, Color32::from_rgb(0x30, 0x30, 0x36)),
+                            Stroke::new(1.0, crate::theme::active_tokens().card_hover),
                         );
                         ui.add_space(4.0);
                     }
@@ -489,8 +489,8 @@ pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
         if s.stem_splitter.show_advanced {
             ui.add_space(6.0);
             egui::Frame::new()
-                .fill(Color32::from_rgb(0x24, 0x24, 0x28))
-                .stroke(Stroke::new(1.0, Color32::from_rgb(0x35, 0x35, 0x3a)))
+                .fill(crate::theme::active_tokens().well_bg)
+                .stroke(Stroke::new(1.0, crate::theme::active_tokens().border))
                 .corner_radius(CornerRadius::same(10))
                 .inner_margin(egui::Margin::same(10))
                 .show(ui, |ui| {
@@ -621,7 +621,7 @@ pub fn show(ctx: &egui::Context, project: &mut Project, s: &mut UiState) {
             ui.painter().rect_stroke(
                 bar_r,
                 CornerRadius::same(4),
-                Stroke::new(1.0, Color32::from_rgb(0x38, 0x38, 0x3c)),
+                Stroke::new(1.0, crate::theme::active_tokens().border),
                 egui::StrokeKind::Inside,
             );
             let fill_w = (bar_r.width() * prog).max(if prog > 0.0 { 4.0 } else { 0.0 });

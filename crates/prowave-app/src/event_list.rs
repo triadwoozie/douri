@@ -438,7 +438,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         .on_hover_text("Hierarchy Up");
     crate::quick_help::hover(ui.ctx(), &back_resp, "list_back");
     if back_resp.hovered() {
-        g.rect_filled(back_rect, 3.0, Color32::from_rgb(0x28, 0x2b, 0x32));
+        g.rect_filled(back_rect, 3.0, crate::theme::active_tokens().well_bg);
     }
     g.text(
         back_rect.center(),
@@ -631,7 +631,7 @@ fn show_event_tab(
             let bg_color = if *is_on {
                 crate::theme::accent()
             } else if resp.hovered() {
-                Color32::from_rgb(0x28, 0x2b, 0x31)
+                crate::theme::active_tokens().well_bg
             } else {
                 crate::theme::active_tokens().menu_bar_bg
             };
@@ -681,7 +681,7 @@ fn show_event_tab(
         )
         .on_hover_text("Create Event at Playhead");
     if plus_resp.hovered() {
-        g.rect_filled(plus_btn, 3.0, Color32::from_rgb(0x28, 0x2b, 0x32));
+        g.rect_filled(plus_btn, 3.0, crate::theme::active_tokens().well_bg);
     }
     g.text(
         plus_btn.center(),
@@ -749,7 +749,7 @@ fn show_event_tab(
         if sysex_resp.hovered() {
             Color32::from_rgb(0x2d, 0x30, 0x38)
         } else {
-            Color32::from_rgb(0x22, 0x24, 0x2a)
+            crate::theme::active_tokens().well_bg
         },
     );
     g.rect_stroke(
@@ -778,7 +778,7 @@ fn show_event_tab(
         pos2(head.right() - 100.0, head.top() + 4.0),
         vec2(64.0, 18.0),
     );
-    g.rect_filled(qbox, 3.0, Color32::from_rgb(0x18, 0x19, 0x1d));
+    g.rect_filled(qbox, 3.0, crate::theme::active_tokens().chrome_bg);
     g.rect_stroke(
         qbox,
         3.0,
@@ -805,7 +805,7 @@ fn show_event_tab(
         )
         .on_hover_text("Apply Quantize");
     if q_resp.hovered() {
-        g.rect_filled(q_rect, 3.0, Color32::from_rgb(0x28, 0x2b, 0x32));
+        g.rect_filled(q_rect, 3.0, crate::theme::active_tokens().well_bg);
     }
     g.text(
         q_rect.center(),
@@ -1013,7 +1013,7 @@ fn show_marker_tab(
         )
         .on_hover_text("Create Marker at Playhead");
     if plus_resp.hovered() {
-        g.rect_filled(plus_btn, 3.0, Color32::from_rgb(0x28, 0x2b, 0x32));
+        g.rect_filled(plus_btn, 3.0, crate::theme::active_tokens().well_bg);
     }
     g.text(
         plus_btn.center(),
@@ -1189,7 +1189,7 @@ fn show_tempo_tab(
         )
         .on_hover_text("Create Tempo Point at Playhead");
     if plus_resp.hovered() {
-        g.rect_filled(plus_btn, 3.0, Color32::from_rgb(0x28, 0x2b, 0x32));
+        g.rect_filled(plus_btn, 3.0, crate::theme::active_tokens().well_bg);
     }
     g.text(
         plus_btn.center(),
@@ -1377,7 +1377,7 @@ fn show_signature_tab(
         )
         .on_hover_text("Create Signature at Playhead Bar");
     if plus_resp.hovered() {
-        g.rect_filled(plus_btn, 3.0, Color32::from_rgb(0x28, 0x2b, 0x32));
+        g.rect_filled(plus_btn, 3.0, crate::theme::active_tokens().well_bg);
     }
     g.text(
         plus_btn.center(),

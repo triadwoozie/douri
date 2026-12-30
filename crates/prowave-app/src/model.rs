@@ -3607,6 +3607,53 @@ impl Project {
     pub fn timecode(&self) -> String {
         self.timecode_at(self.position_beats)
     }
+
+    /// SMPTE timecode at `beat` formatted with [`crate::smpte_clock`] subframe precision and
+    /// optional view offset using the engine's exact frame rate & drop-frame rules.
+    pub fn timecode_at_extended(
+        &self,
+        beat: f64,
+        subframes: crate::smpte_clock::SubframeFormat,
+        offset: crate::smpte_clock::SmpteViewOffset,
+    ) -> String {
+        let rate = self.smpte_rate;
+        let base_frames =
+            self.tempo_map()
+                .smpte_frames_at(beat.max(0.0), rate, self.smpte_offset_frames());
+        let exact_fps = rate.frames_per_second();
+        let offset_frames = if offset.enabled {
+            offset.offset_seconds * exact_fps
+        } else {
+            0.0
+        };
+        let frames = (base_frames + offset_frames).max(0.0);
+        let t = rate.smpte_of_frames(frames);
+        let whole = (frames * 1e6).round() / 1e6;
+        let frac = (whole - whole.floor()).clamp(0.0, 0.999_999);
+        let sep = if rate.is_drop_frame() { ';' } else { ':' };
+        match subframes {
+            crate::smpte_clock::SubframeFormat::None => {
+                format!("{:02}:{:02}:{:02}{sep}{:02}", t.h, t.m, t.s, t.f)
+            }
+            crate::smpte_clock::SubframeFormat::Bits => {
+                let bits = (frac * 80.0).floor().clamp(0.0, 79.0) as u32;
+                format!("{:02}:{:02}:{:02}{sep}{:02}.{bits:02}", t.h, t.m, t.s, t.f)
+            }
+            crate::smpte_clock::SubframeFormat::Milliseconds => {
+                let ms = ((frac / exact_fps) * 1000.0).round().clamp(0.0, 999.0) as u32;
+                format!("{:02}:{:02}:{:02}{sep}{:02}.{ms:03}", t.h, t.m, t.s, t.f)
+            }
+        }
+    }
+
+    /// [`Project::timecode_at_extended`] at the playhead.
+    pub fn timecode_extended(
+        &self,
+        subframes: crate::smpte_clock::SubframeFormat,
+        offset: crate::smpte_clock::SmpteViewOffset,
+    ) -> String {
+        self.timecode_at_extended(self.position_beats, subframes, offset)
+    }
 }
 
 /// `sig` with one half moved by `steps`: the numerator runs 1-99, the denominator through the
