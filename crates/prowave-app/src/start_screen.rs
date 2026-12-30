@@ -187,6 +187,15 @@ impl Chooser {
             details: ChooserDetails::default(),
         }
     }
+
+    /// Opens the chooser straight on the user's saved templates directory.
+    pub fn my_templates() -> Self {
+        Self {
+            section: Section::MyTemplates,
+            selected: 0,
+            details: ChooserDetails::default(),
+        }
+    }
 }
 
 /// Dynamically calculates the Project Chooser viewport size based on monitor dimensions.
@@ -212,7 +221,12 @@ fn choice(c: &Chooser, recent: &[PathBuf]) -> Option<Choice> {
         }
         Section::Recent => recent.get(c.selected).cloned().map(Choice::Recent),
         Section::DemoProjects => Some(Choice::Template(Template::Electronic)),
-        Section::MyTemplates => Some(Choice::Template(Template::Empty)),
+        Section::MyTemplates => {
+            let list = crate::template_store::templates_dir()
+                .map(|d| crate::template_store::list_templates_in(&d))
+                .unwrap_or_default();
+            list.get(c.selected).map(|(_, path)| Choice::Recent(path.clone()))
+        }
     }
 }
 
@@ -752,7 +766,7 @@ pub fn show(ui: &mut egui::Ui, s: &mut UiState) {
                 }
             }
         }
-        Section::DemoProjects | Section::MyTemplates => {
+        Section::DemoProjects => {
             g.text(
                 pos2(body.left(), body.top() + 20.0),
                 Align2::LEFT_TOP,
@@ -760,6 +774,93 @@ pub fn show(ui: &mut egui::Ui, s: &mut UiState) {
                 FontId::proportional(13.0),
                 DIM,
             );
+        }
+        Section::MyTemplates => {
+            let templates = crate::template_store::templates_dir()
+                .map(|d| crate::template_store::list_templates_in(&d))
+                .unwrap_or_default();
+            if templates.is_empty() {
+                g.text(
+                    pos2(body.left(), body.top() + 20.0),
+                    Align2::LEFT_TOP,
+                    format!("No {} found.", c.section.label()),
+                    FontId::proportional(13.0),
+                    DIM,
+                );
+            } else {
+                let mut to_delete: Option<PathBuf> = None;
+                for (k, (stem, path)) in templates.iter().enumerate() {
+                    let r = Rect::from_min_size(
+                        pos2(body.left(), body.top() + k as f32 * 40.0),
+                        vec2(body.width() - 68.0, 36.0),
+                    );
+                    let resp = ui.interact(
+                        r,
+                        egui::Id::unique(("chooser_my_template", k)),
+                        Sense::click(),
+                    );
+                    if c.selected == k {
+                        g.rect_filled(r, 6.0, crate::theme::active_tokens().accent_active);
+                    } else if resp.hovered() {
+                        g.rect_filled(r, 6.0, Color32::from_white_alpha(10));
+                    }
+                    let folder = path.parent().map(|d| d.display().to_string()).unwrap_or_default();
+                    g.text(
+                        r.left_center() + vec2(12.0, -7.0),
+                        Align2::LEFT_CENTER,
+                        stem,
+                        FontId::proportional(13.5),
+                        TEXT,
+                    );
+                    g.text(
+                        r.left_center() + vec2(12.0, 9.0),
+                        Align2::LEFT_CENTER,
+                        folder,
+                        FontId::proportional(11.0),
+                        if c.selected == k { TEXT } else { DIM },
+                    );
+                    if resp.clicked() {
+                        c.selected = k;
+                    }
+                    if resp.double_clicked() {
+                        chosen = Some(Choice::Recent(path.clone()));
+                    }
+                    let del_r = Rect::from_min_size(
+                        pos2(r.right() + 8.0, r.top() + 6.0),
+                        vec2(58.0, 24.0),
+                    );
+                    let del_resp = ui.interact(
+                        del_r,
+                        egui::Id::unique(("chooser_my_template_del", k)),
+                        Sense::click(),
+                    );
+                    g.rect_filled(
+                        del_r,
+                        4.0,
+                        if del_resp.hovered() {
+                            crate::theme::active_tokens().card_hover
+                        } else {
+                            crate::theme::active_tokens().well_bg
+                        },
+                    );
+                    g.text(
+                        del_r.center(),
+                        Align2::CENTER_CENTER,
+                        tr("Delete"),
+                        FontId::proportional(11.0),
+                        if del_resp.hovered() { TEXT } else { DIM },
+                    );
+                    if del_resp.clicked() {
+                        to_delete = Some(path.clone());
+                    }
+                }
+                if let Some(path) = to_delete {
+                    let _ = crate::template_store::delete_template(&path);
+                    if c.selected > 0 && c.selected >= templates.len().saturating_sub(1) {
+                        c.selected -= 1;
+                    }
+                }
+            }
         }
     }
 

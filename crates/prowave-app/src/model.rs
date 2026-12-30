@@ -3607,6 +3607,46 @@ impl Project {
     pub fn timecode(&self) -> String {
         self.timecode_at(self.position_beats)
     }
+
+    /// SMPTE timecode at `beat` formatted with [`crate::smpte_clock`] subframe precision and
+    /// optional view offset.
+    pub fn timecode_at_extended(
+        &self,
+        beat: f64,
+        subframes: crate::smpte_clock::SubframeFormat,
+        offset: crate::smpte_clock::SmpteViewOffset,
+    ) -> String {
+        let rate = self.smpte_rate;
+        let frames =
+            self.tempo_map()
+                .smpte_frames_at(beat.max(0.0), rate, self.smpte_offset_frames());
+        let fps = match rate {
+            prowave_engine::SmpteRate::Fps23_976 | prowave_engine::SmpteRate::Fps24 => 24,
+            prowave_engine::SmpteRate::Fps25 => 25,
+            prowave_engine::SmpteRate::Fps29_97Drop
+            | prowave_engine::SmpteRate::Fps29_97NonDrop
+            | prowave_engine::SmpteRate::Fps30 => 30,
+            prowave_engine::SmpteRate::Fps50 => 50,
+            prowave_engine::SmpteRate::Fps59_94 | prowave_engine::SmpteRate::Fps60 => 60,
+        };
+        let exact_fps = if rate.is_drop_frame() && fps == 30 {
+            30_000.0 / 1001.0
+        } else {
+            f64::from(fps)
+        };
+        let raw_secs = frames / exact_fps;
+        let secs = crate::smpte_clock::effective_seconds(raw_secs, offset);
+        crate::smpte_clock::format_smpte_extended(secs, fps, rate.is_drop_frame(), subframes)
+    }
+
+    /// [`Project::timecode_at_extended`] at the playhead.
+    pub fn timecode_extended(
+        &self,
+        subframes: crate::smpte_clock::SubframeFormat,
+        offset: crate::smpte_clock::SmpteViewOffset,
+    ) -> String {
+        self.timecode_at_extended(self.position_beats, subframes, offset)
+    }
 }
 
 /// `sig` with one half moved by `steps`: the numerator runs 1-99, the denominator through the

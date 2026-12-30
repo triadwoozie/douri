@@ -492,7 +492,14 @@ fn lcd(
 
             if s.lcd_smpte {
                 let mut job = LayoutJob::default();
-                lcd_seg(&mut job, &p.timecode(), 0, 18.0, pal.text, pal.dim);
+                let tc = if s.smpte_subframes != crate::smpte_clock::SubframeFormat::Bits
+                    || s.smpte_view_offset.enabled
+                {
+                    p.timecode_extended(s.smpte_subframes, s.smpte_view_offset)
+                } else {
+                    p.timecode()
+                };
+                lcd_seg(&mut job, &tc, 0, 18.0, pal.text, pal.dim);
                 g.galley(pos2(x0 + 12.0, top + 1.0), g.layout_job(job), pal.text);
                 g.text(
                     pos2(x0 + 14.0, bot + 2.0),
@@ -695,7 +702,14 @@ fn lcd(
 
             // Right: Timecode
             let mut job = LayoutJob::default();
-            lcd_seg(&mut job, &p.timecode(), 0, 18.0, pal.text, pal.dim);
+            let tc = if s.smpte_subframes != crate::smpte_clock::SubframeFormat::Bits
+                || s.smpte_view_offset.enabled
+            {
+                p.timecode_extended(s.smpte_subframes, s.smpte_view_offset)
+            } else {
+                p.timecode()
+            };
+            lcd_seg(&mut job, &tc, 0, 18.0, pal.text, pal.dim);
             g.galley(pos2(x0 + 208.0, top + 1.0), g.layout_job(job), pal.text);
             g.text(
                 pos2(x0 + 210.0, bot + 2.0),
@@ -740,7 +754,14 @@ fn lcd(
         LcdMode::Time => {
             // Full width SMPTE timecode
             let mut job = LayoutJob::default();
-            lcd_seg(&mut job, &p.timecode(), 0, 20.0, pal.text, pal.dim);
+            let tc = if s.smpte_subframes != crate::smpte_clock::SubframeFormat::Bits
+                || s.smpte_view_offset.enabled
+            {
+                p.timecode_extended(s.smpte_subframes, s.smpte_view_offset)
+            } else {
+                p.timecode()
+            };
+            lcd_seg(&mut job, &tc, 0, 20.0, pal.text, pal.dim);
             let galley = g.layout_job(job);
             let gx = x0 + 200.0 - galley.size().x * 0.5;
             g.galley(pos2(gx, top), galley, pal.text);

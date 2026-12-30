@@ -197,8 +197,13 @@ pub(crate) fn apply(label: &str, p: &mut crate::model::Project, s: &mut crate::U
         // Project alternatives, templates & cleanup
         // ------------------------------------------------------------------
         "Save as Template…" => {
-            s.chooser = Some(crate::start_screen::Chooser::templates());
-            s.status = Some("Choose a template location or save the project as a .douri template.".to_string());
+            s.chooser = Some(crate::start_screen::Chooser::my_templates());
+            let dir_hint = crate::template_store::templates_dir()
+                .map(|d| d.display().to_string())
+                .unwrap_or_else(|| "templates".to_string());
+            s.status = Some(format!(
+                "Templates folder: {dir_hint} (save/manage .douri templates)."
+            ));
         }
         "Rename Alternative…" | "Delete Alternative" => {
             s.show_collaborate = true;

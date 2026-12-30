@@ -264,6 +264,12 @@ pub struct UiState {
     pub show_inspector: bool,
     /// Whether the top bar LCD displays SMPTE timecode (true) or Bars/Beats (false).
     pub lcd_smpte: bool,
+    /// SMPTE subframe display format for the LCD timecode readout.
+    pub smpte_subframes: smpte_clock::SubframeFormat,
+    /// Optional SMPTE View Offset applied to the LCD timecode readout.
+    pub smpte_view_offset: smpte_clock::SmpteViewOffset,
+    /// 8-channel fader bank navigation state for control surfaces and large mixers.
+    pub control_bank: control_bank::FaderBank,
     /// Control Bar LCD display mode (Beats & Project, Beats & Time, Beats, Time, Custom).
     pub lcd_mode: project_settings::LcdMode,
     /// Customizable LCD items under Custom display mode.
@@ -605,6 +611,9 @@ impl UiState {
             show_library: true,
             show_inspector: false,
             lcd_smpte: false,
+            smpte_subframes: smpte_clock::SubframeFormat::Bits,
+            smpte_view_offset: smpte_clock::SmpteViewOffset::default(),
+            control_bank: control_bank::FaderBank::default(),
             lcd_mode: project_settings::LcdMode::default(),
             lcd_custom: project_settings::LcdCustomOptions::default(),
             show_lcd_menu: false,
