@@ -1717,7 +1717,8 @@ impl McpEngine {
             ActionDoc { domain: "step_seq", action: "clear", summary: "Clear all step notes in region", params: "{track_index: int, region_index?: int}", example: "{\"track_index\":0}" },
             ActionDoc { domain: "aria", action: "list_voicebanks", summary: "List installed Aria voicebanks", params: "{}", example: "{}" },
             ActionDoc { domain: "aria", action: "set_lyrics", summary: "Assign lyrics to region notes", params: "{track_index: int, region_index: int, lyrics: [string]}", example: "{\"track_index\":0,\"region_index\":0,\"lyrics\":[\"la\",\"le\",\"li\"]}" },
-            ActionDoc { domain: "aria", action: "set_expressions", summary: "Set gender/tension/breathiness on Aria part", params: "{track_index: int, region_index: int, gender?: number, tension?: number, breathiness?: number}", example: "{\"track_index\":0,\"region_index\":0,\"gender\":0.1,\"breathiness\":0.2}" },
+            ActionDoc { domain: "aria", action: "set_expressions", summary: "Set expression/air/character/attack on Aria part", params: "{track_index: int, region_index: int, expression?: number, air?: number, breathiness?: number, character?: number, gender?: number, attack?: number, voice_color?: string}", example: "{\"track_index\":0,\"region_index\":0,\"expression\":100.0,\"air\":15.0,\"character\":0.0}" },
+            ActionDoc { domain: "aria", action: "set_voicebank", summary: "Assign an installed voicebank directory to an Aria region", params: "{track_index: int, region_index: int, path: string}", example: "{\"track_index\":0,\"region_index\":0,\"path\":\"/path/to/voicebank\"}" },
             ActionDoc { domain: "mixer", action: "get", summary: "Read mixer strips and meters", params: "{}", example: "{}" },
             ActionDoc { domain: "mixer", action: "set_channel", summary: "Set volume_db, pan, mute, solo, arm", params: "{track_index: int, volume_db?: number, pan?: number, mute?: bool, solo?: bool, arm?: bool}", example: "{\"track_index\":0,\"volume_db\":-3.0,\"pan\":0.2}" },
             ActionDoc { domain: "fx", action: "add", summary: "Add built-in FX insert", params: "{track_index: int, kind: string, slot?: int}", example: "{\"track_index\":0,\"kind\":\"channel_eq\"}" },
@@ -2549,6 +2550,7 @@ impl McpEngine {
                 Ok(json!({ "track_index": ti, "region_index": ri, "updated": updated }))
             }
             "aria.set_expressions" => {
+                use prowave_project::aria::Parameter;
                 let ti = args["track_index"].as_u64().ok_or("Missing track_index")? as usize;
                 let ri = args["region_index"]
                     .as_u64()
@@ -2559,14 +2561,24 @@ impl McpEngine {
                     .and_then(|t| t.regions.get_mut(ri))
                     .ok_or("Region out of range")?;
                 let part = reg.aria.get_or_insert_with(Default::default);
-                if let Some(g) = args["gender"].as_f64() {
-                    part.settings.expressions[0] = Some((g as f32).clamp(-100.0, 100.0));
+                let set_param = |part: &mut crate::aria_voice::AriaPart,
+                                 param: Parameter,
+                                 val: f64| {
+                    if let Some(idx) = param.expression_index() {
+                        part.settings.expressions[idx] = Some(param.clamp(val as f32));
+                    }
+                };
+                if let Some(e) = args["expression"].as_f64() {
+                    set_param(part, Parameter::Expression, e);
                 }
-                if let Some(t) = args["tension"].as_f64() {
-                    part.settings.expressions[1] = Some((t as f32).clamp(-100.0, 100.0));
+                if let Some(a) = args["air"].as_f64().or_else(|| args["breathiness"].as_f64()) {
+                    set_param(part, Parameter::Air, a);
                 }
-                if let Some(b) = args["breathiness"].as_f64() {
-                    part.settings.expressions[2] = Some((b as f32).clamp(0.0, 100.0));
+                if let Some(c) = args["character"].as_f64().or_else(|| args["gender"].as_f64()) {
+                    set_param(part, Parameter::Character, c);
+                }
+                if let Some(atk) = args["attack"].as_f64() {
+                    set_param(part, Parameter::Attack, atk);
                 }
                 if let Some(c) = args["voice_color"].as_str() {
                     part.settings.voice_color = c.to_string();
@@ -2574,10 +2586,34 @@ impl McpEngine {
                 Ok(json!({
                     "track_index": ti,
                     "region_index": ri,
-                    "gender": part.settings.expressions[0],
-                    "tension": part.settings.expressions[1],
-                    "breathiness": part.settings.expressions[2],
+                    "expression": part.settings.value(Parameter::Expression),
+                    "air": part.settings.value(Parameter::Air),
+                    "character": part.settings.value(Parameter::Character),
+                    "attack": part.settings.value(Parameter::Attack),
                     "voice_color": part.settings.voice_color,
+                }))
+            }
+            "aria.set_voicebank" => {
+                let ti = args["track_index"].as_u64().ok_or("Missing track_index")? as usize;
+                let ri = args["region_index"]
+                    .as_u64()
+                    .ok_or("Missing region_index")? as usize;
+                let path = args["path"]
+                    .as_str()
+                    .ok_or("Missing voicebank 'path'")?
+                    .to_string();
+                let reg = p
+                    .tracks
+                    .get_mut(ti)
+                    .and_then(|t| t.regions.get_mut(ri))
+                    .ok_or("Region out of range")?;
+                let part = reg.aria.get_or_insert_with(Default::default);
+                part.voicebank = Some(std::path::PathBuf::from(&path));
+                part.rendered = None;
+                Ok(json!({
+                    "track_index": ti,
+                    "region_index": ri,
+                    "voicebank": path,
                 }))
             }
             "mixer.get" => Ok(Self::snapshot_mixer(p, meters)),
