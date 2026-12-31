@@ -2939,7 +2939,9 @@ impl Project {
         match params.kind {
             crate::session_player::SessionPlayerKind::Drummer => {
                 track.kind = TrackKind::Drummer;
-                track.instrument = None;
+                if track.sampler.is_none() && track.drums.is_none() {
+                    track.instrument = None;
+                }
                 track.bass808 = None;
             }
             crate::session_player::SessionPlayerKind::Bass => {

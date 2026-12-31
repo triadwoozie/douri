@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0-alpha.20
+*2026-12-31*
+
+- **Acoustic Drums & AVL Drumkits Integration:** Wired `prowave-drumkit` as a zero-allocation native instrument (`prowave:acoustic-drums`, **Acoustic Drum Kit** with Studio/Rock/Jazz/Dry presets and Close/Overhead/Room/Bleed mics); added **Acoustic Drum Kit (Black Pearl 5pc)** and **Acoustic Drum Kit (Red Zeppelin 5pc)** to **Library > Drum Kit**; defaulted **Drum Machine** / template drum tracks and **Session Player > Drummer** to acoustic drums (**Rock** / **Black Pearl 5pc** FLAC SFZ when installed, clean synth fallback); fixed title-cased `DrumStyle::label()` everywhere; and preserved `track.instrument` in `sync_session_track` when a Sampler/Drum Machine is attached.
+- **Full-App Dynamic Theming & Custom Theme Editor:** Replaced hardcoded dark-gray UI surfaces across 13+ panels (Inspector, FX UI, Step Editor, Session Player, Widgets, Event List, Hardware, Hornet, Stems, Free Plugins, UI Chrome, DAW Knob, Macro Controls, Liquid Glass, Start Screen) with live `theme::active_tokens().*`; added the **Color Background** toggle and live Custom Theme Editor (`~/.config/douri/themes/*.toml`), plus **Physical Piano** and **Pickup Clav** theme-independent hardware faceplates in `studio_ui.rs`.
+- **PR #36 & Multi-Monitor Enhancements (#29):** Merged `roadmap-knockoff` (verified by `kiro-cli` and subagent review): live-wired `template_store` (**Save as Template…** + two-click Delete/Confirm + canonical parent-dir guard), `smpte_clock` (true 29.97 drop-frame math + Bits/Milliseconds subframes + signed SMPTE View Offset), `control_bank` (`< 1-8 >` 8-channel Mixer bank stepper), `algo_reverb` (RT-safe FDN reverb with non-finite input guards), and `hardware_surface` (fixed `F0 00 00 66` SysEx ID, 7-bit ASCII sanitization, and V-Pot boost/cut bit); added **Detach / Dock** multi-monitor Mixer OS viewport and shareable JSON `PluginPreset` format (`plugin_presets.rs`).
+- **Async Project Loading & UI Fixes:** Switched project loading to non-blocking `open_async` with progress indicator, vertically centered Library `Search Sounds` text, added smooth `egui::Mesh` horizontal stereo gradient metering inside Transport Master Volume, and synced all new UI keys across all 19 locales.
+- **Honest Status Metrics:** Restored accurate `ROADMAP.md`, `README.md`, and `docs/status.svg` counts (menu entries `356/360 = 98.89%`, roadmap items `26/40 = 65.00%`, 8 started).
+- **MCP Verification:** Verified `douri_discover`, `douri_exec` (atomic batch up to 1,000 steps), sandboxed Rhai `douri_script`, opt-in `AudioContent` blocks, and `prowavectl` MCP tests (`9/9` + `3/3` passing).
+
 ## 0.1.0-alpha.19
 *2026-12-27*
 
