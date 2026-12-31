@@ -414,6 +414,18 @@ impl DrumStyle {
         }
     }
 
+    /// Title-cased display label shown in track headers and menus.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Rock => "Rock",
+            Self::Pop => "Pop",
+            Self::Funk => "Funk",
+            Self::Jazz => "Jazz",
+            Self::HipHop => "Hip-Hop",
+            Self::Electronic => "Electronic",
+        }
+    }
+
     pub fn from_name(name: &str) -> Self {
         Self::ALL
             .into_iter()

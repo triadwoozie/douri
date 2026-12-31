@@ -19,6 +19,7 @@
 //! ([`NativeInstInfo`] is [`NativeFxInfo`]), so the app's panels, automation and control
 //! interface treat both alike.
 
+pub mod acoustic_drums;
 pub mod bass_line;
 #[cfg(not(target_arch = "wasm32"))]
 mod chip;
@@ -306,6 +307,16 @@ fn entries() -> &'static [Entry] {
                     engine_sound::value_text,
                 ),
                 open: |rate, values| Box::new(engine_sound::EngineSound::new(rate, values)),
+            },
+            Entry {
+                info: NativeFxInfo::new(
+                    acoustic_drums::ID,
+                    acoustic_drums::NAME,
+                    &acoustic_drums::PARAMS,
+                    &[],
+                    acoustic_drums::value_text,
+                ),
+                open: |rate, values| Box::new(acoustic_drums::AcousticDrums::new(rate, values)),
             },
             Entry {
                 info: NativeFxInfo::new(

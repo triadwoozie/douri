@@ -70,7 +70,7 @@ impl Template {
         };
         let drums = || {
             let mut t = Track::new(crate::i18n::tr("Drum Machine"), TrackKind::Instrument);
-            t.drums = Some(crate::drum_kit::DrumsUse::new());
+            t.drums = Some(crate::drum_kit::DrumsUse::default_for_user());
             t.instrument = Some("Drum Machine");
             t.icon = Some(IconKind::DrumKit);
             t

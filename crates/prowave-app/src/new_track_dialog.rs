@@ -154,7 +154,7 @@ impl Default for NewTrackDialog {
             instrument_choice: 0,
             keyboard_style: crate::session_player::KeyboardStyle::Freely,
             bass_style: crate::session_player::BassStyle::Bass808,
-            drum_style: crate::pattern::DrumStyle::Electronic,
+            drum_style: crate::pattern::DrumStyle::Rock,
             use_default_chords: true,
             open_editor: true,
         }
@@ -634,13 +634,13 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
                                             .color(theme::TEXT_MUTED),
                                     );
                                     egui::ComboBox::from_id_salt("sp_drum_style")
-                                        .selected_text(s.new_track.drum_style.name())
+                                        .selected_text(s.new_track.drum_style.label())
                                         .show_ui(ui, |ui| {
                                             for st in crate::pattern::DrumStyle::ALL {
                                                 ui.selectable_value(
                                                     &mut s.new_track.drum_style,
                                                     st,
-                                                    st.name(),
+                                                    st.label(),
                                                 );
                                             }
                                         });
@@ -816,8 +816,23 @@ pub fn show(ctx: &egui::Context, p: &mut Project, s: &mut UiState) {
                         SessionPlayerSub::Drummer => {
                             let at = p.add_track(TrackKind::Drummer);
                             p.tracks[at].name =
-                                format!("Drummer · {}", s.new_track.drum_style.name());
+                                format!("Drummer · {}", s.new_track.drum_style.label());
                             p.tracks[at].color = ACCENT_AMBER;
+                            if s.new_track.drum_style != crate::pattern::DrumStyle::Electronic {
+                                if let Some(sfz_path) =
+                                    crate::drum_kit::avl_sfz_path("Black_Pearl_5pc.sfz")
+                                {
+                                    p.tracks[at].sampler = Some(crate::model::SamplerUse::new(
+                                        crate::sampler_load::SamplerSource::Sfz(sfz_path),
+                                    ));
+                                    p.tracks[at].instrument = Some("Sampler");
+                                } else {
+                                    p.tracks[at].drums =
+                                        Some(crate::drum_kit::DrumsUse::default_for_user());
+                                }
+                            } else {
+                                p.tracks[at].drums = Some(crate::drum_kit::DrumsUse::new());
+                            }
                             sp.kind = crate::session_player::SessionPlayerKind::Drummer;
                             sp.drum_style = s.new_track.drum_style;
                             p.add_session_region(at, sp, 1.0);

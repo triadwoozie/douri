@@ -56,6 +56,8 @@ pub static CATEGORIES: &[Category] = &[
         instrument: Some("Drum Kit"),
         fx: EQ_COMP_VERB,
         patches: &[
+            "Acoustic Drum Kit (Black Pearl 5pc)",
+            "Acoustic Drum Kit (Red Zeppelin 5pc)",
             "Brushed Jazz Kit",
             "Dry Studio Kit",
             "Garage Room Kit",
@@ -659,6 +661,28 @@ fn load_patch(p: &mut Project, v: &mut LibraryView, cat: usize, patch: usize) {
                 loaded_builtin = true;
             }
             _ => {}
+        }
+    }
+
+    // Direct real acoustic SFZ kits when installed locally (AVL Drumkits).
+    if matches!(t.kind, TrackKind::Instrument | TrackKind::Drummer) {
+        let avl_file = match *name {
+            "Acoustic Drum Kit (Black Pearl 5pc)" => Some("Black_Pearl_5pc.sfz"),
+            "Acoustic Drum Kit (Red Zeppelin 5pc)" => Some("Red_Zeppelin_5pc.sfz"),
+            _ => None,
+        };
+        if let Some(file) = avl_file {
+            if let Some(sfz_path) = crate::drum_kit::avl_sfz_path(file) {
+                t.sampler = Some(crate::model::SamplerUse::new(
+                    crate::sampler_load::SamplerSource::Sfz(sfz_path),
+                ));
+                t.instrument = Some("Sampler");
+                loaded_builtin = true;
+            } else {
+                t.drums = Some(crate::drum_kit::DrumsUse::default_for_user());
+                t.instrument = Some("Drum Machine");
+                loaded_builtin = true;
+            }
         }
     }
 

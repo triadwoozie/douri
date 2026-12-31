@@ -2185,7 +2185,7 @@ pub fn channel_strip(
                             }
                             if ui.button(tr("Drum Machine")).clicked() {
                                 p.tracks[i].studio_inst = None;
-                                p.tracks[i].drums = Some(crate::drum_kit::DrumsUse::new());
+                                p.tracks[i].drums = Some(crate::drum_kit::DrumsUse::default_for_user());
                                 p.tracks[i].marbble_inst = None;
                                 p.tracks[i].sampler = None;
                                 p.tracks[i].epiano = None;

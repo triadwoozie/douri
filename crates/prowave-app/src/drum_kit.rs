@@ -42,6 +42,12 @@ impl DrumsUse {
         }
     }
 
+    /// Default kit for newly created user Drum Machine tracks: loads the real recorded
+    /// AVL Black Pearl 5pc FLAC samples when installed, falling back to [`Self::new`].
+    pub fn default_for_user() -> Self {
+        default_avl_drum_machine_kit().unwrap_or_else(Self::new)
+    }
+
     /// The name a pad shows: the sample's file name for a sample pad, else its drum.
     pub fn pad_name(&self, pad: usize) -> String {
         match self.pads.get(pad) {
@@ -79,6 +85,69 @@ impl DrumsUse {
             .filter_map(|(i, p)| p.sample.clone().map(|s| (i, s)))
             .collect()
     }
+}
+
+/// Locates the installed AVL Drumkits folder if present on disk.
+pub fn avl_drumkit_dir() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    for base in [
+        home.join(".local").join("share").join("douri").join("sound_library"),
+        home.join(".local").join("share").join("douri").join("sounds"),
+    ] {
+        let dir = base.join("avl-drumkits");
+        if dir.join("Samples").is_dir() {
+            return Some(dir);
+        }
+    }
+    None
+}
+
+/// Returns the path to a specific AVL Drumkits SFZ file (e.g. `"Black_Pearl_5pc.sfz"`).
+pub fn avl_sfz_path(file: &str) -> Option<PathBuf> {
+    let path = avl_drumkit_dir()?.join(file);
+    path.is_file().then_some(path)
+}
+
+/// Builds a 16-pad [`DrumsUse`] mapped to the real recorded Black Pearl 5pc FLAC samples
+/// (GM keys 36..=51) with hi-hat choke group 1 and crash choke group 2.
+pub fn default_avl_drum_machine_kit() -> Option<DrumsUse> {
+    let samples = avl_drumkit_dir()?.join("Samples");
+    const MAP: [(&str, f32, u8); PADS] = [
+        ("36-Pearl22Kick-5.flac", 0.0, 0),
+        ("37-Sidestick2-5.flac", -0.2, 0),
+        ("38-PearlSnare2-5.flac", -0.1, 0),
+        ("39-HandClap-5.flac", 0.0, 0),
+        ("40-PearlSnare2Edge-5.flac", -0.1, 0),
+        ("41-Pearl16FloorTom-5.flac", 0.45, 0),
+        ("42-SabianRockHatClosed-5.flac", -0.35, 1),
+        ("43-Pearl16FloorTomEdge-5.flac", 0.45, 0),
+        ("44-SabianRockHatPedal-5.flac", -0.35, 1),
+        ("45-Pearl12Tom-5.flac", -0.15, 0),
+        ("46-SabianRockHatSemiOpen-5.flac", -0.35, 1),
+        ("47-Pearl13Tom2-5.flac", 0.15, 0),
+        ("48-SabianRockHatSwish-5.flac", -0.35, 1),
+        ("49-SabianAA16Crash-5.flac", -0.5, 2),
+        ("50-SabianAA16CrashChoke.flac", -0.5, 2),
+        ("51-SabianAAX20Ride-5.flac", 0.55, 0),
+    ];
+    let kit = default_kit();
+    let mut pads: [PadUse; PADS] = std::array::from_fn(|i| PadUse {
+        settings: kit[i],
+        sample: None,
+    });
+    for (i, (file, pan, choke)) in MAP.iter().enumerate() {
+        let p = samples.join(file);
+        if !p.is_file() {
+            return None;
+        }
+        pads[i].settings.kind = PadKind::Sample;
+        pads[i].settings.pan = *pan;
+        pads[i].settings.choke = *choke;
+        pads[i].settings.level_db = 0.0;
+        pads[i].settings.decay = 1.0;
+        pads[i].sample = Some(p);
+    }
+    Some(DrumsUse { pads })
 }
 
 /// The engine's drum machine for `kit`: every sample pad's file is read (a pad whose file cannot

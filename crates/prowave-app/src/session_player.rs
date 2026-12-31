@@ -381,7 +381,7 @@ impl Default for SessionPlayerParams {
             preset_name: "Sweet Memories".to_string(),
             keyboard_style: KeyboardStyle::Freely,
             bass_style: BassStyle::Bass808,
-            drum_style: DrumStyle::Electronic,
+            drum_style: DrumStyle::Rock,
             complexity: 0.42,
             intensity: 0.65,
             seed: 1,

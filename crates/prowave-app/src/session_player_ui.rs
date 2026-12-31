@@ -601,7 +601,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                                     } else {
                                         "Acoustic Drummer"
                                     },
-                                    title_case(sp.drum_style.name()),
+                                    sp.drum_style.label().to_string(),
                                 ),
                             };
                             ui.vertical_centered(|ui| {
@@ -621,7 +621,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
                                     for st in DrumStyle::ALL {
                                         let sel = sp.kind == SessionPlayerKind::Drummer
                                             && sp.drum_style == st;
-                                        if ui.selectable_label(sel, title_case(st.name())).clicked()
+                                        if ui.selectable_label(sel, st.label()).clicked()
                                         {
                                             sp.kind = SessionPlayerKind::Drummer;
                                             sp.drum_style = st;
@@ -1088,7 +1088,7 @@ fn draw_bar_ruler_and_strip(
     let (role_title, style_lbl) = match sp.kind {
         SessionPlayerKind::Keyboard => ("Keyboard Player", title_case(sp.keyboard_style.label())),
         SessionPlayerKind::Bass => ("Bass Player", title_case(sp.bass_style.label())),
-        SessionPlayerKind::Drummer => ("Drummer", title_case(sp.drum_style.name())),
+        SessionPlayerKind::Drummer => ("Drummer", sp.drum_style.label().to_string()),
     };
     let region_title = format!("{role_title} - {style_lbl}");
     let repeat_px = 210.0_f32;
