@@ -49,7 +49,9 @@ pub const EQ_B2: u32 = 26;
 pub const EQ_B3: u32 = 27;
 pub const EQ_B4: u32 = 28;
 pub const EQ_HIGH: u32 = 29;
-pub const PARAM_COUNT: usize = 30;
+/// Tuning stretch macro (-100% strict equal temperament to +100% wider octaves).
+pub const STRETCH_TUNING: u32 = 30;
+pub const PARAM_COUNT: usize = 31;
 
 pub const PRESET_NAMES: [&str; 4] = [
     "Studio Grand",
@@ -137,6 +139,14 @@ pub const PARAMS: &[Param] = &[
     Param::new(EQ_B3, "High Mid 1", -12.0, 12.0, 0.0, Unit::Db),
     Param::new(EQ_B4, "High Mid 2", -12.0, 12.0, 0.0, Unit::Db),
     Param::new(EQ_HIGH, "High", -12.0, 12.0, 0.0, Unit::Db),
+    Param::new(
+        STRETCH_TUNING,
+        "Tuning Stretch",
+        -100.0,
+        100.0,
+        0.0,
+        Unit::Percent,
+    ),
 ];
 
 pub fn parameter(id: u32) -> Option<&'static Param> {
@@ -302,6 +312,9 @@ fn model_for(params: Option<&BTreeMap<u32, f32>>) -> PianoModel {
         let ln = scale.ln();
         m.inharmonicity.b_bass += ln;
         m.inharmonicity.b_treble += ln;
+    }
+    if let Some(v) = pget(params, STRETCH_TUNING) {
+        m.macros.stretch = (f64::from(v) / 100.0).clamp(-1.0, 1.0);
     }
     if let Some(v) = pget(params, UNA_CORDA_SHIFT) {
         m.una_corda_shift = f64::from(v) / 100.0;

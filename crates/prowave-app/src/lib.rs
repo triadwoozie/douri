@@ -274,6 +274,8 @@ pub struct UiState {
     pub control_bank: control_bank::FaderBank,
     /// When true, the Mixer runs in its own detached OS window for multi-monitor setups.
     pub mixer_detached: bool,
+    /// When true, the Piano Roll runs in its own detached OS window for multi-monitor setups.
+    pub piano_roll_detached: bool,
     /// Control Bar LCD display mode (Beats & Project, Beats & Time, Beats, Time, Custom).
     pub lcd_mode: project_settings::LcdMode,
     /// Customizable LCD items under Custom display mode.
@@ -619,6 +621,7 @@ impl UiState {
             smpte_view_offset: smpte_clock::SmpteViewOffset::default(),
             control_bank: control_bank::FaderBank::default(),
             mixer_detached: false,
+            piano_roll_detached: false,
             lcd_mode: project_settings::LcdMode::default(),
             lcd_custom: project_settings::LcdCustomOptions::default(),
             show_lcd_menu: false,
@@ -2548,10 +2551,10 @@ impl eframe::App for App {
         }
 
         if (s.show_mixer && !(s.bottom == Bottom::Mixer && s.mixer_detached))
+            || (s.bottom == Bottom::PianoRoll && !s.piano_roll_detached)
             || matches!(
                 s.bottom,
-                Bottom::PianoRoll
-                    | Bottom::Aria
+                Bottom::Aria
                     | Bottom::Score
                     | Bottom::Lists
                     | Bottom::PitchEditor
@@ -2644,26 +2647,6 @@ impl eframe::App for App {
                 Bottom::PitchEditor => pitch_editor::show(ui, p, s),
                 Bottom::MacroControls => macro_controls::show(ui, p, s, false),
                 Bottom::SessionPlayer => session_player_ui::show(ui, p, s),
-            });
-        }
-        if s.mixer_detached {
-            let vp_id = egui::ViewportId::from_hash_of("douri_detached_mixer_window");
-            let builder = egui::ViewportBuilder::default()
-                .with_title("Dōri — Mixer")
-                .with_inner_size([1120.0, 440.0])
-                .with_min_inner_size([640.0, 320.0])
-                .with_resizable(true);
-            ctx.show_viewport_immediate(vp_id, builder, |vctx, _class| {
-                if vctx.input(|i| i.viewport().close_requested()) {
-                    s.mixer_detached = false;
-                    return;
-                }
-                let bg = crate::theme::active_tokens().canvas_bg;
-                egui::CentralPanel::default()
-                    .frame(egui::Frame::NONE.fill(bg))
-                    .show(vctx, |ui| {
-                        mixer::show(ui, p, s, &meters);
-                    });
             });
         }
         let sel_track = p.selected_track;
@@ -2833,6 +2816,26 @@ impl eframe::App for App {
                     .frame(egui::Frame::NONE.fill(bg))
                     .show(vctx, |ui| {
                         mixer::show(ui, p, s, &meters);
+                    });
+            });
+        }
+        if s.piano_roll_detached {
+            let vp_id = egui::ViewportId::from_hash_of("douri_detached_piano_roll_window");
+            let builder = egui::ViewportBuilder::default()
+                .with_title("Dōri — Piano Roll")
+                .with_inner_size([1120.0, 520.0])
+                .with_min_inner_size([640.0, 320.0])
+                .with_resizable(true);
+            ctx.show_viewport_immediate(vp_id, builder, |vctx, _class| {
+                if vctx.input(|i| i.viewport().close_requested()) {
+                    s.piano_roll_detached = false;
+                    return;
+                }
+                let bg = crate::theme::active_tokens().canvas_bg;
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE.fill(bg))
+                    .show(vctx, |ui| {
+                        piano_roll::show(ui, p, s);
                     });
             });
         }

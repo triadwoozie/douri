@@ -441,6 +441,7 @@ fn toolbar(
     has_sel: bool,
     grid: (&mut Snap, &mut snap_grid::Grid),
     settings: &mut crate::project_settings::AppSettings,
+    detached: &mut bool,
     act: &mut Actions,
 ) {
     const NS: &str = "piano_toolbar";
@@ -557,6 +558,14 @@ fn toolbar(
             .changed()
         {
             settings.save();
+        }
+        ui.separator();
+        if ui
+            .button(if *detached { tr("Dock") } else { tr("Detach") })
+            .clicked()
+        {
+            *detached = !*detached;
+            ui.close();
         }
     });
 
@@ -768,6 +777,7 @@ pub fn show(ui: &mut Ui, p: &mut Project, s: &mut UiState) {
         has_sel,
         (&mut s.tracks.snap, &mut s.tracks.grid),
         &mut s.app_settings,
+        &mut s.piano_roll_detached,
         &mut act,
     );
     if let Some(preset) = act.transform {

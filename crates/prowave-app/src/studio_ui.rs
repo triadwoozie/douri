@@ -558,6 +558,20 @@ fn knob_with_help(
         diameter: if compact { 28.0 } else { 36.0 },
     };
     let result = daw_knob::draw_with_readout(ui, &painter, rect, config, current, |v| {
+        if param.unit == Unit::Menu && !param.choices.is_empty() {
+            let idx = (v.round() as isize - param.min.round() as isize)
+                .clamp(0, param.choices.len() as isize - 1) as usize;
+            return tr(param.choices[idx]).to_string();
+        }
+        // Retro Poly Analog/Sync oscillator waveform names matching lg-synth retro.rs wave_of:
+        // 0 = Triangle, 1 = Saw, 2 = Pulse (variable PW), 3 = Pulse (fixed 50% PW / Square).
+        if kind == Kind::RetroPoly && (id == 28 || id == 30) && value(doc, kind, 19).round() as u32 <= 1 {
+            const WAVES: [&str; 4] = ["Tri", "Saw", "Pulse", "Square"];
+            let span = (param.max - param.min).max(1e-6);
+            let t = ((v - param.min) / span).clamp(0.0, 0.999);
+            let idx = (t * WAVES.len() as f32) as usize;
+            return tr(WAVES[idx.min(WAVES.len() - 1)]).to_string();
+        }
         daw_knob::format_value(unit, v)
     });
     if result.changed {
@@ -1132,6 +1146,58 @@ fn physical_piano(
                     }
                 });
         });
+        ui.add_space(6.0);
+        ui.menu_button(
+            RichText::new(tr("Presets")).small().color(text_hi),
+            |ui| {
+                ui.set_min_width(180.0);
+                if let Some(dir) = crate::plugin_presets::presets_dir(kind.id()) {
+                    if ui.button(tr("Save Preset")).clicked() {
+                        let name = PRESET_LABELS
+                            .get(current)
+                            .copied()
+                            .unwrap_or("Piano Preset");
+                        let existing = crate::plugin_presets::list_presets(&dir).len();
+                        let preset_name = format!("{name} {}", existing + 1);
+                        let params: std::collections::BTreeMap<String, f32> = doc
+                            .params
+                            .iter()
+                            .map(|(&k, &v)| (k.to_string(), v))
+                            .collect();
+                        let preset =
+                            crate::plugin_presets::PluginPreset::new(kind.id(), preset_name, params);
+                        let _ = crate::plugin_presets::save_preset(&dir, &preset);
+                        ui.close();
+                    }
+                    ui.separator();
+                    let list = crate::plugin_presets::list_presets(&dir);
+                    if list.is_empty() {
+                        ui.label(RichText::new(tr("No saved presets")).small().color(muted));
+                    } else {
+                        egui::ScrollArea::vertical()
+                            .max_height(260.0)
+                            .show(ui, |ui| {
+                                for (stem, path) in list {
+                                    if ui.button(stem).clicked() {
+                                        if let Ok(loaded) =
+                                            crate::plugin_presets::load_preset(&path)
+                                        {
+                                            if loaded.plugin_id == kind.id() {
+                                                doc.params = loaded
+                                                    .params
+                                                    .into_iter()
+                                                    .filter_map(|(k, v)| k.parse::<u32>().ok().map(|id| (id, v)))
+                                                    .collect();
+                                            }
+                                        }
+                                        ui.close();
+                                    }
+                                }
+                            });
+                    }
+                }
+            },
+        );
         ui.add_space(6.0);
         for (is_det, lbl) in [(false, tr("Main")), (true, tr("Details"))] {
             let active = details == is_det;
@@ -2678,6 +2744,11 @@ fn physical_mechanics(ui: &mut Ui, doc: &mut StudioInstrumentDoc) {
                     tr("Sympathetic Resonance"),
                     tr("Undamped strings answering sympathetically, % of the modeled level (0-200%)."),
                 ),
+                (
+                    piano::STRETCH_TUNING,
+                    tr("Tuning Stretch"),
+                    tr("Octave tuning stretch from strict equal temperament (-100%) to wider octaves (+100%)."),
+                ),
             ] {
                 knob_with_help(ui, doc, kind, id, title, Some(help));
             }
@@ -3323,6 +3394,24 @@ fn modeled(ui: &mut Ui, doc: &mut StudioInstrumentDoc, kind: Kind) {
         return;
     }
     if kind == Tonewheel {
+        section(ui, tr("Voicing"), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (lbl, drawbars) in [
+                    (tr("Tonewheel Organ"), [8u8, 8, 8, 0, 0, 0, 0, 0, 0]),
+                    (tr("Pipe Organ"), [8, 6, 8, 8, 4, 6, 4, 3, 6]),
+                    (tr("Reed Organ"), [8, 0, 8, 6, 4, 2, 2, 0, 0]),
+                ] {
+                    if ui.button(lbl).clicked() {
+                        for (id, level) in drawbars.into_iter().enumerate() {
+                            if let Some(p) = kind.parameter(id as u32) {
+                                let v = p.min + (p.max - p.min) * (f32::from(level) / 8.0);
+                                set(doc, kind, id as u32, v);
+                            }
+                        }
+                    }
+                }
+            });
+        });
         section(ui, tr("Drawbars"), |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (id, length) in [
