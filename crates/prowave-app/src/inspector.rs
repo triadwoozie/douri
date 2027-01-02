@@ -617,11 +617,18 @@ fn label(g: &Painter, label_x: f32, y: f32, text: &str, enabled: bool) {
         Color32::from_rgb(0x64, 0x64, 0x6a)
     };
     let clean = text.trim_end_matches(':');
+    // Shrink long translations proportionally so they do not overflow into the value box.
+    let size = 11.5;
+    let width = g
+        .layout_no_wrap(clean.to_owned(), FontId::proportional(size), col)
+        .size()
+        .x;
+    let fit = (92.0 / width.max(1.0)).clamp(0.72, 1.0);
     g.text(
         pos2(label_x, y + ROW_H / 2.0),
         Align2::LEFT_CENTER,
         clean,
-        FontId::proportional(11.5),
+        FontId::proportional(size * fit),
         col,
     );
 }
